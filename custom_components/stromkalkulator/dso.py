@@ -1447,20 +1447,24 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "prisomrade": "NO2",
         "supported": True,
         # Coordinator legger på forbruksavgift 7,13 + Enova 1,0 + 25% mva.
-        "energiledd_dag_eks_mva": 0.17998,  # 18,00 øre/kWh ren energiledd (2026)
-        "energiledd_natt_eks_mva": 0.07998,  # 8,00 øre/kWh ren energiledd (2026)
-        "url": "https://ke-nett.no/priser-og-vilkar/nettleiepriser/",
-        # Kapasitetstrinn: fri-nettleie kenett.yml, tariff gyldig fra 2026-01-01 (hentet 2026-07-28)
+        # Verifisert 2026-11-16 mot KE Netts egen prisside, "Gjeldende priser
+        # fra 1. oktober 2026". Siden har egen kolonne eks. avgifter, så
+        # tallene er ren nettleie. Dag er hverdag 06-22, natt 22-06 og helg.
+        "energiledd_dag_eks_mva": 0.24,  # 24,00 øre/kWh (01.10.2026)
+        "energiledd_natt_eks_mva": 0.13,  # 13,00 øre/kWh natt og helg (01.10.2026)
+        "url": "https://ke-nett.no/kunde-og-nettleie/priser-og-vilkar/nettleiepriser/",
+        # Kapasitetstrinn i kr/mnd inkl. mva, ordrett fra samme side. Stemmer
+        # med fri-nettleie kenett.yml.
         "kapasitetstrinn": [
-            (5, 250),
-            (10, 375),
-            (15, 563),
-            (20, 838),
-            (25, 1013),
-            (50, 2063),
-            (75, 2625),
-            (100, 3500),
-            (float("inf"), 6738),
+            (5, 262.50),
+            (10, 387.50),
+            (15, 575),
+            (20, 850),
+            (25, 1025),
+            (50, 2075),
+            (75, 2637.50),
+            (100, 3512.50),
+            (float("inf"), 6750),
         ],
     },
     "klive": {
@@ -1628,16 +1632,21 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "prisomrade": "NO5",
         "supported": True,
         # Coordinator legger på forbruksavgift 7,13 + Enova 1,0 + 25% mva.
-        "energiledd_dag_eks_mva": 0.38998,  # 39,00 øre/kWh ren energiledd (2026)
-        "energiledd_natt_eks_mva": 0.38998,  # Flat sats - ingen dag/natt-differensiering
+        # Verifisert 2026-11-16 mot Mostraums egen side: overføring 39 øre/kWh
+        # eks. mva, avgiftene i egne linjer.
+        "energiledd_dag_eks_mva": 0.39,  # 39,00 øre/kWh (2026)
+        "energiledd_natt_eks_mva": 0.39,  # Flat sats - ingen dag/natt-differensiering
         "url": "https://www.mostraumnett.no/nettprisar",
+        # Kapasitetstrinn i kr/mnd inkl. mva, ordrett fra samme side. Overskriften
+        # sier fortsatt "frå 01.11.2025", men tallene er de fri-nettleie fører
+        # som gyldige fra 2026-11-01.
         "kapasitetstrinn": [
-            (2, 78),
-            (5, 125),
-            (10, 208),
-            (15, 300),
-            (20, 385),
-            (25, 470),
+            (2, 78.13),
+            (5, 128.75),
+            (10, 218.75),
+            (15, 308.75),
+            (20, 398.75),
+            (25, 488.13),
             (50, 900),
             (75, 2650),
             (100, 3500),

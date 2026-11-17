@@ -4,6 +4,10 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ## [Ikke sluppet]
 
+### Fikset
+
+- Oppdaterte tariffer for KE Nett (fra 1. oktober) og Modalen Kraftlag (fra 1. november). <!--kort-->
+
 ### Dokumentert
 
 - Kortere README, med lenker til oppsett, datakvalitet og kontroll mot nettleiefakturaen. [Se veiledningene](docs/README.md). <!--kort-->

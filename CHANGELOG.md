@@ -8,6 +8,10 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 - Oppdaterte tariffer for KE Nett (fra 1. oktober) og Modalen Kraftlag (fra 1. november). <!--kort-->
 
+### Verifisert
+
+- BKK november 2026 er kontrollert mot faktura, Elhub og endelige spotpriser. Norgespris-beløpet avviker med 0,0055 kr, og alle 720 timer er målt. [Rapport](docs/fakturaer/bkk-november-2026.md).
+
 ### Dokumentert
 
 - Kortere README, med lenker til oppsett, datakvalitet og kontroll mot nettleiefakturaen. [Se veiledningene](docs/README.md). <!--kort-->

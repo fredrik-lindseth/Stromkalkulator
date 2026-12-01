@@ -56,6 +56,7 @@ MANEDER: Final[list[str]] = [
     "august_2026",
     "september_2026",
     "oktober_2026",
+    "november_2026",
 ]
 
 

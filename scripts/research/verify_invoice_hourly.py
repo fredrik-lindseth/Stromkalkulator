@@ -175,6 +175,19 @@ FAKTURAER: dict[str, dict[str, Any]] = {
         "forventet_nettleie_kr": 666.63,
         "forventet_total_kr": -755.47,
     },
+    "november_2026": {
+        "forbruk_dag_kwh": 779.34,
+        "forbruk_natt_kwh": 703.214,
+        "forbruk_total_kwh": 1482.554,
+        "forventet_energiledd_dag_kr": 280.28,
+        "forventet_energiledd_natt_kr": 92.30,
+        "forventet_forbruksavgift_kr": 132.13,
+        "forventet_enovaavgift_kr": 18.53,
+        "forventet_kapasitet_kr": 415.00,
+        "forventet_norgespris_kr": -3371.15,
+        "forventet_nettleie_kr": 938.24,
+        "forventet_total_kr": -2432.91,
+    },
 }
 
 

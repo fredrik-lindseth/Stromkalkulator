@@ -10,7 +10,7 @@ reimplementerer dag/natt-split, topp-3 og Norgespris-komp parallelt med
 coordinator og asserter mot den. Coordinator-koden kjøres aldri. Denne
 filen fyller gapet ved å kjøre ekte `_async_update_data()`.
 
-Denne replayen dekker desember 2025 og februar-september 2026, inkludert BKKs
+Denne replayen dekker desember 2025 og februar-november 2026, inkludert BKKs
 jul- og nyttårsaften-regel. Den tidsbevisste replayen i
 `test_replay_hendelser.py` dekker i tillegg poll-jitter, omstart, sommertid
 og sammenligning mot en uavhengig fasit. Månedens ferdige resultater deles
@@ -38,6 +38,8 @@ from tests.test_faktura_bkk import (
     FAKTURA_JUNI_2026,
     FAKTURA_MAI_2026,
     FAKTURA_MARS_2026,
+    FAKTURA_NOVEMBER_2026,
+    FAKTURA_OKTOBER_2026,
     FAKTURA_SEPTEMBER_2026,
 )
 
@@ -101,6 +103,18 @@ FAKTURA_MAP: dict[str, tuple[str, dict, datetime]] = {
         "bkk_september_2026_hourly.json",
         FAKTURA_SEPTEMBER_2026,
         datetime(2026, 9, 1),
+    ),
+    # Oktober har én overstyrt time: 25.10 kl. 23 var estimert hos Elhub og
+    # fakturert med 1,370 kWh mot 0,557 kWh målt over HAN.
+    "oktober_2026": (
+        "bkk_oktober_2026_hourly.json",
+        FAKTURA_OKTOBER_2026,
+        datetime(2026, 10, 1),
+    ),
+    "november_2026": (
+        "bkk_november_2026_hourly.json",
+        FAKTURA_NOVEMBER_2026,
+        datetime(2026, 11, 1),
     ),
 }
 
@@ -424,13 +438,15 @@ class TestReplayDesember2025:
         "juli_2026",
         "august_2026",
         "september_2026",
+        "oktober_2026",
+        "november_2026",
     ],
     indirect=True,
-    ids=["februar", "mars", "april", "mai", "juni", "juli", "august", "september"],
+    ids=["februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november"],
 )
 @pytest.mark.full_replay
 class TestReplayParametrized:
-    """Samme replay for februar-september, parametrisert via indirect fixture.
+    """Samme replay for februar-november, parametrisert via indirect fixture.
 
     April-caset er samme fixture/faktura som ville fanget Norgespris-36%-bugen
     (tidligere en egen TestReplayAprilThroughCoordinator, slått sammen hit for

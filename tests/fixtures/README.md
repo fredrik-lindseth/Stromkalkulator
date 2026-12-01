@@ -19,6 +19,7 @@ Time-for-time forbruk + spotpris + maks effekt, eksportert fra HA recorder.
 | `bkk_mai_2026_hourly.json`      | 01.05.26 - 01.06.26 | 744   | 1179,306  | 1179,303 | Norgespris, verifisert                 |
 | `bkk_juni_2026_hourly.json`     | 01.06.26 - 01.07.26 | 720   | 1033,626  | 1033,628 | Norgespris, verifisert                 |
 | `bkk_oktober_2026_hourly.json`  | 01.10.26 - 01.11.26 | 745   | 1160,214  | 1160,218 | Én HAN-time erstattet med Elhubs estimat |
+| `bkk_november_2026_hourly.json` | 01.11.26 - 01.12.26 | 720   | 1482,560  | 1482,554 | Norgespris, verifisert                 |
 
 Februar har 28 dager (672 timer), mars 31 dager med DST-overgang 29.03 (kun
 23 timer den dagen, total 743 timer i måneden).
@@ -46,6 +47,7 @@ HAN-leseren var nede har likevel full Elhub-dekning. Fasiten i
 | `elhub_august_2026.json`  |   744 |  964,967 |       964,967 |
 | `elhub_september_2026.json` | 720 |  984,791 |       984,791 |
 | `elhub_oktober_2026.json` |   745 | 1160,218 |      1160,218 |
+| `elhub_november_2026.json` |  720 | 1482,554 |      1482,554 |
 | `elvia_august_2026.json`  |   744 |  668,585 |        668,585 |
 
 `Fra` og `Volum` blir til tidspunkt og kWh. Kvalitet som avviker fra «Målt» bevares i `metadata.kvalitetsavvik`; oktober har én estimert time. Kundenavn, målepunkt-ID og registreringstidspunkt blir liggende i den private CSV-en. HAN-fixturene bruker anonymiserte fakturareferanser.
@@ -66,7 +68,7 @@ Rader med `kilde: "fallback"` kommer fra EUR-fixturen ganget med
 exchangeRate-arkivet og har `kvarter: null`; det gjelder 1. til 4. mai 2026,
 som har falt ut av gratis-vinduet i NOK-arkivet.
 
-Finnes for mai til oktober 2026. Lenger tilbake rekker ikke
+Finnes for mai til november 2026. Lenger tilbake rekker ikke
 prisarkivet, og `just snapshot-kurs` må kjøres månedlig for at det ikke skal
 krympe videre.
 

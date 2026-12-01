@@ -6,7 +6,7 @@ Hver rapport her er en attest på at integrasjonen regner riktig for et gitt net
 
 | Nettselskap | Prisområde | Avgiftssone | Antall verifiserte måneder | Siste verifisering | Avtale                             |
 | ----------- | ---------- | ----------- | -------------------------- | ------------------ | ---------------------------------- |
-| BKK         | NO5        | Standard    | 12                         | oktober 2026       | Spotpris (2025), Norgespris (2026) |
+| BKK         | NO5        | Standard    | 13                         | november 2026      | Spotpris (2025), Norgespris (2026) |
 
 Vil du få inn ditt eget nettselskap? Se [verifiser-din-faktura.md](verifiser-din-faktura.md).
 
@@ -20,6 +20,7 @@ Hver lenke er en verifiseringsrapport med full gjennomgang: forbruk, priser, eff
 
 ### 2026 (Norgespris, 2026-satser)
 
+- [November 2026](bkk-november-2026.md) (720 målte timer uten hull; kapasitetstrinn 5–10 kW; Norgespris avviker +0,0055 kr med endelige priser)
 - [Oktober 2026](bkk-oktober-2026.md) (745 timer inkludert vintertid; én estimert Elhub-time; Norgespris avviker −0,0025 kr med endelige priser)
 
 - [August 2026](bkk-august-2026.md) (linje for linje og time for time verifisert; 177 av 744 timer har kWh fra Elhub etter HAN-utfallet 01.-08. august)

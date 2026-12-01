@@ -281,6 +281,32 @@ FAKTURA_OKTOBER_2026 = {
     "dobbelttelling_avvik_kr": 118,
 }
 
+FAKTURA_NOVEMBER_2026 = {
+    "navn": "november_2026",
+    "fakturanr": "012345690",
+    "periode_dager": 30,
+    "forbruk_dag_kwh": 779.34,
+    "forbruk_natt_kwh": 703.214,
+    "forbruk_total_kwh": 1482.554,
+    "maks_effekt": [5.807, 4.875, 4.778],
+    "maks_effekt_snitt": 5.153,
+    "kapasitetstrinn_indeks": 2,  # Trinn 3: 5-10 kW
+    "kapasitetstrinn_grense": (10, 415),
+    "kapasitetstrinn_min_kw": 5.0,
+    "kapasitetstrinn_maks_kw": 10.0,
+    "norgespris_snitt_kr_per_kwh": -2.2739,
+    "forventet_energiledd_dag_kr": 280.28,
+    "forventet_energiledd_natt_kr": 92.30,
+    "forventet_norgespris_kr": -3371.15,
+    "forventet_kapasitet_kr": 415.00,
+    "forventet_forbruksavgift_kr": 132.13,
+    "forventet_enovaavgift_kr": 18.53,
+    "forventet_nettleie_kr": 938.24,
+    "forventet_total_kr": -2432.91,
+    "forventet_mva_kr": 187.65,
+    "dobbelttelling_avvik_kr": 151,
+}
+
 
 @pytest.fixture(
     params=[
@@ -293,6 +319,7 @@ FAKTURA_OKTOBER_2026 = {
         FAKTURA_AUGUST_2026,
         FAKTURA_SEPTEMBER_2026,
         FAKTURA_OKTOBER_2026,
+        FAKTURA_NOVEMBER_2026,
     ],
     ids=[
         "februar_2026",
@@ -304,6 +331,7 @@ FAKTURA_OKTOBER_2026 = {
         "august_2026",
         "september_2026",
         "oktober_2026",
+        "november_2026",
     ],
 )
 def faktura(request):

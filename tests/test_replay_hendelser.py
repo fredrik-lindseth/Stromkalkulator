@@ -119,10 +119,30 @@ FAKTURAER: dict[str, dict[str, float]] = {
         "norgespris_kr": -1422.10,
         "nettleie_kr": 666.63,
     },
+    "november_2026": {
+        "forbruk_dag_kwh": 779.34,
+        "forbruk_natt_kwh": 703.214,
+        "forbruk_total_kwh": 1482.554,
+        "energiledd_dag_kr": 280.28,
+        "energiledd_natt_kr": 92.30,
+        "forbruksavgift_kr": 132.13,
+        "enovaavgift_kr": 18.53,
+        "kapasitet_kr": 415.00,
+        "norgespris_kr": -3371.15,
+        "nettleie_kr": 938.24,
+    },
 }
 
 # Månedene fasiten har både intervallenergi og Final-pris for.
-AVSTEMBARE = ("mai_2026", "juni_2026", "juli_2026", "august_2026", "september_2026", "oktober_2026")
+AVSTEMBARE = (
+    "mai_2026",
+    "juni_2026",
+    "juli_2026",
+    "august_2026",
+    "september_2026",
+    "oktober_2026",
+    "november_2026",
+)
 
 # Måneder med prisdekning, men uten energifasit. De er ufullstendige, og det
 # skal stå i en test framfor å forsvinne i et skip. Tom nå: august fikk

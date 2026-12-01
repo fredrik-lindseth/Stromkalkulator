@@ -628,25 +628,30 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "prisomrade": "NO4",
         "supported": True,
         # NO4 mva-fritak: coordinator legger på forbruksavgift 7,13 + Enova 1,0.
-        "energiledd_dag_eks_mva": 0.235,  # 23,50 øre/kWh ren energiledd (2026, nord_norge, dag 06-22)
-        "energiledd_natt_eks_mva": 0.135,  # 13,50 øre/kWh ren energiledd (2026, nord_norge, natt 22-06)
+        # Verifisert 2026-12-01 mot Lineas prisliste "Nettleiepriser fra
+        # 01.12.2026" (lenket fra prissiden). Energiledd eks. avgifter. Dag er
+        # hverdag 06-22, natt 22-06 og helg/bevegelige helligdager.
+        "energiledd_dag_eks_mva": 0.294,  # 29,40 øre/kWh (01.12.2026)
+        "energiledd_natt_eks_mva": 0.194,  # 19,40 øre/kWh natt og helg (01.12.2026)
         "url": "https://www.linea.no/no/kunde/nettleie/nettleiepriser",
+        # Kapasitetstrinn i kr/mnd, ordrett fra samme prisliste. Stemmer med
+        # fri-nettleie linea.yml.
         "kapasitetstrinn": [
-            (2, 225),  # 0-2 kW: 225 kr/mnd
-            (5, 225),  # 2-5 kW: 225 kr/mnd
-            (10, 349),  # 5-10 kW: 349 kr/mnd
-            (15, 491),  # 10-15 kW: 491 kr/mnd
-            (20, 633),  # 15-20 kW: 633 kr/mnd
-            (25, 776),  # 20-25 kW: 776 kr/mnd
-            (50, 1297),  # 25-50 kW: 1297 kr/mnd
-            (75, 2008),  # 50-75 kW: 2008 kr/mnd
-            (100, 2719),  # 75-100 kW: 2719 kr/mnd
-            (150, 3905),  # 100-150 kW: 3905 kr/mnd
-            (200, 5326),  # 150-200 kW: 5326 kr/mnd
-            (300, 7693),  # 200-300 kW: 7693 kr/mnd
-            (400, 10541),  # 300-400 kW: 10541 kr/mnd
-            (500, 13383),  # 400-500 kW: 13383 kr/mnd
-            (float("inf"), 16228),  # 500+ kW: 16228 kr/mnd
+            (2, 281),  # 0-2 kW
+            (5, 281),  # 2-5 kW
+            (10, 436),
+            (15, 614),
+            (20, 791),
+            (25, 970),
+            (50, 1621),
+            (75, 2510),
+            (100, 3399),
+            (150, 4881),
+            (200, 6658),
+            (300, 9616),
+            (400, 13176),
+            (500, 16729),
+            (float("inf"), 20285),
         ],
     },
     "noranett": {
@@ -1816,20 +1821,24 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "prisomrade": "NO1",
         "supported": True,
         # Coordinator legger på forbruksavgift 7,13 + Enova 1,0 + 25% mva.
-        "energiledd_dag_eks_mva": 0.2647,  # 26,47 øre/kWh ren energiledd (per 01.06.2026)
-        "energiledd_natt_eks_mva": 0.1687,  # 16,87 øre/kWh ren energiledd (per 01.06.2026)
+        # Verifisert 2026-12-01 mot R-Netts prisliste "Nett-tariffer for
+        # R-Nett AS, gjeldende fra 01.12.2026". Energiledd eks. alle avgifter,
+        # dag 06-22 alle dager.
+        "energiledd_dag_eks_mva": 0.3127,  # 31,27 øre/kWh (01.12.2026)
+        "energiledd_natt_eks_mva": 0.2167,  # 21,67 øre/kWh (01.12.2026)
         "url": "https://r-nett.no/overforingspriser/",
-        # Kapasitetstrinn: fri-nettleie rnett.yml, tariff gyldig fra 2026-06-01 (hentet 2026-07-28)
+        # Kapasitetstrinn i kr/mnd inkl. mva, ordrett fra samme prisliste.
+        # Stemmer med fri-nettleie rnett.yml.
         "kapasitetstrinn": [
-            (5, 343),
-            (10, 514),
-            (15, 754),
-            (20, 1439),
-            (25, 2124),
-            (50, 3152),
-            (75, 4866),
-            (100, 6921),
-            (float("inf"), 9663),
+            (5, 393),
+            (10, 590),
+            (15, 865),
+            (20, 1690),
+            (25, 2398),
+            (50, 3381),
+            (75, 5032),
+            (100, 7076),
+            (float("inf"), 9828),
         ],
     },
     "rakkestad_energi": {

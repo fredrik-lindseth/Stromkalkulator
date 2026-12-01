@@ -7,6 +7,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 ### Fikset
 
 - Oppdaterte tariffer for KE Nett (fra 1. oktober) og Modalen Kraftlag (fra 1. november). <!--kort-->
+- Oppdaterte tariffer for Linea og R-Nett fra 1. desember. <!--kort-->
 
 ### Verifisert
 

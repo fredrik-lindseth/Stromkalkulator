@@ -6,7 +6,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ### Dette må du gjøre selv
 
-- Har du Norgespris i 2027, åpne innstillingene for Strømkalkulator. Velg **Gjelder fra 1. januar** hvis avtalen gjelder fra nyttår, eller **Gjelder fra nå** hvis den starter nå. Bruk **Velg starttidspunkt** for en annen dato. [Se oppsettet](docs/beregninger.md#norgespris-fra-2027).
+- Fra 5. januar 2027 kan du bestille Norgespris for 2027 på Elhub Min side. Etter bestilling registrerer du avtalens startdato i innstillingene for Strømkalkulator. Bestiller du 5.–14. januar, velg **Gjelder fra 1. januar**. [Se oppsettet](docs/beregninger.md#norgespris-fra-2027).
 
 ### Endret
 

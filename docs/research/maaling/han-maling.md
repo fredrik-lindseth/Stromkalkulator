@@ -14,7 +14,7 @@ Målerens utsendingstid gjør ikke tidsstemplene i Elhub feil. Bruk måletiden n
 
 `export_invoice_hourly.py` bruker differansen i den kumulative energitelleren (`tpi`, OBIS 1-0:1.8.0) som forbrukskilde. Recorderens aggregering og mottakstid kan flytte små energimengder mellom nabotimer. Det kan påvirke dag/natt-splitt, topptimer og prising selv om månedstotalen nesten er uendret.
 
-`verify_invoice_hourly.py` har `--shift-seconds` for korreksjon av en kjent forskyvning. Standardverdien er 13 sekunder for referanseoppsettet. Korreksjonen er et anslag basert på nabotimenes forbruk; den rekonstruerer ikke manglende målinger. Bruk den bare med kjent måletiming, og sammenlign med Elhub. Se [valg av tidsforskyvning](../../fakturaer/verifiser-din-faktura.md#5c-velg-riktig---shift-seconds).
+`verify_invoice_hourly.py` har `--shift-seconds` for korreksjon av en kjent forskyvning. Standardverdien er 13 sekunder for referanseoppsettet. Korreksjonen er et anslag basert på nabotimenes forbruk; den rekonstruerer ikke manglende målinger. Bruk den bare med kjent måletiming, og sammenlign med Elhub. Se [kontroll fra rådata](../../fakturaer/utviklerkontroll.md#kontroller-han-data-fra-home-assistant).
 
 For eksakt Norgespris-avstemming brukes Elhubs intervallforbruk sammen med [endelige spotpriser](../priser/norgespris-eksakt-match.md). En riktig månedstotal i kWh er ikke nok når timefordelingen avviker.
 

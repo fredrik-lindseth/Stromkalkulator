@@ -7,11 +7,11 @@
         "data": {
           "tso": "Nettselskap",
           "boligtype": "Boligtype",
-          "har_norgespris": "Jeg har Norgespris"
+          "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
           "boligtype": "Bolig: Strømstøtte opptil 5000 kWh/mnd, Norgespris opptil 5000 kWh/mnd. Fritidsbolig: Ingen strømstøtte, Norgespris opptil 1000 kWh/mnd. Fritidsbolig (fast bosted): Samme som bolig (Forskrift § 11).",
-          "har_norgespris": "Aktiver hvis du har bestilt Norgespris på Min side hos Elhub (minside.elhub.no), ikke hos nettselskapet eller strømleverandøren. Fast pris (50 øre/kWh i Sør-Norge, 40 øre i Nord-Norge) for de første 5000 kWh per måned (1000 kWh for fritidsbolig). Forbruk over grensen betales til spotpris."
+          "norgespris_startvalg": "Velg når Norgespris skal gjelde i beregningen. Velg Av hvis du ikke har Norgespris."
         }
       },
       "sensors": {
@@ -68,7 +68,6 @@
           "sikringstrinn": "Hovedsikring",
           "boligtype": "Boligtype",
           "avgiftssone": "Avgiftssone",
-          "har_norgespris": "Jeg har Norgespris",
           "power_sensor": "Effektmåler (W)",
           "spot_price_sensor": "Spotpris-sensor (NOK/kWh)",
           "spotpris_inkl_mva": "Spotpris-sensor leverer priser inkl. mva",
@@ -79,13 +78,13 @@
           "energiledd_natt": "Energiledd natt/helg (NOK/kWh, eks. mva og avgifter)",
           "kapasitet_varsel_terskel": "Kapasitetsvarsel-terskel (kW)",
           "energi_frossen_timer": "Terskel for frossen energimåler (timer)",
-          "egendefinert_kapasitetstrinn": "Kapasitetstrinn fra prislisten din (valgfritt)"
+          "egendefinert_kapasitetstrinn": "Kapasitetstrinn fra prislisten din (valgfritt)",
+          "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
           "boligtype": "Bolig: Strømstøtte opptil 5000 kWh/mnd, Norgespris opptil 5000 kWh/mnd. Fritidsbolig: Ingen strømstøtte, Norgespris opptil 1000 kWh/mnd. Fritidsbolig (fast bosted): Samme som bolig (Forskrift § 11).",
           "sikringstrinn": "Radene er gjengitt ordrett fra nettselskapets prisliste. Merk at satsen kan avhenge av systemspenning (230 V eller 400 V).",
           "avgiftssone": "Settes automatisk fra nettselskap. Overstyr kun hvis du vet du tilhører en annen sone.",
-          "har_norgespris": "Aktiver hvis du har bestilt Norgespris på Min side hos Elhub (minside.elhub.no), ikke hos nettselskapet eller strømleverandøren. Fast pris (50 øre/kWh i Sør-Norge, 40 øre i Nord-Norge) for de første 5000 kWh per måned (1000 kWh for fritidsbolig). Forbruk over grensen betales til spotpris.",
           "power_sensor": "Sensor som viser nåværende strømforbruk i watt, f.eks. fra HAN-port, Tibber Pulse eller P1-måler.",
           "spot_price_sensor": "Sensor med gjeldende spotpris i NOK/kWh. Vanligvis «Current price» fra Nord Pool-integrasjonen.",
           "spotpris_inkl_mva": "La stå av for HA-core nordpool-integrasjon (leverer eks. mva). Slå på hvis sensoren din allerede inkluderer mva.",
@@ -96,7 +95,17 @@
           "energiledd_natt": "Ren nettleie eks. mva og avgifter. Samme regel som for dag: tomt felt følger prislisten, utfylt felt gjelder foran den. Sett samme verdi som dag for flat sats.",
           "kapasitet_varsel_terskel": "Varsle når margin til neste kapasitetstrinn er under denne verdien. Standard: 2.0 kW.",
           "energi_frossen_timer": "Meld fra når energimåleren ikke har økt på så mange timer. Standard: 3. Sett den høyere på en hytte eller et anlegg som står tomt i perioder, ellers varsler den hver gang hovedbryteren er av.",
-          "egendefinert_kapasitetstrinn": "Fastleddet slik nettselskapet ditt fører det: ett trinn per rad i prislisten, skrevet som kW-grense og kr/mnd inkl. mva skilt av kolon, og trinnene skilt av komma. Formen er «kW-grense:kr/mnd,kW-grense:kr/mnd», kW-grensene må stige, og øverste trinn gjelder alt over grensen under. Beløpene henter du fra prislisten eller nettleiefakturaen din. Vi viser ingen eksempeltall her, for vi har ingen prisliste for Egendefinert, og tall herfra ville vært et annet nettselskaps priser. Lar du feltet stå tomt, står kapasitetstrinn, månedlig nettleie, månedlig total, estimert månedskostnad og akkumulert kostnad som Ukjent. Det er med vilje: et gjettet fastledd ser ut som en pris uten å være det."
+          "egendefinert_kapasitetstrinn": "Fastleddet slik nettselskapet ditt fører det: ett trinn per rad i prislisten, skrevet som kW-grense og kr/mnd inkl. mva skilt av kolon, og trinnene skilt av komma. Formen er «kW-grense:kr/mnd,kW-grense:kr/mnd», kW-grensene må stige, og øverste trinn gjelder alt over grensen under. Beløpene henter du fra prislisten eller nettleiefakturaen din. Vi viser ingen eksempeltall her, for vi har ingen prisliste for Egendefinert, og tall herfra ville vært et annet nettselskaps priser. Lar du feltet stå tomt, står kapasitetstrinn, månedlig nettleie, månedlig total, estimert månedskostnad og akkumulert kostnad som Ukjent. Det er med vilje: et gjettet fastledd ser ut som en pris uten å være det.",
+          "norgespris_startvalg": "Velg når Norgespris skal gjelde i beregningen. Velg Av hvis du ikke har Norgespris."
+        }
+      },
+      "norgespris_start": {
+        "title": "Velg starttidspunkt",
+        "data": {
+          "norgespris_fra": "Norgespris gjelder fra"
+        },
+        "data_description": {
+          "norgespris_fra": "Oppgi dato og klokkeslett i norsk tid."
         }
       }
     },
@@ -109,7 +118,10 @@
       "enhet_feil_dimensjon": "Sensoren måler noe annet enn feltet spør etter. Sjekk at effektfeltet peker på en effektsensor, energifeltet på en kumulativ kWh-teller og prisfeltene på en pris per kWh.",
       "enhet_feil_valuta": "Prisen er i en annen valuta enn kroner. Kalkulatoren har ingen valutakurs, så en EUR-sensor kan ikke brukes direkte. Velg en sensor i NOK/kWh eller øre/kWh, eller lag en malsensor som regner om.",
       "energi_ikke_kumulativ": "Energisensoren må være en teller som bare går oppover, altså state_class total_increasing eller total. Vi måler differansen mellom avlesninger, og en sensor som viser forbruket akkurat nå har ingen differanse å måle.",
-      "trinntabell_ugyldig": "Kapasitetstrinnene lar seg ikke lese. Skriv hvert trinn som kW-grense og kr/mnd skilt av kolon, trinnene skilt av komma og kW-grensene stigende: «kW-grense:kr/mnd,kW-grense:kr/mnd». Beløpene henter du fra prislisten din."
+      "trinntabell_ugyldig": "Kapasitetstrinnene lar seg ikke lese. Skriv hvert trinn som kW-grense og kr/mnd skilt av kolon, trinnene skilt av komma og kW-grensene stigende: «kW-grense:kr/mnd,kW-grense:kr/mnd». Beløpene henter du fra prislisten din.",
+      "norgespris_fra_ugyldig": "Velg et gyldig tidspunkt i inneværende avtaleperiode.",
+      "norgespris_fra_januar": "For en bestilling i første halvdel av januar velger du 1. januar kl. 00:00.",
+      "norgespris_startvalg_ugyldig": "Velg ett av startalternativene som vises."
     },
     "abort": {
       "already_configured": "Allerede konfigurert",
@@ -126,7 +138,6 @@
           "sikringstrinn": "Hovedsikring",
           "boligtype": "Boligtype",
           "avgiftssone": "Avgiftssone",
-          "har_norgespris": "Jeg har Norgespris",
           "power_sensor": "Effektmåler (W)",
           "spot_price_sensor": "Spotpris-sensor (NOK/kWh)",
           "spotpris_inkl_mva": "Spotpris-sensor leverer priser inkl. mva",
@@ -137,13 +148,13 @@
           "energiledd_natt": "Energiledd natt/helg (NOK/kWh, eks. mva og avgifter)",
           "kapasitet_varsel_terskel": "Kapasitetsvarsel-terskel (kW)",
           "energi_frossen_timer": "Terskel for frossen energimåler (timer)",
-          "egendefinert_kapasitetstrinn": "Kapasitetstrinn fra prislisten din (valgfritt)"
+          "egendefinert_kapasitetstrinn": "Kapasitetstrinn fra prislisten din (valgfritt)",
+          "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
           "boligtype": "Bolig: Strømstøtte opptil 5000 kWh/mnd, Norgespris opptil 5000 kWh/mnd. Fritidsbolig: Ingen strømstøtte, Norgespris opptil 1000 kWh/mnd. Fritidsbolig (fast bosted): Samme som bolig (Forskrift § 11).",
           "sikringstrinn": "Radene er gjengitt ordrett fra nettselskapets prisliste. Merk at satsen kan avhenge av systemspenning (230 V eller 400 V).",
           "avgiftssone": "Settes automatisk fra nettselskap. Overstyr kun hvis du vet du tilhører en annen sone.",
-          "har_norgespris": "Aktiver hvis du har bestilt Norgespris på Min side hos Elhub (minside.elhub.no), ikke hos nettselskapet eller strømleverandøren. Fast pris (50 øre/kWh i Sør-Norge, 40 øre i Nord-Norge) for de første 5000 kWh per måned (1000 kWh for fritidsbolig). Forbruk over grensen betales til spotpris.",
           "power_sensor": "Sensor som viser nåværende strømforbruk i watt, f.eks. fra HAN-port, Tibber Pulse eller P1-måler.",
           "spot_price_sensor": "Sensor med gjeldende spotpris i NOK/kWh. Vanligvis «Current price» fra Nord Pool-integrasjonen.",
           "spotpris_inkl_mva": "La stå av for HA-core nordpool-integrasjon (leverer eks. mva). Slå på hvis sensoren din allerede inkluderer mva.",
@@ -154,7 +165,17 @@
           "energiledd_natt": "Ren nettleie eks. mva og avgifter. Samme regel som for dag: tomt felt følger prislisten, utfylt felt gjelder foran den. Sett samme verdi som dag for flat sats.",
           "kapasitet_varsel_terskel": "Varsle når margin til neste kapasitetstrinn er under denne verdien. Standard: 2.0 kW.",
           "energi_frossen_timer": "Meld fra når energimåleren ikke har økt på så mange timer. Standard: 3. Sett den høyere på en hytte eller et anlegg som står tomt i perioder, ellers varsler den hver gang hovedbryteren er av.",
-          "egendefinert_kapasitetstrinn": "Fastleddet slik nettselskapet ditt fører det: ett trinn per rad i prislisten, skrevet som kW-grense og kr/mnd inkl. mva skilt av kolon, og trinnene skilt av komma. Formen er «kW-grense:kr/mnd,kW-grense:kr/mnd», kW-grensene må stige, og øverste trinn gjelder alt over grensen under. Beløpene henter du fra prislisten eller nettleiefakturaen din. Vi viser ingen eksempeltall her, for vi har ingen prisliste for Egendefinert, og tall herfra ville vært et annet nettselskaps priser. Lar du feltet stå tomt, står kapasitetstrinn, månedlig nettleie, månedlig total, estimert månedskostnad og akkumulert kostnad som Ukjent. Det er med vilje: et gjettet fastledd ser ut som en pris uten å være det."
+          "egendefinert_kapasitetstrinn": "Fastleddet slik nettselskapet ditt fører det: ett trinn per rad i prislisten, skrevet som kW-grense og kr/mnd inkl. mva skilt av kolon, og trinnene skilt av komma. Formen er «kW-grense:kr/mnd,kW-grense:kr/mnd», kW-grensene må stige, og øverste trinn gjelder alt over grensen under. Beløpene henter du fra prislisten eller nettleiefakturaen din. Vi viser ingen eksempeltall her, for vi har ingen prisliste for Egendefinert, og tall herfra ville vært et annet nettselskaps priser. Lar du feltet stå tomt, står kapasitetstrinn, månedlig nettleie, månedlig total, estimert månedskostnad og akkumulert kostnad som Ukjent. Det er med vilje: et gjettet fastledd ser ut som en pris uten å være det.",
+          "norgespris_startvalg": "Velg når Norgespris skal gjelde i beregningen. Velg Av hvis du ikke har Norgespris."
+        }
+      },
+      "norgespris_start": {
+        "title": "Velg starttidspunkt",
+        "data": {
+          "norgespris_fra": "Norgespris gjelder fra"
+        },
+        "data_description": {
+          "norgespris_fra": "Oppgi dato og klokkeslett i norsk tid."
         }
       }
     },
@@ -167,7 +188,10 @@
       "enhet_feil_dimensjon": "Sensoren måler noe annet enn feltet spør etter. Sjekk at effektfeltet peker på en effektsensor, energifeltet på en kumulativ kWh-teller og prisfeltene på en pris per kWh.",
       "enhet_feil_valuta": "Prisen er i en annen valuta enn kroner. Kalkulatoren har ingen valutakurs, så en EUR-sensor kan ikke brukes direkte. Velg en sensor i NOK/kWh eller øre/kWh, eller lag en malsensor som regner om.",
       "energi_ikke_kumulativ": "Energisensoren må være en teller som bare går oppover, altså state_class total_increasing eller total. Vi måler differansen mellom avlesninger, og en sensor som viser forbruket akkurat nå har ingen differanse å måle.",
-      "trinntabell_ugyldig": "Kapasitetstrinnene lar seg ikke lese. Skriv hvert trinn som kW-grense og kr/mnd skilt av kolon, trinnene skilt av komma og kW-grensene stigende: «kW-grense:kr/mnd,kW-grense:kr/mnd». Beløpene henter du fra prislisten din."
+      "trinntabell_ugyldig": "Kapasitetstrinnene lar seg ikke lese. Skriv hvert trinn som kW-grense og kr/mnd skilt av kolon, trinnene skilt av komma og kW-grensene stigende: «kW-grense:kr/mnd,kW-grense:kr/mnd». Beløpene henter du fra prislisten din.",
+      "norgespris_fra_ugyldig": "Velg et gyldig tidspunkt i inneværende avtaleperiode.",
+      "norgespris_fra_januar": "For en bestilling i første halvdel av januar velger du 1. januar kl. 00:00.",
+      "norgespris_startvalg_ugyldig": "Velg ett av startalternativene som vises."
     }
   },
   "entity": {
@@ -370,8 +394,8 @@
       "description": "Satsene i Strømkalkulator er verifisert for {aar}. Kalenderen har rullet videre, og integrasjonen regner fortsatt med {aar}-satser. Sjekk om det finnes en oppdatert versjon i HACS, ellers kan nettleie, avgifter og strømstøtte være feil for inneværende år."
     },
     "norgespris_utlopt": {
-      "title": "Norgespris-ordningen kan ha opphørt",
-      "description": "Norgespris-ordningen var vedtatt ut {aar}. Du har Norgespris aktivert, men ordningen kan ha opphørt eller endret vilkår. Sjekk gjeldende regler og skru av Norgespris i innstillingene hvis den ikke lenger gjelder for deg."
+      "title": "Norgespris for {aar} er avsluttet",
+      "description": "Har dette målepunktet Norgespris for det nye året, registrer når avtalen gjelder fra i Strømkalkulator under Innstillinger > Enheter og tjenester. Fram til avtalen er registrert, beregnes strømstøtte der vilkårene er oppfylt."
     },
     "tso_migrated": {
       "title": "Nettselskapet ditt har fusjonert",
@@ -444,6 +468,17 @@
     "egendefinert_fastledd": {
       "title": "Kapasitetstrinn mangler for egendefinert nettselskap",
       "description": "Til og med 1.16.0 hadde Egendefinert ti innebygde kapasitetstrinn. De var en mal uten prisliste bak seg, og siden kapasitetsleddet er et fast månedsbeløp slo de rett inn i månedskostnaden. Trinnene er fjernet. Til du legger inn dine egne, står «Kapasitetstrinn», «Månedlig nettleie», «Månedlig total», «Estimert månedskostnad» og «Akkumulert kostnad» som Ukjent, og prisene per kWh regnes uten fastledd. Åpne Innstillinger > Enheter og tjenester > Strømkalkulator > Konfigurer og skriv inn trinnene fra prislisten din på formen kW-grense:kr/mnd, skilt av komma."
+    }
+  },
+  "selector": {
+    "norgespris_startvalg": {
+      "options": {
+        "behold": "Behold registrert starttidspunkt",
+        "av": "Av",
+        "fra_nyttaar": "Gjelder fra 1. januar",
+        "fra_naa": "Gjelder fra nå",
+        "velg_tid": "Velg starttidspunkt"
+      }
     }
   }
 }

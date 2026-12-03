@@ -1,0 +1,111 @@
+"""Test felles forbrukstak og et januararkiv som tåler nye forsøk."""
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from stromkalkulator.avregning import (
+    OSLO,
+    AvregnetIntervall,
+    Energikvalitet,
+    Prisintervall,
+    Tariff,
+    lokal_maned,
+    lokal_time,
+)
+from stromkalkulator.kostnad import Satser
+from stromkalkulator.norgespris_etterberegning import Januargrunnlag, Kraftpost, med_avtale
+
+PRIS = 0.5  # Syntetisk sats for test.
+SATSER = Satser(
+    energiledd_inkl_mva=0.3,
+    avgifter_inkl_mva=0.05,
+    mva_sats=0.0,
+    norgespris_inkl_mva=PRIS,
+    stromstotte_terskel=0.8,
+    stromstotte_max_kwh=5.0,
+    norgespris_max_kwh=5.0,
+    har_norgespris=False,
+)
+
+
+def _intervall(
+    start: datetime, kwh: float, spot: float | None, *, prover: int, estimert: bool = False
+) -> AvregnetIntervall:
+    slutt = start + timedelta(hours=1)
+    pris = Prisintervall(start, slutt, spot, pris_prover=prover)
+    return AvregnetIntervall(
+        start_utc=start,
+        slutt_utc=slutt,
+        kwh=kwh,
+        lokal_maned=lokal_maned(start),
+        lokal_time=lokal_time(start),
+        tariff=Tariff.DAG,
+        pris=pris,
+        regelkilde="test",
+        kvalitet=pris.kvalitet,
+        apen=False,
+        energikvalitet=Energikvalitet.ESTIMERT if estimert else Energikvalitet.MALT,
+    )
+
+
+def test_oppstart_midt_i_timen_bruker_felles_forbrukstak():
+    start = datetime(2027, 1, 15, 9, tzinfo=UTC)
+    intervall = _intervall(start, 2.0, 1.2, prover=4)
+    avtale = datetime(2027, 1, 15, 10, 15, tzinfo=OSLO)
+
+    # 4,25 kWh er brukt fra før. 0,50 kWh før avtalen kan få strømstøtte.
+    # Det gjenstår 0,25 kWh til Norgespris, og siste 1,25 kWh koster spot.
+    kroner = med_avtale(intervall, SATSER, 4.25, avtale)
+
+    assert kroner.stromstotte_kr == pytest.approx(0.18)
+    assert kroner.norgespris_kompensasjon_kr == pytest.approx(-0.175)
+    assert kroner.strom_kr == pytest.approx(2.045)
+    assert kroner.energiledd_dag_kr == pytest.approx(0.50)
+    assert kroner.avgifter_kr == pytest.approx(0.10)
+    assert kroner.kwh == 2
+
+
+def test_januararkiv_taaler_omstart_gjentakelse_og_avbestilling():
+    januar = datetime(2027, 1, 1, tzinfo=OSLO).astimezone(UTC)
+    tidlig = januar + timedelta(hours=1)
+    senere = januar + timedelta(hours=2)
+    februar = datetime(2027, 2, 1, tzinfo=OSLO)
+    forste = _intervall(tidlig, 2.0, 1.2, prover=2)
+    andre = _intervall(senere, 3.0, None, prover=0, estimert=True)
+    bok = Januargrunnlag()
+    bok.poster[senere] = Kraftpost.fra_intervall(andre, SATSER, med_avtale(andre, SATSER, 3.0, None))
+    bok.poster[tidlig] = Kraftpost.fra_intervall(forste, SATSER, med_avtale(forste, SATSER, 1.0, None))
+
+    lagret = json.loads(json.dumps(bok.til_lagring(februar)))
+    gjenopprettet = Januargrunnlag.fra_lagring(lagret, februar)
+    assert gjenopprettet.poster == bok.poster
+    assert gjenopprettet.dekning(januar + timedelta(hours=3), "2027-01") == {
+        "mangler_timer": 1,
+        "kwh_uten_spotpris": 3,
+        "kwh_delvis_spotpris": 2,
+        "kwh_estimert": 3,
+    }
+
+    def sats(_post: Kraftpost) -> float:
+        return PRIS
+
+    # 1 kWh av månedstotalen ligger før arkivet. Bare 4 av de 5 lagrede
+    # kilowattimene får Norgespris. Spotprisen for siste intervall mangler.
+    endringer = dict(gjenopprettet.korriger(januar, sats, 6.0))
+    assert list(endringer) == [tidlig, senere]
+    assert endringer[tidlig].strom_kr == pytest.approx(-0.68)
+    assert endringer[tidlig].stromstotte_kr == pytest.approx(-0.72)
+    assert endringer[senere].strom_kr == pytest.approx(1.0)
+    assert all(diff.energiledd_kr == 0 for diff in endringer.values())
+    assert gjenopprettet.korriger(januar, sats, 6.0) == []
+
+    etter_korreksjon = json.loads(json.dumps(gjenopprettet.til_lagring(februar)))
+    gjenopprettet = Januargrunnlag.fra_lagring(etter_korreksjon, februar)
+    assert gjenopprettet.korriger(januar, sats, 6.0) == []
+
+    avbestilling = dict(gjenopprettet.korriger(None, sats, 6.0))
+    assert avbestilling[tidlig].strom_kr == pytest.approx(0.68)
+    assert avbestilling[tidlig].stromstotte_kr == pytest.approx(0.72)
+    assert avbestilling[senere].strom_kr == pytest.approx(-1.0)
+    assert gjenopprettet.poster == bok.poster

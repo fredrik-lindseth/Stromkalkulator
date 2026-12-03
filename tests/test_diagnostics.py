@@ -46,6 +46,7 @@ from stromkalkulator.diagnostikk import (  # noqa: E402
     KRONER_ALLOWLIST,
     MAANEDSNAVN,
     NOKKEL_MARKOR,
+    NORGESPRIS_JANUAR_ALLOWLIST,
     PRIS_ALLOWLIST,
     PROBLEM_ALLOWLIST,
     PROBLEM_UTELATT,
@@ -530,6 +531,30 @@ class TestInnhold:
         beregning = _dump(FakeEntry(coordinator=coordinator))["beregning"]
         assert beregning["total_price"] == 1.5
         assert set(beregning) == set(BEREGNING_ALLOWLIST)
+
+    def test_norgespris_sats_og_grunnlagsdekning(self):
+        coordinator = FakeCoordinator(
+            data={
+                "norgespris_sats_kjent": False,
+                "kwh_uten_norgespris_sats": 5.0,
+                "norgespris_januargrunnlag": {
+                    "mangler_timer": 4,
+                    "kwh_uten_spotpris": 1.0,
+                    "kwh_delvis_spotpris": 2.0,
+                    "kwh_estimert": 3.0,
+                    "maaler": HEMMELIG_MAALEPUNKT,
+                },
+            }
+        )
+        dump = _dump(FakeEntry(coordinator=coordinator))
+        assert dump["beregning"]["norgespris_sats_kjent"] is False
+        assert dump["beregning"]["kwh_uten_norgespris_sats"] == 5.0
+        assert dump["avregning"]["norgespris_januargrunnlag"] == {
+            "mangler_timer": 4,
+            "kwh_uten_spotpris": 1.0,
+            "kwh_delvis_spotpris": 2.0,
+            "kwh_estimert": 3.0,
+        }
 
     @pytest.mark.parametrize("bokforte_kroner", [False, True])
     def test_forrige_maaneds_bokforingsstatus_forklarer_ukjente_kostnader(self, bokforte_kroner):
@@ -1188,6 +1213,7 @@ def _full_dump():
             "baseline": _baseline(),
             "input_problemer": [problemrad],
             "avregning_grunnlag": _fullt_avregningsgrunnlag(),
+            "norgespris_januargrunnlag": dict.fromkeys(NORGESPRIS_JANUAR_ALLOWLIST),
         }
     )
     issues = {(konst.DOMAIN, "satser_utdatert"): FakeIssue()}
@@ -1210,6 +1236,8 @@ SKJEMA_FINGERAVTRYKK: dict[int, str] = {
     7: "b5ded1b9e8eafdb3",
     # 8: eksportens prisdekning og bekreftet fastleddgrunnlag i lukket måned.
     8: "a5444fe1fc1606af",
+    # 9: Norgespris-dekning, vedtatt sats og status for forrige måned.
+    9: "19f474f52b652baf",
 }
 
 
@@ -1372,6 +1400,7 @@ class TestSkjemaFingeravtrykk:
                 "baseline": _baseline(),
                 "input_problemer": [problemrad],
                 "avregning_grunnlag": _fullt_avregningsgrunnlag(),
+                "norgespris_januargrunnlag": dict.fromkeys(NORGESPRIS_JANUAR_ALLOWLIST),
             },
             dso={"name": "BKK"},
         )

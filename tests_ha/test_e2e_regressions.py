@@ -33,7 +33,7 @@ async def lab(hass, freezer):
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert flow["step_id"] == "user"
     flow = await hass.config_entries.flow.async_configure(
-        flow["flow_id"], {"tso": "bkk", "boligtype": "bolig", "har_norgespris": True}
+        flow["flow_id"], {"tso": "bkk", "boligtype": "bolig", "norgespris_startvalg": "fra_naa"}
     )
     assert flow["step_id"] == "sensors"
     result = await hass.config_entries.flow.async_configure(
@@ -75,7 +75,7 @@ async def lab(hass, freezer):
                 "tso": "bkk",
                 "boligtype": "bolig",
                 "avgiftssone": "standard",
-                "har_norgespris": True,
+                "norgespris_startvalg": "behold",
                 "power_sensor": POWER,
                 "energy_sensor": entry.data["energy_sensor"],
                 "spot_price_sensor": "sensor.e2e_spot",

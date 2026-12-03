@@ -1,4 +1,4 @@
-"""Own one disposable Compose project, built from a committed release ZIP.
+"""Own one disposable Compose project for testing Strømkalkulator.
 
 Host side uses the standard library only. The API driver runs inside the HA
 container, which already supplies aiohttp. No production URL is accepted.
@@ -133,7 +133,17 @@ class Lab:
             source = self.directory / "config" / filename
             if source.exists():
                 (destination / filename).write_text(redact(source.read_text(), values))
-        felt = ("project", "sha", "zip_sha256", "image", "fixture", "fra_sha", "fra_versjon")
+        felt = (
+            "project",
+            "sha",
+            "zip_sha256",
+            "base_sha",
+            "worktree_sha256",
+            "image",
+            "fixture",
+            "fra_sha",
+            "fra_versjon",
+        )
         (destination / "version.json").write_text(
             json.dumps({key: self.state[key] for key in felt if key in self.state}, indent=2)
         )
@@ -234,6 +244,36 @@ def installer(directory: Path, revisjon: str) -> tuple[str, str]:
     return sha, hashlib.sha256(archive.read_bytes()).hexdigest()
 
 
+def installer_arbeidstre(directory: Path) -> dict[str, str]:
+    """Ta et lokalt øyeblikksbilde av integrasjonen for Docker-laben."""
+    komponent = Path("custom_components/stromkalkulator")
+    kandidater = command(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", str(komponent)]
+    )
+    target = directory / "integration"
+    target.mkdir()
+    hash_ = hashlib.sha256()
+    for navn in sorted(set(kandidater.split("\0")) - {""}):
+        kilde = ROOT / navn
+        relativ = Path(navn).relative_to(komponent)
+        if not kilde.resolve().is_relative_to(ROOT / komponent) or kilde.is_symlink():
+            raise ValueError(f"Ugyldig sti i integrasjonen: {relativ}")
+        if not kilde.is_file():
+            continue
+        data = kilde.read_bytes()
+        ut = target / relativ
+        ut.parent.mkdir(parents=True, exist_ok=True)
+        ut.write_bytes(data)
+        hash_.update(os.fsencode(relativ) + b"\x00" + hashlib.sha256(data).digest())
+
+    if not (target / "manifest.json").is_file():
+        raise ValueError("Arbeidstreet mangler integrasjonens manifest.json")
+    return {
+        "base_sha": command(["git", "rev-parse", "HEAD"]).strip(),
+        "worktree_sha256": hash_.hexdigest(),
+    }
+
+
 def prepare(args: argparse.Namespace) -> Lab:
     command(["docker", "info"], timeout=20)
     command(["docker", "compose", "version"], timeout=20)
@@ -247,14 +287,17 @@ def prepare(args: argparse.Namespace) -> Lab:
     (directory / "fixture.json").write_text(json.dumps({**fixture, "reference": reference}))
     # `--fra` installerer en eldre utgave først; da er `--sha` det oppgraderingen
     # lander på, og lab.json bærer begge slik evidensen viser hele veien.
-    sha, zip_sha256 = installer(directory, getattr(args, "fra", None) or args.sha)
+    if args.worktree:
+        versjon = installer_arbeidstre(directory)
+    else:
+        sha, zip_sha256 = installer(directory, args.fra or args.sha or "HEAD")
+        versjon = {"sha": sha, "zip_sha256": zip_sha256}
     state = {
         "marker": MARKER,
         "directory": str(directory),
         "project": f"strom-e2e-{uuid.uuid4().hex[:12]}",
         "port": args.port,
-        "sha": sha,
-        "zip_sha256": zip_sha256,
+        **versjon,
         "image": IMAGE,
         "fixture": fixture["name"],
     }
@@ -264,7 +307,11 @@ def prepare(args: argparse.Namespace) -> Lab:
     auth.chmod(0o600)
     ARTIFACTS.mkdir(exist_ok=True)
     (ARTIFACTS / "active-lab.txt").write_text(str(directory))
-    print(f"Testlab: {directory}\nCommit: {sha}", flush=True)
+    print(f"Testlab: {directory}", flush=True)
+    if args.worktree:
+        print(f"Arbeidstre: {versjon['worktree_sha256']} (HEAD {versjon['base_sha']})", flush=True)
+    else:
+        print(f"Commit: {versjon['sha']}", flush=True)
     return Lab(directory)
 
 
@@ -327,7 +374,7 @@ def oppgraderingsveien(lab: Lab, args: argparse.Namespace) -> None:
     lab.compose("start", "ha", timeout=180)
     lab.driver("merk_oppgraderingsstart")
     lab.driver("checkpoint_oppgradering", timeout=600)
-    lab.oppgrader(args.sha)
+    lab.oppgrader(args.sha or "HEAD")
     lab.driver("test_oppgradering_beholder_akkumulatorene", timeout=600)
     lab.driver("test_baselinen_forkastes_en_gang")
     lab.driver("test_fastleddet_er_et_periodebelop")
@@ -424,7 +471,9 @@ def parser() -> argparse.ArgumentParser:
         "action", choices=("run", "up", "upgrade", "vakthold", "replay", "scenario", "down", "cleanup")
     )
     result.add_argument("--target", choices=("current",), default="current")
-    result.add_argument("--sha", default="HEAD", help="Kun committet kode pakkes av releasebyggeren")
+    kilde = result.add_mutually_exclusive_group()
+    kilde.add_argument("--sha", help="Bygg release-ZIP fra denne commiten (standard HEAD)")
+    kilde.add_argument("--worktree", action="store_true", help="Test lokal integrasjonskode med run eller up")
     result.add_argument(
         "--fra", default=SLUPPET, help="Utgaven `upgrade` starter på (default: taggen v1.16.0)"
     )
@@ -456,6 +505,8 @@ def main() -> int:
         raise ValueError("Ugyldig tick eller port")
     if args.minutter < 0:
         raise ValueError("Ugyldig ventetid")
+    if args.worktree and args.action not in ("run", "up"):
+        raise ValueError("--worktree kan brukes med run eller up")
     lab = None
     keep = False
     try:

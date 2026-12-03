@@ -30,6 +30,18 @@ Bruk `just test-evidence` når du trenger en lagret rapport fra fulltesten. Tall
 
 Eksakt Norgespris-kontroll trenger de private Elhub-filene og prisarkivene. Manglende data gir ikke en godkjent avstemming. Et recorder-avvik kan samtidig stå rødt selv om Elhub med endelige priser treffer fakturaen; rapporten må vise hvilken kontroll som avviker.
 
+## Kontroller HAN-data fra Home Assistant
+
+Kjør [eksportskriptet](../../scripts/research/export_invoice_hourly.py) mot recorder-databasen på Home Assistant. Angi år, måned og dine entiteter. Se `--help` for sensorer og databasesti.
+
+```bash
+python3 scripts/research/export_invoice_hourly.py --year 2026 --month 4 --output /tmp/timesdata_april_2026.json
+python3 scripts/research/verify_invoice_hourly.py \
+    --hourly /tmp/timesdata_april_2026.json --faktura april_2026 --shift-seconds 13
+```
+
+Bruk `--shift-seconds` når du kjenner mottaksforsinkelsen i ditt oppsett. 13 sekunder gjelder referanseoppsettet med Kaifa og Pow-U. Sammenlign med Elhub. [Se målerspesifikasjoner og tidsstempler.](../research/maaling/han-maling.md)
+
 ## Sammenlign komponentene
 
 Kontroller totalforbruk, dag- og nattforbruk, døgnmaksene, snittet som bestemmer kapasitetstrinnet, energiledd, avgifter, fastledd, støtte og totalsum hver for seg. Uendret totalsum kan skjule at energi eller kroner har flyttet seg mellom tariffperioder.

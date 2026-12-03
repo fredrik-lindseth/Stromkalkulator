@@ -132,6 +132,27 @@ class TestBuildReportSpot:
     def test_spot_eks_mva(self):
         assert "eks. mva" in _report(_FULL, har_norgespris=False, spotpris_inkl_mva=False)
 
+    def test_viser_forrige_maaneds_avtale_og_ukjent_sats(self):
+        rapport = _report(
+            dict(
+                _FULL,
+                current_month="2027-02",
+                previous_month_har_norgespris=True,
+                previous_month_norgespris_sats_kjent=False,
+                previous_month_norgespris_compensation_kr=None,
+                norgespris_januargrunnlag={
+                    "mangler_timer": 5,
+                    "kwh_uten_spotpris": 2,
+                    "kwh_delvis_spotpris": 1,
+                    "kwh_estimert": 0.5,
+                },
+            ),
+            har_norgespris=False,
+        )
+        assert "**Avtale:** Norgespris" in rapport
+        assert "| Norgespris-kompensasjon (kr) | ukjent (mangler vedtatt sats) |" in rapport
+        assert "| Januargrunnlag | 5 timer uten målegrunnlag" in rapport
+
 
 class TestBuildReportNordNorge:
     def test_norgespris_nord_norge(self):

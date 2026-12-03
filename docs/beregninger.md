@@ -1,14 +1,10 @@
 # Beregninger
 
-Konseptene integrasjonen bruker. Implementasjon i [`coordinator.py`](../custom_components/stromkalkulator/coordinator.py) og [`const.py`](../custom_components/stromkalkulator/const.py). Avgiftsoppslag og sensorer: [domain-rules.md](domain-rules.md), [sensorer.md](sensorer.md).
+Slik beregnes tallene du ser i Home Assistant. Den tekniske spesifikasjonen står i [avregningskontrakten](kontrakter/avregning.md).
 
 ## Mva-konvensjon
 
-Alle priser i interne formler er inkl. mva, samme enhet som strømstøtte-terskelen og Norgespris.
-
-Spotpris fra HA-core nordpool leveres eks. mva. Coordinator normaliserer ved oppstart av hver beregningssyklus, og bruker så `spot_price` (inkl. mva) i resten av kjeden. Konfig-flagget `spotpris_inkl_mva` lar brukere med spesielle sensorer overstyre.
-
-For eksportinntekt (plusskunder) brukes spotpris eks. mva, siden privatperson ikke har utgående mva. Se [incident 004](incidents/004-spotpris-mva-feilbehandling.md).
+Støtte og kraftkostnad bruker pris med mva der det gjelder. Eksport prises uten mva. Se [mva-valget for spotprisen](input-sensorer.md#spotpris-og-mva) og [bakgrunnen for prisnormaliseringen](incidents/004-spotpris-mva-feilbehandling.md).
 
 ## Nettleie
 
@@ -40,7 +36,7 @@ Trinn-tabell og priser ligger per nettselskap i [`dso.py`](../custom_components/
 
 #### Nettselskap med en annen metode
 
-Modellen over kalles NVE-modellen i bransjen, og 69 av de 74 valgbare oppføringene i `dso.py` bruker den. Navnet er upresist: RME påbyr ingen bestemt modell, bare at fastleddet differensieres etter kundens etterspørsel etter effekt, og nevner selv sikringsstørrelse som et lovlig alternativ ([RME: Nettleie for forbruk](https://www.nve.no/reguleringsmyndigheten/regulering/nettvirksomhet/nettleie/nettleie-for-forbruk/)). Fem gjør noe annet, og hos dem stemmer beløpet bare hvis modellen er riktig, uansett hvor riktige satsene er. Metoden ligger i `fastledd_metode` per nettselskap, med fri-nettleies navn slik at drift-vakten kan sammenligne dem direkte. Er feltet ikke satt, gjelder NVE-modellen.
+69 av de 74 valgbare oppføringene i `dso.py` bruker den. RME gir nettselskapene rom til å velge hvordan de beregner fastleddet. Se [RME om nettleie for forbruk](https://www.nve.no/reguleringsmyndigheten/regulering/nettvirksomhet/nettleie/nettleie-for-forbruk/).
 
 | Metode            | Grunnlag                                            | Nettselskap       |
 | ----------------- | --------------------------------------------------- | ----------------- |
@@ -50,38 +46,13 @@ Modellen over kalles NVE-modellen i bransjen, og 69 av de 74 valgbare oppføring
 | `FEM_VEKTET_ÅR`   | Fem sesongvektede ukestopper, løpende tolv måneder  | Fjellnett         |
 | `UKJENT`          | Ikke publisert, regnes som NVE-modellen             | Tinfos            |
 
-`MND_MAX` slår opp i samme trinn-tabell, men med månedsmaksen i stedet for snittet. Sør Aurdal skriver trinnene som "fra [kW] - til og med [kW]", så eksakt grensetreff hører til det lavere trinnet (`terskel_inkludert: False`).
+Hos Sør Aurdal Energi hører et eksakt grensetreff til det lavere trinnet. Hos Alut og Netera velger du hovedsikring fra prislisten i oppsettet, inkludert systemspenning der den er oppgitt. Tinfos merkes med `metode_uverifisert`.
 
-`OV_TREFASE` kan ikke utledes fra effektsensoren. Brukeren velger raden fra nettselskapets egen prisliste i oppsettet (`sikringstrinn` i config). Oppsettet ber ikke om et amperetall, fordi satsen hos Netera også avhenger av systemspenning (3x230 V IT mot 3x400 V TN), og å utlede raden fra ampere alene ville vært en tolkning uten grunnlag. Mangler valget, står kapasitetsledd-sensoren som Ukjent og et repair-varsel ber om at det settes. Trinnet blir ikke gjettet.
-
-`FEM_VEKTET_ÅR` har ingen trinn. Fjellnett regner `grunnbeløp + sats per kW`, der kW er snittet av de fem høyeste ukestoppene over løpende tolv måneder, vektet mot en sesongfaktor per måned (januar 100 %, juni 25 %). Beløpet rundes til hele kroner per måned, som resten av `dso.py`, altså opptil 50 øre/mnd unna nettselskapets øre-eksakte beløp.
-
-Kilden for modellen er [Nettleieforklaring og fellesbestemmelser 2026](https://www.fjellnett.no/nettleie/avtaler-og-vilkar/fellesbestemmelser/nettleieforklaring-og-fellesbestemmelser-2026) (lest 2026-09-12), som er mer presis enn prislisten på fire punkter:
-
-- Kun én effekt per uke teller, den høyeste timen i uken.
-- Hele uken vektes med mandagens måned, også når uken krysser et månedsskifte. Fjellnett: «Når ei uke går over et månedsskift, vil det være mandag i starten på uka som bestemmer hvilken sesongfaktor som effekten blir vekta med.» Da har alle timene i en uke samme vekt, så ukens høyeste rå kW er også den høyeste vektede.
-- Vektingen skjer før de fem høyeste plukkes ut, ikke etter.
-- En ny kunde regnes «fra oppstart av kontrakt», ikke fra tolv måneders historikk. Integrasjonen gjør det samme: uten målinger vises bare grunnbeløpet, og snittet tas over de ukene som finnes.
-
-Integrasjonen holder høyeste time per uke i `weekly_max_power`, nøklet på mandagens dato, og kutter en ukestopp når toppens egen dato er tolv kalendermåneder gammel. Vinduet er halvåpent: en topp datert nøyaktig tolv måneder tilbake er ute, dagen etter er inne. Datoene er lokale (Europe/Oslo), som resten av kalenderregningen, så sommertid rører ikke vinduet.
-
-Ett punkt sier kilden ingenting om: Fjellnett skriver «løpende siste 12 mnd, forut for fakturatermin», men ikke om et helt uketall eller en kalenderdato er grensen i deres eget system. Integrasjonen måler mot toppens egen dato, fordi det er effekten som skal ha vært innenfor de tolv månedene. Måler Fjellnett i stedet mot ukenummeret, beholdes en ukestopp i inntil seks dager for lenge. Det slår bare ut når nettopp den toppen er blant de fem høyeste.
-
-`UKJENT` betyr at nettselskapet ikke publiserer metoden. Tinfos gjør ikke det, og fri-nettleie har en åpen forespørsel til dem. Integrasjonen bruker snittet av tre døgnmaks som en uverifisert antakelse og setter `metode_uverifisert` på sensoren. Fastleddet inngår i totalsummene; ukjent metode gjør ikke i seg selv disse sensorene utilgjengelige.
-
-Metoden er en sats på lik linje med prisene: `scripts/sjekk_mot_fri_nettleie.py` sammenligner den mot fri-nettleie og feller exit-koden hvis et nettselskap har byttet modell.
+Fjellnett bruker et grunnbeløp pluss en sats for snittet av de fem høyeste sesongvektede ukestoppene. Vekten følger måneden uken startet i, og integrasjonen bruker tilgjengelige uker i de siste tolv månedene. Kilden avklarer ikke nøyaktig hvilken dag en ukestopp faller ut hos Fjellnett. [Fjellnetts fellesbestemmelser.](https://www.fjellnett.no/nettleie/avtaler-og-vilkar/fellesbestemmelser/nettleieforklaring-og-fellesbestemmelser-2026)
 
 ### Energiledd
 
-Dag er hverdager 06:00-22:00, utenom helligdager. Natt/helg er 22:00-06:00, pluss helger og helligdager hele døgnet.
-
-Bevegelige helligdager (påske, pinse, Kristi himmelfartsdag) regnes fra påskeformelen.
-
-Noen DSO-er (Glitre Nett, Tensio TN/TS, Nettselskapet, Stannum) bruker `helg_som_natt: false`: kun klokkeslett styrer dag/natt. Helger og helligdager er som vanlige hverdager der.
-
-Noen nettselskap (Tensio, Netera, Nettselskapet, SAE m.fl.) bytter energiledd mellom sommer og vinter. Da har DSO-en `energiledd_perioder` i `dso.py`, og coordinator velger sats etter dato. Energiledd-sensoren får attributtene `sesongprising`, `aktiv_periode` og `perioder`, så du ser hvilken sats som gjelder nå. Bidra med sesongpriser: [contributing.md](contributing.md#sesongpriser).
-
-DSO-en lagrer ren energiledd. Coordinator legger på offentlige avgifter og mva basert på avgiftssone.
+Vanlig dagsats er 06–22 på hverdager. Mange nettselskap bruker nattsats også i helger og på helligdager. Glitre Nett, Tensio TN/TS, Nettselskapet og Stannum følger klokkeslett også disse dagene. Sesongpriser følger datoen, og **Energiledd** viser aktiv periode. Se [reglene for helligdager](domain-rules.md#hvilke-dager-er-helligdag) og [hvordan sesongsatser legges inn](contributing.md#sesongpriser).
 
 ## Offentlige avgifter (2026)
 
@@ -112,103 +83,54 @@ Kilde: [Forskrift om strømstønad](https://lovdata.no/dokument/SF/forskrift/202
 
 ## Norgespris
 
-Fast pris fra nettselskapet, alternativ til spotpris.
+Norgespris gir en fast kraftpris opp til månedens forbrukstak. Oppgjøret går via nettleiefakturaen. Bestill ordningen hos [Elhub](https://elhub.no/norgespris/).
 
-| Sone                    | Pris inkl. mva | Mva |
+| Sone                    | Pris til og med 2026 inkl. mva | Mva |
 | ----------------------- | -------------- | --- |
 | Sør-Norge               | 50 øre/kWh     | 25% |
 | Nord-Norge/Tiltakssonen | 40 øre/kWh     | 0%  |
 
-Basispris eks. mva er 40 øre/kWh i alle soner. Norgespris-kunder får ikke strømstøtte. Over kWh-taket (5000 for bolig, 1000 for fritidsbolig) betaler du spotpris resten av måneden.
+Basisprisen til og med 2026 er 40 øre/kWh eks. mva i alle soner. Norgespris erstatter strømstøtte. Forbrukstaket er 5000 kWh for bolig og fritidsbolig som er fast bosted, og 1000 kWh for øvrige fritidsboliger. Over taket bruker integrasjonen spotpris.
 
 Kilde: [Regjeringens strømtiltak](https://www.regjeringen.no/no/tema/energi/strom/regjeringens-stromtiltak/id2900232/).
 
+### Norgespris fra 2027
+
+Åpne **Configure** i Strømkalkulator og velg når Norgespris skal gjelde i beregningen.
+
+- **Gjelder fra 1. januar** registrerer avtale fra nyttår. Valget vises i januar og februar, mens januar kan regnes om.
+- **Gjelder fra nå** registrerer start ved lagring. Valget vises fra 15. januar.
+- **Velg starttidspunkt** åpner et eget felt for dato og klokkeslett. Bruk norsk tid.
+- **Behold registrert starttidspunkt** er standard når avtalen allerede er registrert. Velg **Av** for å deaktivere Norgespris.
+
+I 2027 gir bestilling 5.–14. januar virkning fra 1. januar. En avtale som gjaldt ut 2026, går over til vanlig strømstøtte fra januar der vilkårene er oppfylt, fram til en ny avtale registreres. [Energidepartementets overgangsregel](https://www.regjeringen.no/no/aktuelt/norgespris-for-2027-kan-bestilles-fra-5.-januar/id3186516/) · [Elhub om virkningsdato](https://elhub.no/artikler/status-norgespris-2027)
+
+Strømkalkulator bruker vedtatt sats for forbruksdatoen. Hvis satsen mangler, vises berørte Norgespris-beløp som ukjente. Januar regnes om fra lagrede målinger ved sen bekreftelse. [Se hva omregningen dekker.](begrensninger.md#omregning-av-januar)
+
 ## Totalpris
 
-Summen av kraftpris (spot etter strømstøtte eller Norgespris), nettleie og kapasitetsledd-andel.
-
-To Energy Dashboard-strategier:
-
-- Prissensor (kr/kWh): kapasitetsleddet fordeles per forventet kWh, månedstotalen blir unøyaktig ved avvikende forbruk (regneeksempel under).
-- Akkumulert kostnad (anbefalt): kapasitetsleddet tikker lineært over tid uavhengig av forbruk, månedstotalen treffer fakturaen.
-
-Prissensor-metoden ganger totalprisen med faktisk forbruk i Energy Dashboard, mens kapasitetsleddet er fordelt over forventet kWh. Bruker du mer eller mindre enn fordelingen forutsetter, blir kapasitetsleddet feil. Mars, kapasitetsledd 250 kr/mnd fordelt på 744 kWh (31 dager × 24):
-
-- Faktisk forbruk 1553 kWh gir Dashboard-beregning (250/744) × 1553 = 522 kr kapasitetsledd
-- Fakturaen sier 250 kr, altså +272 kr for mye bare på kapasitetsleddet
-
-Akkumulert strømkostnad fordeler kapasitetsleddet lineært over tid og gir korrekt månedstotal uansett forbruk. Oppsett: [sensorer.md](sensorer.md#energy-dashboard).
+Kraftpris etter støtte eller Norgespris, energiledd, avgifter og fastledd inngår i kostnadssensorene. **Akkumulert strømkostnad** fordeler fastleddet over tid. **Totalpris inkl. avgifter** viser i stedet fastleddet som en pris per kWh. Med 250 kr i fastledd fordelt på 744 kWh vil Energy Dashboard ved 1553 kWh beregne 522 kr i fastledd. [Velg kostnadssensor i Energy Dashboard.](sensorer.md#energy-dashboard)
 
 ## Norgespris-besparelse
 
-Sammenligner faktisk pris mot alternativet. For Norgespris-kunder: alternativet er spot etter strømstøtte. For spot-kunder: alternativet er Norgespris.
-
-Akkumuleres time for time. Hopper over hvis spotpris-sensor er ugyldig (mer enn 2 timer uten data) for å unngå å akkumulere falsk besparelse.
-
-`monthly_norgespris_compensation` følger BKK sin formel `(norgespris - spot) × kWh` for direkte fakturasammenligning.
+Månedssensoren sammenligner kostnaden under din ordning med den andre. Positivt beløp betyr at din ordning var billigere. Intervaller uten spotpris kan mangle i sammenligningen. **Norgespris-kompensasjon** bruker fortegnet på BKKs faktura, `(norgespris - spotpris) × kWh` for forbruk under taket.
 
 ## Eksportinntekt (plusskunder)
 
-Når eksport-effektsensor er konfigurert, akkumuleres `spot_price_eks_mva × eksportert_kWh`. Privatperson har ikke utgående mva på salg av kraft, så strømleverandøren betaler eks. mva.
-
-Energien fordeles over UTC-kvarterene den ble levert i og prises med hvert kvarters observerte pris. En senere poll bruker ikke sin pris på eldre eksport. Null og negative priser er gyldige. Mangler en pris, gir den energien ingen kroner, slik det er for forbruket ([avregningskontrakten C4](kontrakter/avregning.md#c4-intervaller-uten-data-eller-uten-pris)). Inntekt og nettokostnad viser da kjent delbeløp, og energien uten pris står i `kwh_uten_pris` med `prisgrunnlag_komplett: false`. Prisen hentes ikke i ettertid fra prissensorens dagsliste: den er visning, ikke en observasjon i kvarteret, og et kvarter som fikk pris etterpå ville gitt et sprang i en TOTAL-sensor. En ny prøve i samme kvarter kan rette energien som alt er bokført der.
-
-Netto månedskostnad = brutto kostnad minus eksportinntekt.
-
-Eksportinntekten dekker spotverdien av solgt energi. Den inkluderer ikke
-nettselskapets separate godtgjørelse eller tariff for innmating, eller
-strømleverandørens avtalte tillegg og gebyrer ved salg. Netto månedskostnad
-er derfor ikke en fullstendig fakturasum for plusskunder. Se
-[avgrensningene](begrensninger.md#tariffvarianter-og-innmating).
+Eksportert energi ganges med spotprisen uten mva i hvert kvarter. Ved prishull viser sensoren kjent delbeløp og hvor mange kWh som mangler pris. Nettokostnad trekker kjent eksportinntekt fra beregnet forbrukskostnad og krever kjent fastledd. Se [reglene for prishull](kontrakter/avregning.md#c4-intervaller-uten-data-eller-uten-pris) og [avgrensning for innmating](begrensninger.md#tariffvarianter-og-innmating).
 
 ## Månedlig forbruk
 
-Standard (med energi-sensor konfigurert): delta fra meter-registeret. Forbruk = `energy_sensor.state - forrige_avlesning`. Identisk med Elhub og fakturaen.
-
-Fallback (kun effektsensor): Riemann-sum, forbruk = effekt × tid mellom oppdateringer. Gir 1-5 % avvik over en måned. Se [Nøyaktighet](#nøyaktighet). Forskjellen på de to metodene er forklart i [input-sensorer.md](input-sensorer.md).
-
-Klassifiseres som dag eller natt/helg ved hver oppdatering. Kostnaden akkumuleres parallelt.
+Med energimåler brukes endringen i målerstanden. Uten energimåler beregnes et estimat fra effekt over tid. Forbruk fordeles på tariffperiodene det tilhører. [Velg energimåler.](input-sensorer.md#energimåler)
 
 ## Månedlige kostnadssensorer
 
-Kronene regnes ett sted, i kostnadskjernen (`kostnad.py`), per avregnet intervall og med intervallets egen pris. Sensorene leser dem, de regner dem ikke om igjen. Konkret:
-
-| Sensor                  | Leser                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| Månedlig nettleie       | `monthly_accumulated_cost_energiledd_kr` + `monthly_accumulated_cost_kapasitetsledd_kr` |
-| Månedlig avgifter       | `monthly_avgifter_kr`                                                          |
-| Månedlig strømstøtte    | `monthly_stromstotte_kr`                                                       |
-| Månedlig nettleie total | de samme, minus `monthly_stromstotte_kr`                                       |
-| Akkumulert strømkostnad | `monthly_accumulated_cost_kr`                                                  |
-| Dagens kostnad          | `daily_cost_kr`                                                                |
-
-Det betyr at en sats som endret seg midt i måneden, eller en strømstøtte som varierte time for time, kommer riktig ut: hvert intervall ble priset da det ble bokført. Fastleddet i «Månedlig nettleie» er månedsbeløpet ganget med forløpt andel av måneden, ikke hele beløpet fra dag 1.
-
-Estimert månedstotal projiserer den bokførte variable delen (energiledd minus strømstøtte) fra dagene som er gått til hele måneden, og legger til kapasitetsleddet som helt månedsbeløp. Fastleddet faktureres uansett hvor langt måneden er kommet, så det skaleres ikke.
-
-«Forrige måned nettleie» leser arkiverte, bokførte kroner og månedens fastledd. Et eldre lagringsarkiv uten disse kronebeløpene gir Ukjent framfor å bli regnet om med dagens satser. Se [begrensninger.md punkt 8](begrensninger.md).
+Beløp bokføres med satsene som gjelder for hvert intervall. Fastleddet vises med forløpt andel av måneden. **Estimert månedskostnad** projiserer energiledd med avgifter og fratrukket strømstøtte til en hel måned. Hele fastleddet legges til.
 
 ## Månedsskifte
 
-Ved månedsskifte arkiveres `monthly_consumption`, topp-3 effekter, kapasitetsledd og kostnader til "forrige måned"-feltene. Nåværende måned nullstilles. Lagres til disk.
-
-Energi akkumulert i selve overgangs-syklusen havner i forrige måned.
+Forbruk, effekttopper og kroner lagres på **Forrige måned**. Inneværende måned starter på nytt. Sene målinger kan korrigere avsluttet måned med satsene som gjaldt da. [Se kjente begrensninger.](begrensninger.md#prisdekning-og-historiske-kostnader)
 
 ## Nøyaktighet
 
-Med energi-sensor konfigurert (anbefalt oppsett): forbruket leses som delta fra meter-registeret og er identisk med det nettselskapet fakturerer (samme tall som Elhub). Nettleie-linjer matcher innenfor 0,01-0,02 kr per linje (verifisert mot 8 BKK-fakturaer fra oktober 2025 til juni 2026).
-
-Uten energi-sensor: integrasjonen Riemann-summerer effektsensoren, og du får typisk 1-5 % avvik over en måned. Avviket er størst med mye av/på-utstyr (varmtvannsbereder, induksjonstopp, varmepumpe i defrost). Konfigurer en energi-sensor for å fjerne det.
-
-Nettleie-fakturaen verifiserer kun nettleie-stien (energiledd, kapasitetsledd, avgifter). Spotpris, strømstøtte, Norgespris-besparelse og eksportinntekt fanges ikke der, og må sjekkes mot nettselskapets eller strømleverandørens egne tall. Se [verifiser-din-faktura.md](fakturaer/verifiser-din-faktura.md) for sjekkpunkter utenfor fakturaen. Manglende slik sjekk lot [incident 004](incidents/004-spotpris-mva-feilbehandling.md) gå usett i flere måneder.
-
-Verifiserte fakturaer: [referanse.md](fakturaer/referanse.md).
-
-## Datakilder
-
-- Effektsensor (W) fra AMS-leser via HAN
-- Spotpris (NOK/kWh) fra Nord Pool
-- Strømleverandør-sensor (valgfri) for sammenligning mot avtalt pris
-- Eksport-effektsensor (valgfri) for plusskunder
-
-Oppdateres hvert minutt. Topp-3 effektdager og månedlige aggregater persisteres til disk.
+Nettleiefakturaen kan brukes til å kontrollere energiledd, fastledd, avgifter og fakturerte poster for strømstøtte eller Norgespris. Målehull, estimerte Elhub-verdier og foreløpige priser kan gi avvik. [Kontroller din faktura](fakturaer/verifiser-din-faktura.md) eller se [verifiserte fakturaer](fakturaer/referanse.md).

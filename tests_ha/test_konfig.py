@@ -1,4 +1,4 @@
-"""Tariffmodus, config v5 og tømte valgfrie felt mot ekte Home Assistant.
+"""Tariffmodus, config v6 og tømte valgfrie felt mot ekte Home Assistant.
 
 Unit-testene under `tests/` stubber bort `homeassistant.*`, så de kan ikke
 bevise at `async_migrate_entry` faktisk kalles av HA, at options- og
@@ -10,6 +10,7 @@ Kjøres av `just test-ha target=minimum` og `target=current`.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
@@ -21,6 +22,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.stromkalkulator import NORGESPRIS_ISSUE_PREFIX
+from custom_components.stromkalkulator.config_flow import CONF_NORGESPRIS_STARTVALG
 from custom_components.stromkalkulator.const import (
     CONF_AVGIFTSSONE,
     CONF_BOLIGTYPE,
@@ -40,6 +43,11 @@ from custom_components.stromkalkulator.const import (
     TARIFF_ISSUE_PREFIX,
 )
 from custom_components.stromkalkulator.dso import DSO_LIST
+from custom_components.stromkalkulator.norgespris_avtale import (
+    CONF_NORGESPRIS_AVTALER,
+    CONF_NORGESPRIS_FRA,
+    har_norgespris_ved,
+)
 
 POWER_SENSOR = "sensor.konfig_power"
 SPOT_SENSOR = "sensor.konfig_spot_price"
@@ -94,7 +102,7 @@ async def _last(hass: HomeAssistant, entry: MockConfigEntry):
 # ---------------------------------------------------------------------------
 
 
-async def test_v1_migreres_helt_fram_til_v5(hass: HomeAssistant) -> None:
+async def test_v1_migreres_helt_fram_til_v6(hass: HomeAssistant) -> None:
     """Hele kjeden skal komme fram når HA selv kaller migreringen.
 
     v1-entryet har energiledd lagret inkl. mva, slik feltet så ut den gangen.
@@ -108,7 +116,7 @@ async def test_v1_migreres_helt_fram_til_v5(hass: HomeAssistant) -> None:
         data={
             CONF_DSO: "bkk",
             CONF_BOLIGTYPE: "bolig",
-            CONF_HAR_NORGESPRIS: False,
+            CONF_NORGESPRIS_STARTVALG: "av",
             CONF_POWER_SENSOR: POWER_SENSOR,
             CONF_SPOT_PRICE_SENSOR: SPOT_SENSOR,
             CONF_AVGIFTSSONE: "standard",
@@ -120,7 +128,7 @@ async def test_v1_migreres_helt_fram_til_v5(hass: HomeAssistant) -> None:
 
     await _last(hass, entry)
 
-    assert entry.version == 5
+    assert entry.version == 6
     assert entry.unique_id == entry.entry_id
     assert entry.data[CONF_SPOTPRIS_INKL_MVA] is False
     # 0,50 inkl. mva blir 0,3187 eks. mva, og det er en annen sats enn BKKs
@@ -202,7 +210,7 @@ async def test_options_fjerner_tomte_valgfrie_felt(hass: HomeAssistant) -> None:
             CONF_DSO: "bkk",
             CONF_BOLIGTYPE: "bolig",
             CONF_AVGIFTSSONE: "standard",
-            CONF_HAR_NORGESPRIS: False,
+            CONF_NORGESPRIS_STARTVALG: "av",
             CONF_POWER_SENSOR: POWER_SENSOR,
             CONF_SPOT_PRICE_SENSOR: SPOT_SENSOR,
             CONF_SPOTPRIS_INKL_MVA: False,
@@ -243,7 +251,7 @@ async def test_reconfigure_fjerner_tomte_valgfrie_felt(hass: HomeAssistant) -> N
             CONF_DSO: "bkk",
             CONF_BOLIGTYPE: "bolig",
             CONF_AVGIFTSSONE: "standard",
-            CONF_HAR_NORGESPRIS: False,
+            CONF_NORGESPRIS_STARTVALG: "av",
             CONF_POWER_SENSOR: POWER_SENSOR,
             CONF_SPOT_PRICE_SENSOR: SPOT_SENSOR,
             CONF_SPOTPRIS_INKL_MVA: False,
@@ -260,13 +268,14 @@ async def test_reconfigure_fjerner_tomte_valgfrie_felt(hass: HomeAssistant) -> N
 @pytest.mark.parametrize("inngang", ["reconfigure", "options"])
 @pytest.mark.parametrize("endret", [False, True])
 async def test_konfigurasjonsendring_har_en_reload_eier(
-    hass: HomeAssistant, inngang: str, endret: bool
+    hass: HomeAssistant, freezer, inngang: str, endret: bool
 ) -> None:
     """En virkelig endring lastes én gang; identisk lagring lastes ikke.
 
     Spionen lar HAs ekte reload kjøre, slik at både listeneren, coordinatoren
     og entitetsregisteret inngår. Første lagring normaliserer skjemastandardene.
     """
+    freezer.move_to("2026-10-09T12:00:00+00:00")
     _sett_states(hass)
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -299,7 +308,7 @@ async def test_konfigurasjonsendring_har_en_reload_eier(
     resultat = await aapne()
     utfylt = _frontend_forhaandsutfylling(resultat["data_schema"])
     if endret:
-        utfylt[CONF_HAR_NORGESPRIS] = True
+        utfylt[CONF_NORGESPRIS_STARTVALG] = "fra_naa"
 
     with patch.object(hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload) as reload:
         resultat = await manager.async_configure(resultat["flow_id"], user_input=utfylt)
@@ -316,8 +325,9 @@ async def test_konfigurasjonsendring_har_en_reload_eier(
     assert entry.state is ConfigEntryState.LOADED
     assert entry.unique_id == "boligens_stabile_id"
     assert entry.title == "Hjemme"
-    assert entry.version == 5
-    assert entry.data == {**data_foer, CONF_HAR_NORGESPRIS: endret}
+    assert entry.version == 6
+    forventet_avtale = {"2026": "2026-10-09T14:00:00+02:00"} if endret else {}
+    assert entry.data == {**data_foer, CONF_HAR_NORGESPRIS: endret, "norgespris_avtaler": forventet_avtale}
     assert entry.data["bevart_felt"] == "behold meg"
     assert (entry.runtime_data is not coordinator_foer) is endret
     assert {
@@ -336,6 +346,7 @@ async def test_konfigurasjonsendring_har_en_reload_eier(
 @pytest.mark.parametrize("endret", [False, True])
 async def test_lagring_laster_et_anlegg_som_ikke_kjorer(
     hass: HomeAssistant,
+    freezer,
     inngang: str,
     feil: Exception,
     tilstand: ConfigEntryState,
@@ -347,6 +358,7 @@ async def test_lagring_laster_et_anlegg_som_ikke_kjorer(
     sensoren, skal få anlegget i gang med en gang, ikke etter neste
     tilbakeoppringing eller aldri.
     """
+    freezer.move_to("2026-10-09T12:00:00+00:00")
     _sett_states(hass)
     entry = MockConfigEntry(domain=DOMAIN, version=5, data=_basisdata(**{CONF_TARIFFMODUS: "catalog"}))
     entry.add_to_hass(hass)
@@ -366,12 +378,12 @@ async def test_lagring_laster_et_anlegg_som_ikke_kjorer(
         resultat = await hass.config_entries.options.async_init(entry.entry_id)
     utfylt = _frontend_forhaandsutfylling(resultat["data_schema"])
     if endret:
-        utfylt[CONF_HAR_NORGESPRIS] = True
+        utfylt[CONF_NORGESPRIS_STARTVALG] = "fra_naa"
     await manager.async_configure(resultat["flow_id"], user_input=utfylt)
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.runtime_data.har_norgespris is endret
+    assert entry.runtime_data.data["har_norgespris"] is endret
 
 
 async def test_energiledd_er_valgfritt_i_options(hass: HomeAssistant) -> None:
@@ -407,7 +419,7 @@ async def test_utfylt_energiledd_gir_manual(hass: HomeAssistant) -> None:
             CONF_DSO: "bkk",
             CONF_BOLIGTYPE: "bolig",
             CONF_AVGIFTSSONE: "standard",
-            CONF_HAR_NORGESPRIS: False,
+            CONF_NORGESPRIS_STARTVALG: "av",
             CONF_POWER_SENSOR: POWER_SENSOR,
             CONF_SPOT_PRICE_SENSOR: SPOT_SENSOR,
             CONF_SPOTPRIS_INKL_MVA: False,
@@ -683,3 +695,155 @@ async def test_behold_manual_gjor_satsen_gjeldende(hass: HomeAssistant) -> None:
     assert entry.data[CONF_ENERGILEDD_DAG] == 0.40
     assert entry.runtime_data.energiledd_dag_eks_mva == 0.40
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"{TARIFF_ISSUE_PREFIX}{entry.entry_id}") is None
+
+
+@pytest.mark.parametrize("inngang", ["options", "reconfigure"])
+async def test_norgespris_for_2027_forutsetter_ny_bekreftelse(hass, freezer, inngang):
+    freezer.move_to("2027-01-19T12:00:00+00:00")
+    _sett_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, version=5, data=_basisdata(har_norgespris=True))
+    await _last(hass, entry)
+    registry = ir.async_get(hass)
+    issue_id = f"{NORGESPRIS_ISSUE_PREFIX}{entry.entry_id}"
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+    assert har_norgespris_ved(entry.data, datetime(2026, 12, 31, 22, 59, tzinfo=UTC))
+    assert not har_norgespris_ved(entry.data, datetime(2026, 12, 31, 23, tzinfo=UTC))
+
+    if inngang == "options":
+        manager = hass.config_entries.options
+        flow = await manager.async_init(entry.entry_id)
+    else:
+        manager = hass.config_entries.flow
+        flow = await entry.start_reconfigure_flow(hass)
+
+    valg = _frontend_forhaandsutfylling(flow["data_schema"])
+    assert valg[CONF_NORGESPRIS_STARTVALG] == "av"
+    assert CONF_NORGESPRIS_FRA not in {str(felt) for felt in flow["data_schema"].schema}
+    valg[CONF_NORGESPRIS_STARTVALG] = "fra_nyttaar"
+    svar = await manager.async_configure(flow["flow_id"], user_input=valg)
+    assert svar["type"] == ("abort" if inngang == "reconfigure" else "create_entry")
+    await hass.async_block_till_done()
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+    assert entry.data[CONF_NORGESPRIS_AVTALER] == {
+        "2026": "2025-10-01T00:00:00+02:00",
+        "2027": "2027-01-01T00:00:00+01:00",
+    }
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    valg = _frontend_forhaandsutfylling(flow["data_schema"])
+    assert valg[CONF_NORGESPRIS_STARTVALG] == "behold"
+
+    # Lagring av andre innstillinger skal ikke flytte den lagrede datoen.
+    valg[CONF_KAPASITET_VARSEL_TERSKEL] = 1.0
+    svar = await hass.config_entries.options.async_configure(flow["flow_id"], user_input=valg)
+    assert svar["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.data[CONF_NORGESPRIS_AVTALER]["2027"] == "2027-01-01T00:00:00+01:00"
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    valg = _frontend_forhaandsutfylling(flow["data_schema"])
+    valg[CONF_NORGESPRIS_STARTVALG] = "velg_tid"
+    svar = await hass.config_entries.options.async_configure(flow["flow_id"], user_input=valg)
+    assert svar["step_id"] == "norgespris_start"
+    assert _frontend_forhaandsutfylling(svar["data_schema"])[CONF_NORGESPRIS_FRA] == "2027-01-01T00:00:00"
+    svar = await hass.config_entries.options.async_configure(
+        flow["flow_id"], user_input={CONF_NORGESPRIS_FRA: "2027-01-14T16:00:00"}
+    )
+    assert svar["errors"] == {CONF_NORGESPRIS_FRA: "norgespris_fra_januar"}
+    svar = await hass.config_entries.options.async_configure(
+        flow["flow_id"], user_input={CONF_NORGESPRIS_FRA: "2027-01-15T10:30:00"}
+    )
+    assert svar["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert not har_norgespris_ved(entry.data, datetime(2027, 1, 15, 9, 29, tzinfo=UTC))
+    assert har_norgespris_ved(entry.data, datetime(2027, 1, 15, 9, 30, tzinfo=UTC))
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    valg = _frontend_forhaandsutfylling(flow["data_schema"])
+    valg[CONF_NORGESPRIS_STARTVALG] = "av"
+    svar = await hass.config_entries.options.async_configure(flow["flow_id"], user_input=valg)
+    assert svar["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.data[CONF_NORGESPRIS_AVTALER] == {
+        "2026": "2025-10-01T00:00:00+02:00",
+        "2027": None,
+    }
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_nytt_anlegg_i_2027_lagrer_virkningstid_fra_oppsettet(hass, freezer):
+    freezer.move_to("2027-01-06T10:00:00+00:00")
+    _sett_states(hass)
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert flow["step_id"] == "user"
+    valg = _frontend_forhaandsutfylling(flow["data_schema"])
+    valg.update(
+        {
+            CONF_DSO: "bkk",
+            CONF_NORGESPRIS_STARTVALG: "fra_nyttaar",
+        }
+    )
+    svar = await hass.config_entries.flow.async_configure(flow["flow_id"], user_input=valg)
+    assert svar["step_id"] == "sensors"
+    svar = await hass.config_entries.flow.async_configure(
+        flow["flow_id"],
+        user_input={CONF_POWER_SENSOR: POWER_SENSOR, CONF_SPOT_PRICE_SENSOR: SPOT_SENSOR},
+    )
+    assert svar["type"] == "create_entry"
+    await hass.async_block_till_done()
+    entry = svar["result"]
+    assert entry.data[CONF_NORGESPRIS_AVTALER] == {"2027": "2027-01-01T00:00:00+01:00"}
+    assert CONF_NORGESPRIS_FRA not in entry.data
+
+
+@pytest.mark.parametrize(
+    ("tidspunkt", "fra_nyttaar", "fra_naa"),
+    [
+        ("2027-01-14T22:59:00+00:00", True, False),
+        ("2027-01-14T23:00:00+00:00", True, True),
+        ("2028-02-18T12:00:00+00:00", True, True),
+        ("2028-03-01T12:00:00+00:00", False, True),
+    ],
+)
+async def test_norgespris_startvalg_folger_norsk_kalender(hass, freezer, tidspunkt, fra_nyttaar, fra_naa):
+    freezer.move_to(tidspunkt)
+    resultat = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    valg = resultat["data_schema"].schema[CONF_NORGESPRIS_STARTVALG].config["options"]
+    assert ("fra_nyttaar" in valg) is fra_nyttaar
+    assert ("fra_naa" in valg) is fra_naa
+    assert "velg_tid" in valg
+    assert "behold" not in valg
+
+
+async def test_nytt_anlegg_med_manuell_norgespris_ferdigstiller_forst_etter_datosteg(hass, freezer):
+    freezer.move_to("2027-09-12T10:00:00+00:00")
+    _sett_states(hass)
+    manager = hass.config_entries.flow
+    flow = await manager.async_init(DOMAIN, context={"source": "user"})
+    flow_id = flow["flow_id"]
+
+    svar = await manager.async_configure(
+        flow_id,
+        user_input={
+            CONF_DSO: "bkk",
+            CONF_BOLIGTYPE: "bolig",
+            CONF_NORGESPRIS_STARTVALG: "velg_tid",
+        },
+    )
+    assert svar["step_id"] == "norgespris_start"
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+    svar = await manager.async_configure(flow_id, user_input={CONF_NORGESPRIS_FRA: "2027-09-12T14:00:00"})
+    assert svar["step_id"] == "sensors"
+    svar = await manager.async_configure(
+        flow_id, user_input={CONF_POWER_SENSOR: POWER_SENSOR, CONF_SPOT_PRICE_SENSOR: SPOT_SENSOR}
+    )
+    await hass.async_block_till_done()
+    assert svar["type"] == "create_entry"
+    entry = svar["result"]
+    assert entry.data[CONF_NORGESPRIS_AVTALER] == {"2027": "2027-09-12T14:00:00+02:00"}
+    assert CONF_NORGESPRIS_STARTVALG not in entry.data
+    assert CONF_NORGESPRIS_FRA not in entry.data
+    assert not har_norgespris_ved(entry.data, datetime(2027, 9, 12, 11, 59, tzinfo=UTC))
+    assert har_norgespris_ved(entry.data, datetime(2027, 9, 12, 12, tzinfo=UTC))

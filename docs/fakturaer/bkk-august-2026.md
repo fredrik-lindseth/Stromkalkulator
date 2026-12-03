@@ -199,7 +199,7 @@ altså 567 HAN-målte og 177 fra Elhub:
 | Total            |   -402.99 |   -403.07 |   +0.08  | OK     |
 
 Alle linjer er innenfor toleransen i
-[prosedyren](neste-maaned-prosedyre.md#6-sjekk-avvik-mot-april): total innenfor
+[prosedyren](neste-maaned-prosedyre.md#vurder-avvik): total innenfor
 50 Wh, dag og natt innenfor 100 Wh hver, avgiftslinjene innenfor 2 øre.
 
 Måneden er også spilt gjennom den ekte coordinatoren

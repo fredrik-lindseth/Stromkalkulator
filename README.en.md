@@ -16,239 +16,63 @@
   <a href="SECURITY.md"><img src="https://slsa.dev/images/gh-badge-level1.svg" alt="SLSA 1"></a>
 </p>
 
-**[Norsk versjon / Norwegian version](README.md)**
+[Norsk](README.md)
 
-Strømkalkulator is a Home Assistant integration that calculates Norwegian grid charges from measured consumption and grid company tariffs. It handles energy charges, capacity tiers, public taxes, electricity subsidy and Norgespris, so you can track costs and check them against your grid invoice.
+Strømkalkulator shows Norwegian grid charges in Home Assistant. Track monthly consumption and costs, compare spot pricing after the electricity subsidy with Norgespris, and check the previous month against your grid invoice. The integration is for households with their own electricity meter. Supplier markups and subscriptions are separate.
 
-Electricity prices and meter readings come from other integrations, such as Nord Pool and an AMS/HAN reader. Strømkalkulator uses these as inputs for grid charges and public support schemes.
+## Getting started
 
-Electricity supplier contract terms, markups, subscriptions and contract history are outside the integration’s scope. Existing total price and cost views do not provide full settlement of your electricity contract. Scheduling, price optimisation and load control belong in [Effektvakt](https://github.com/fredrik-lindseth/hacs-effektvakt) or your own automations.
+[![Open Strømkalkulator in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fredrik-lindseth&repository=Stromkalkulator&category=integration)
 
-## What you get
+1. Open the integration in HACS, select **Download** and restart Home Assistant. For manual installation, copy `custom_components/stromkalkulator` to `/config/custom_components/` before restarting.
+2. Go to **Settings > Devices & Services > Add Integration > Strømkalkulator**. Select your grid company and property type. Choose when Norgespris should apply if you have an agreement. [See the Norgespris options (Norwegian).](docs/beregninger.md#norgespris-fra-2027)
+3. Select a **power meter** (W) from your electricity meter and a **spot price sensor** (NOK/kWh), such as **Current price** from [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Add an **energy meter** (kWh) for a better invoice comparison. [How to choose sensors (Norwegian).](docs/input-sensorer.md)
 
-Sensors for grid charges, support schemes and costs:
+## Using the integration
 
-- Grid tariff: energy component (day/night) and capacity component from your grid company
-- Electricity subsidy: automatic (90 % above 96.25 øre/kWh)
-- Combined price and accumulated cost sensors for Energy Dashboard
-- Monthly consumption and cost
-- Invoice check against the previous month
-- Solar export (disabled by default)
+- [Set up the Energy Dashboard](docs/sensors.en.md#energy-dashboard) with your meter's kWh sensor and **Accumulated electricity cost**.
+- [Check your grid invoice](docs/fakturaer/verifiser-din-faktura.md) with the previous month's figures (Norwegian guide).
+- [Find all sensors](docs/sensors.en.md) and [browse the documentation](docs/README.md).
 
-The calculations have been verified against invoices and meter data. See [results and source data](docs/fakturaer/referanse.md) (Norwegian).
+## Screenshots
 
-## Installation
+The screenshots from Strømkalkulator 1.8.0 show Home Assistant device pages with BKK as the grid company. The prices and consumption figures are examples from that setup. To display the sensors on your own dashboard, see the [card examples (Norwegian)](docs/dashboard-eksempler.md).
 
-### Via HACS (recommended)
+<details>
+<summary>Grid charges – energy rate, capacity tier and margin to the next tier</summary>
 
-1. Click the button below to open the integration in HACS:
-   [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fredrik-lindseth&repository=Stromkalkulator&category=integration)
-2. Click **Download**
-3. Restart Home Assistant
+![BKK grid charges with the daytime tariff active and 2.9 kW left before the next capacity tier](images/nettleie.png)
 
-_Alternatively: HACS > Integrations > Explore & Download Repositories > Search for "Strømkalkulator"_
+</details>
 
-### Manual
+<details>
+<summary>Electricity subsidy – subsidy per kWh and spot price after subsidy</summary>
 
-Copy `custom_components/stromkalkulator` to `/config/custom_components/`
+![Subsidy per kWh, spot price after subsidy and remaining eligible consumption for the month](images/strømstøtte.png)
 
-## Setup
+</details>
 
-**Settings > Devices & Services > Add Integration > Strømkalkulator**
+<details>
+<summary>Norgespris – price difference compared with the subsidised spot price</summary>
 
-![Setup](images/setup.png)
+![Price difference per kWh, total price with Norgespris and whether the scheme is active](images/norgespris.png)
 
-### Step 1: Select grid company
+</details>
 
-Norwegian grid companies serving households are included with their tariffs. Select your grid company from the dropdown; the tax zone (VAT and consumption tax) is set automatically. You can also choose **Egendefinert** to enter custom rates.
+<details>
+<summary>Current month – daytime and night/weekend consumption and costs so far</summary>
 
-For registered mergers, the grid company is updated automatically and your history is preserved.
+![Consumption by tariff period, monthly grid charges and electricity subsidy](images/månedlig_forbruk.png)
 
-### Property type
+</details>
 
-| Property type                      | Electricity subsidy | Norgespris cap | Source                                                                      |
-| ---------------------------------- | ------------------- | -------------- | --------------------------------------------------------------------------- |
-| Residence (default)                | 5000 kWh/month      | 5000 kWh/month | [Regulation § 5](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791)  |
-| Holiday home                       | None                | 1000 kWh/month | [Regulation § 3](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791)  |
-| Holiday home (permanent residence) | 5000 kWh/month      | 5000 kWh/month | [Regulation § 11](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791) |
+<details>
+<summary>Previous month – consumption, grid charges and peak demand for checking your invoice</summary>
 
-Above the Norgespris kWh cap, you pay spot price for the rest of the month. Holiday homes are not entitled to electricity subsidy unless you live there permanently (§ 11).
+![Previous month's calculated consumption, grid charges and Norgespris adjustment](images/forrige_måned.png)
 
-### Step 2: Select sensors
+</details>
 
-- Power meter (W): current consumption in watts, typically from an AMS reader via the HAN port (e.g. Tibber Pulse).
-- Spot price sensor (NOK/kWh): usually "Current price" from the [Nord Pool integration](https://www.home-assistant.io/integrations/nordpool/). It delivers prices excluding VAT, which is what the integration expects. If your sensor already includes VAT, tick "Spotpris-sensor leverer priser inkl. mva".
-- Electricity provider sensor (optional): total price from your provider (e.g. Tibber), to see what you actually pay.
+## Sources and license
 
-An energy meter (kWh) provides measured consumption instead of an estimate from the power sensor. See [input sensors](docs/input-sensorer.md) (Norwegian) for requirements.
-
-### Tax zones
-
-The tax zone determines VAT and consumption tax, and is set automatically from your grid company. You can override it in settings if needed.
-
-| Tax zone        | Price areas         | Consumption tax | VAT |
-| --------------- | ------------------- | --------------- | --- |
-| Southern Norway | NO1, NO2, NO5       | 7.13 øre/kWh    | 25% |
-| Northern Norway | Nordland, Troms     | 7.13 øre/kWh    | 0%  |
-| Tiltakssonen    | Finnmark/Nord-Troms | 0 øre           | 0%  |
-
-## Devices and sensors
-
-The integration creates six devices with sensors:
-
-### Grid tariff (Nettleie)
-
-Prices and calculations for grid tariff, electricity subsidy, and total price.
-
-![Grid tariff](images/nettleie.png)
-
-### Electricity subsidy (Strømstøtte)
-
-How much you receive in electricity subsidy (90 % above 96.25 øre/kWh).
-
-![Electricity subsidy](images/strømstøtte.png)
-
-### Norgespris
-
-Compares your spot price plan with Norgespris.
-
-![Norgespris](images/norgespris.png)
-
-### Monthly consumption (Månedlig forbruk)
-
-Consumption and cost for the current month, split by day and night/weekend.
-
-![Monthly consumption](images/månedlig_forbruk.png)
-
-### Previous month (Forrige måned)
-
-Previous month's data for invoice verification.
-
-![Previous month](images/forrige_måned.png)
-
-Want to check your own figures against your grid invoice? See the [invoice verification guide](docs/fakturaer/verifiser-din-faktura.md) (Norwegian).
-
-### Export (Eksport)
-
-Solar export for prosumers (disabled by default).
-
-Export revenue uses the price for the quarter-hour when the energy was supplied. If a quarter-hour has no price, for example during a restart, revenue and net cost show the known subtotal, and the attributes say how much energy lacks a price. Net cost also requires a known fixed charge.
-
-## Using with Energy Dashboard
-
-The Energy Dashboard needs a consumption meter (kWh) and a cost source. The consumption meter comes from your power meter integration (AMS reader via HAN, e.g. Tibber Pulse). For the cost you have two options.
-
-### Option 1: price sensor (kr/kWh)
-
-Use **Totalpris inkl. avgifter**. Simplest to set up, but the capacity charge is spread per kWh, so the monthly total becomes inaccurate.
-
-1. **Settings > Dashboards > Energy**
-2. Under **Electricity grid**, click **Add consumption**
-3. Select your kWh consumption sensor under **Consumed energy**
-4. Enable **Use an entity with current price**
-5. Select `sensor.totalpris_inkl_avgifter_*`
-
-### Option 2: accumulated cost (recommended)
-
-Use **Akkumulert strømkostnad**. The capacity charge is distributed over time rather than multiplied by consumption. The sensor is disabled by default.
-
-1. Enable the sensor: **Settings > Devices > Monthly consumption > Entities > Akkumulert strømkostnad**
-2. **Settings > Dashboards > Energy > Add consumption**
-3. Select your kWh consumption sensor under **Consumed energy**
-4. Enable **Use an entity tracking total costs**
-5. Select `sensor.akkumulert_stromkostnad_*`
-
-> Don't have a kWh sensor? You need something that reads the electricity meter via the HAN port, e.g. a [Tibber Pulse](https://www.home-assistant.io/integrations/tibber/) or another AMS reader.
-
-Want to see the price components (spot price, grid tariff, taxes) separately? Use a custom dashboard card such as ApexCharts.
-
-## Electricity subsidy and Norgespris
-
-### Spot price
-
-Electricity subsidy (90 % above 96.25 øre) is deducted automatically. The "Strømstøtte" sensor shows the amount.
-
-### Norgespris
-
-Norgespris is ordered at Elhub ([minside.elhub.no](https://minside.elhub.no)), not from your grid company or electricity provider. If you have [Norgespris](https://www.regjeringen.no/no/tema/energi/strom/regjeringens-stromtiltak/):
-
-1. Tick "Jeg har Norgespris" during setup
-2. The fixed price is 50 øre in Southern Norway or 40 øre in Northern Norway
-3. You get no electricity subsidy (Norgespris replaces spot price and subsidy)
-
-### Comparing plans
-
-The "Prisforskjell Norgespris" sensor shows whether Norgespris or spot price is cheapest right now. A positive value means you save with Norgespris.
-
-## Sensors
-
-35 active sensors across 6 devices. Diagnostic sensors are disabled by default and can be enabled under Settings > Devices > Entities. Disabling a sensor doesn't affect the calculations.
-
-See [sensors.en.md](docs/sensors.en.md) for the complete overview.
-
-## Limitations
-
-Designed for residential homes with individual electricity subscriptions. Not supported:
-
-- Commercial use (different subsidy rates)
-- Housing cooperatives with shared metering
-
-## Frequently asked questions
-
-### Why does the sensor show "natt" (night) in the middle of the day?
-
-The "natt" tariff is actually "natt/helg" (night/weekend) and applies to:
-
-- Nights (22:00-06:00) every day
-- Entire weekends (Sat and Sun, all day)
-- Public holidays (all day)
-
-So on a Saturday at 14:00, "natt" tariff is correct.
-
-### Why is "Totalpris inkl. avgifter" higher than the spot price?
-
-The spot price is just the electricity. Total price also includes grid tariff (energy component + capacity component), consumption tax, Enova levy, and VAT. For most people, grid tariff and taxes make up 30-50% of the total price.
-
-### Electricity subsidy shows 0. Is that wrong?
-
-No. Electricity subsidy is only paid out when the spot price is above 96.25 øre/kWh (2026). Below the threshold, the subsidy is 0.
-
-### The numbers don't quite match my invoice?
-
-Check that the correct grid company, tax zone and sensors are selected. An energy sensor (kWh) provides measured consumption; without one, consumption is estimated from the power sensor. Price data and gaps in meter readings can also cause differences. See the [invoice verification guide](docs/fakturaer/verifiser-din-faktura.md) and [known limitations](docs/begrensninger.md) (Norwegian).
-
-<a id="capacity-charge-in-energy-dashboard"></a>
-### Why does the Energy Dashboard show the wrong capacity charge?
-
-This only applies if you use **Totalpris inkl. avgifter** (the price sensor method). The total price sensor spreads the capacity charge over expected kWh. The Energy Dashboard multiplies this price by actual consumption. If you use more or less than the distribution assumes, the capacity charge comes out wrong.
-
-Example: March, capacity charge 250 kr/month, spread over 744 kWh (31 days x 24):
-
-- You use 1553 kWh, the Dashboard computes (250/744) x 1553 = 522 kr for the capacity charge
-- The invoice says 250 kr
-- Deviation: +272 kr on the capacity charge alone
-
-Use **Akkumulert strømkostnad** instead. That sensor distributes the capacity charge over time rather than per kWh. See [setup](#option-2-accumulated-cost-recommended).
-
-The "Månedlig nettleie total" sensor is also useful for invoice verification, but can't be used directly in the Energy Dashboard.
-
-## Documentation
-
-[Documentation overview](docs/README.md) (Norwegian): user guides, invoice verification and development.
-
-| Document                                | Content                                   |
-| --------------------------------------- | ----------------------------------------- |
-| [sensors.en.md](docs/sensors.en.md)     | All sensors and attributes                |
-| [beregninger.md](docs/beregninger.md)   | Formulas and tax zones (Norwegian)        |
-| [contributing.md](docs/contributing.md) | Update prices / report errors (Norwegian) |
-| [testing.md](docs/testing.md)           | Validating calculations (Norwegian)       |
-
-See [release verification](SECURITY.md) for how to check the origin of the downloaded file.
-
-## Data sources
-
-Grid tariff prices are maintained in the integration and cross-checked against [fri-nettleie](https://github.com/kraftsystemet/fri-nettleie) from kraftsystemet, which is our reference for the rates. Their data is used under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/). Taxes come from the Norwegian Tax Administration, capacity tier structure from NVE.
-
-## License
-
-MIT
+Grid tariffs are cross-checked against [fri-nettleie](https://github.com/kraftsystemet/fri-nettleie) by kraftsystemet ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). See [official sources](docs/domain-rules.md#offisielle-kilder) and [verified invoices](docs/fakturaer/referanse.md) (Norwegian). The integration is MIT-licensed.

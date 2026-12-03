@@ -1,19 +1,8 @@
 # Domene-regler
 
-## Strømstøtte (2026)
-
-```python
-stromstotte = max(0, (spotpris - 0.9625) * 0.90)  # 90% over 96,25 øre
-```
-
-Terskel per år, kWh-tak og sonebevisst terskel: [beregninger.md](beregninger.md#strømstøtte) (kanonisk).
+[Beregninger](beregninger.md) beskriver støtte, avgiftssatser og tariffmodeller. Her står reglene for å vedlikeholde katalogen og entitetene.
 
 ## Dag/natt-tariff
-
-Kanonisk definisjon: [beregninger.md](beregninger.md#energiledd). Kort:
-
-- Dag: man-fre 06:00-22:00 (ikke helligdager)
-- Natt: 22:00-06:00, helger, helligdager
 
 ### Hvilke dager er helligdag?
 
@@ -38,24 +27,11 @@ Glitre Nett, Tensio TN/TS, Nettselskapet og Stannum bruker `helg_som_natt: false
 
 ## Avgiftssoner
 
-Mva-fritak er fylkesbasert (mval. § 6-6), ikke prisområdebasert. NO4 faller i sin helhet i fritaksfylkene, men NO3 dekker i hovedsak Trøndelag og Møre og Romsdal, som betaler 25% mva. Se [incident 003](incidents/003-no3-mva-feilklassifisering.md).
-
-| Sone         | Fylker                               | Forbruksavgift | MVA |
-| ------------ | ------------------------------------ | -------------- | --- |
-| Sør-Norge    | Resten av landet (inkl. NO3-fylkene) | 7,13 øre/kWh   | 25% |
-| Nord-Norge   | Nordland, Troms                      | 7,13 øre/kWh   | 0%  |
-| Tiltakssonen | Finnmark/Nord-Troms                  | 0 øre/kWh      | 0%  |
-
-Default settes fra prisområde (NO4 → Nord-Norge, NO3 → Sør-Norge), med DSO-spesifikk `avgiftssone`-override for unntak (f.eks. Bindal Kraftnett i NO3 som ligger i Nordland). Kan overstyres i innstillinger.
+Mva-fritak følger geografi (mval. § 6-6). Prisområdet brukes som standard i oppsettet, med egne overstyringer som `avgiftssone: "nord_norge"` for Bindal Kraftnett i NO3. Tiltakssonen har fritak for mva og forbruksavgift. Se [satser per sone](beregninger.md#offentlige-avgifter-2026) og [hendelse 003](incidents/003-no3-mva-feilklassifisering.md).
 
 ## Endre satser
 
-1. Finn offisiell kilde (lovdata.no, regjeringen.no, skatteetaten.no)
-2. Verifiser mot fakturaer i `docs/fakturaer/`. Beregnet total bør stemme innenfor ±2%.
-3. Dokumenter kilden i koden: `# Kilde: [URL] YYYY-MM-DD`
-
-Hva som faktisk ble endret i en gitt runde, med tall og kilde per nettselskap,
-står i [satsendringer.md](satsendringer.md).
+Bruk offisiell kilde og dokumenter URL og virkningsdato ved satsen. Kjør [tariffkontrollen](contributing.md#drift-vakten-mot-fri-nettleie) og `just test`. Se [satsendringer](satsendringer.md) for tidligere prislister.
 
 ### Kapasitetstrinn krever kilde per nettselskap
 
@@ -81,54 +57,7 @@ Den andre er at nettselskap uten trinn har tom `kapasitetstrinn`. `FEM_VEKTET_Å
 
 ### Katalogen gjelder, og entryet lagrer ingen sats
 
-En satsoppdatering i `dso.py` skal nå fram til alle som ikke uttrykkelig har
-valgt noe annet. Til og med 1.16.0 gjorde den ikke det: oppsettsflyten lagret
-katalogens energiledd på hvert eneste config entry, og coordinatoren lot den
-lagrede verdien vinne. Sju nettselskap fikk nye tariffer i august og september
-2026, og av dem slo bare Sør Aurdal gjennom, fordi sesongperioder alltid har
-ignorert en lagret fast sats.
-
-`CONF_TARIFFMODUS` avgjør hvor satsen kommer fra, og feltet har tre verdier:
-
-- `catalog`: `dso.py` gjelder løpende, og entryet har ingen sats lagret. Alle
-  nye oppsett med et kjent nettselskap havner her.
-- `manual`: brukerens egne tall gjelder. Egendefinert er alltid `manual`, og
-  det samme er den som har svart «behold mine satser» på varselet.
-- `legacy_unconfirmed`: entryet har en sats fra før 1.17 som avviker fra
-  katalogen. Katalogen regnes med, men tallet blir stående til brukeren har
-  svart, så «behold mine satser» fortsatt er et reelt valg.
-
-To ting er lette å bryte her.
-
-Den første er at **tall-likhet ikke er brukerintensjon**. At en lagret sats er
-lik katalogens betyr ikke at brukeren valgte den, og at den er ulik betyr ikke
-at brukeren skrev den. Derfor blir ingen entry `manual` i migreringen uten at
-nettselskapet er Egendefinert.
-
-Den andre er **terskelen for hva som er et avvik**, `TARIFF_AVVIK_TERSKEL` i
-`const.py`. Den er 0,0075 øre/kWh inkl. mva og ligger med vilje mellom to kjente
-tall: v1-migreringens femdesimalavrunding gir opptil 0,006 øre støy, og 0,01
-øre er minste kvantum på en norsk prisliste. Settes den lavere, får brukere et
-varsel om en forskjell som er usynlig på hver eneste sensor, og det er en falsk
-positiv. Settes den høyere, slipper ekte endringer gjennom.
-
-Energiledd-feltet i options og reconfigure er et **overstyringsfelt**, ikke et
-påkrevd tall med forrige verdi som default. Var det påkrevd, ville hver lagring
-i innstillingene fryst katalogens sats på entryet igjen. Tomt felt betyr
-`catalog`, utfylt betyr `manual`.
-
-Hele regelen står i [kontrakten for input og konfigurasjon](kontrakter/input-og-konfig.md),
-§6 til §8.
-
-## Et tømt valgfritt felt fjerner bindingen
-
-Home Assistant sender ikke med et tomt `vol.Optional`-felt i det hele tatt, så
-et tømt felt ser ut som et felt brukeren aldri rørte. `{**current,
-**user_input}` gjeninnfører derfor bindingen brukeren nettopp fjernet, og det
-var grunnen til at ingen fikk fjernet en energisensor, en eksportmåler eller en
-leverandørprissensor de en gang hadde valgt. `_ny_entry_data` i `config_flow.py`
-fjerner dem uttrykkelig. Legger du til et nytt valgfritt entitetsfelt, skal det
-inn i `_TOMBARE_FELT` samme sted.
+Kjente nettselskap følger katalogen. En eksplisitt overstyring gir manuell sats. Et tømt energileddfelt går tilbake til katalogen, og et tømt valgfritt sensorfelt fjerner bindingen. Se [input- og konfigurasjonskontrakten](kontrakter/input-og-konfig.md) for migrering og avviksterskel.
 
 ## Sensor-enheter og device_class
 
@@ -140,19 +69,11 @@ Skill mellom satser og pengebeløp. De behandles ulikt, og å blande dem koster 
 | Sats       | Kapasitetstrinn           | `kr/mnd`  | ingen        | `MEASUREMENT` |
 | Pengebeløp | Månedskostnad, differanse | `NOK`     | `MONETARY`   | `TOTAL`       |
 
-`MONETARY` skal ha ISO 4217-kode (`NOK`), ikke `kr`. Ikke fordi HA validerer det, for det gjør den ikke: `SensorDeviceClass.MONETARY` står ikke i `DEVICE_CLASS_UNITS`. Grunnen er frontenden, som i `compute_state_display.ts` formaterer `MONETARY`-sensorer med `Intl.NumberFormat` og `style: "currency"`. `currency: "kr"` er ikke en gyldig trebokstavskode, så kallet kaster og faller tilbake til rått tall uten valutaformatering.
-
-En sats uten `MONETARY` har ingenting å hente på ISO 4217. Å døpe om `kr/mnd` til `NOK` gir null gevinst, mister `/mnd`, og koster en repair hos hver bruker. Det ble gjort med kapasitetstrinn i `0ccb02d` og rullet tilbake før det rakk ut i en release.
+`MONETARY` krever ISO 4217-koden `NOK` for valutaformatering i Home Assistant.
 
 ### Enhetsbytte er brytende
 
-Endrer du enheten på en sensor med `state_class`, kan ikke HA konvertere lagret langtidsstatistikk. Hver berørt bruker får ett repair-varsel per sensor, med to valg: oppdatere enheten på historikken uten å konvertere, eller slette all historikk. Det første bevarer dataene når verdiene er uendret, som når `kr` blir `NOK`.
-
-Sjekk før du bytter enhet:
-
-- [ ] Har sensoren `state_class`? Uten den finnes ingen statistikk, og ingen repair.
-- [ ] Er gevinsten reell, eller er det kosmetikk?
-- [ ] Er byttet ført opp i release-noten med hvilket valg brukeren skal ta?
+Endring av enhet med `state_class` utløser et reparasjonsvarsel for statistikken. Ved uendret tallverdi kan brukeren oppdatere enhetsnavnet og beholde historikken. Beskriv den nødvendige handlingen i release-noten ved enhetsbytte.
 
 ## Sjekklister
 
@@ -162,23 +83,11 @@ Sjekk før du bytter enhet:
 - [ ] Registrer i `async_setup_entry()`
 - [ ] Hent data fra `coordinator.data["key"]`
 - [ ] Test i `tests/`
-- [ ] Dokumenter i `docs/beregninger.md`
+- [ ] Dokumenter entiteten i [sensoroversikten](sensorer.md)
 
 ### Oppdatere satser (årlig ved nyttår)
 
-- [ ] Finn offisiell kilde
-- [ ] Oppdater `const.py` (avgifter, terskel) og `dso.py` (energiledd, kapasitetstrinn)
-- [ ] Kjør `pipx run --with hypothesis --with pyyaml pytest tests/ -v`
-- [ ] Verifiser mot faktura
-
-Helligdager beregnes fra påskeformelen, ingen oppdatering nødvendig.
-
-### Fikse bug
-
-- [ ] Reproduser
-- [ ] Skriv test som feiler
-- [ ] Fiks
-- [ ] Test passerer
+Se [bidragsveiledningen](contributing.md#oppdatere-priser-pr) for tariffdata og [fakturakontrollen](fakturaer/utviklerkontroll.md) for beregningsendringer.
 
 ## Offisielle kilder
 
@@ -188,3 +97,4 @@ Helligdager beregnes fra påskeformelen, ingen oppdatering nødvendig.
 | Forbruksavgift | [skatteetaten.no](https://www.skatteetaten.no/satser/elektrisk-kraft/)                      |
 | Norgespris     | [regjeringen.no](https://www.regjeringen.no/no/tema/energi/strom/regjeringens-stromtiltak/) |
 | Nettleiepriser | Nettselskapets egen nettside                                                                |
+| Nettleiestatistikk | [NVE](https://www.nve.no/reguleringsmyndigheten/publikasjoner-og-data/statistikk/) |

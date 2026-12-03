@@ -274,12 +274,24 @@ class Driver:
         await self.set_input("spot", 0.8)
         await self.set_input("export", 0)
 
+    @staticmethod
+    def _norgespris_for_oppsett(flow: dict, aktiv: bool) -> dict[str, str | bool]:
+        for felt in flow["data_schema"]:
+            if felt["name"] == "norgespris_startvalg":
+                valg = felt["selector"]["select"]["options"]
+                return {
+                    "norgespris_startvalg": ("fra_naa" if "fra_naa" in valg else "fra_nyttaar")
+                    if aktiv
+                    else "av"
+                }
+        return {"har_norgespris": aktiv}
+
     async def test_onboarding(self) -> None:
         flow = await self.api("/api/config/config_entries/flow", {"handler": "stromkalkulator"})
         assert flow["type"] == "form" and flow["step_id"] == "user", "DSO-steg mangler"
         flow = await self.api(
             f"/api/config/config_entries/flow/{flow['flow_id']}",
-            {"tso": "bkk", "boligtype": "bolig", "har_norgespris": True},
+            {"tso": "bkk", "boligtype": "bolig", **self._norgespris_for_oppsett(flow, aktiv=True)},
         )
         assert flow["step_id"] == "sensors", "Sensorsteg mangler"
         self.data["config"] = {
@@ -334,6 +346,8 @@ class Driver:
         # Use required defaults from the returned schema; optional omissions
         # remain omitted, which is how HA expresses removal of an optional input.
         payload = dict(self.data["config"])
+        if any(field["name"] == "norgespris_startvalg" for field in flow["data_schema"]):
+            payload.pop("har_norgespris", None)
         for field in flow["data_schema"]:
             if field.get("required") and "default" in field:
                 payload.setdefault(field["name"], field["default"])
@@ -443,14 +457,13 @@ class Driver:
     async def test_onboarding_egendefinert(self) -> None:
         """Et andre anlegg på Egendefinert, uten kapasitetstrinn.
 
-        Feltet for trinntabellen finnes ikke i 1.16.0 og er valgfritt i dag, så
-        den samme nyttelasten går gjennom begge utgavene. Det er hele poenget:
-        anlegget skal settes opp slik en bruker på 1.16.0 faktisk har det.
+        Utelat trinntabellen i begge utgaver, og bruk Norgespris-feltet som
+        den installerte utgaven viser.
         """
         flow = await self.api("/api/config/config_entries/flow", {"handler": "stromkalkulator"})
         flow = await self.api(
             f"/api/config/config_entries/flow/{flow['flow_id']}",
-            {"tso": "custom", "boligtype": "bolig", "har_norgespris": False},
+            {"tso": "custom", "boligtype": "bolig", **self._norgespris_for_oppsett(flow, aktiv=False)},
         )
         assert flow["step_id"] == "sensors", "Sensorsteg mangler for egendefinert"
         flow = await self.api(

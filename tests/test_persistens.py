@@ -934,6 +934,10 @@ class TestSaveDataStructure:
             "monthly_accumulated_cost_kapasitetsledd",
             # Kostnadskjernen (L3b): splitten av energileddet, strømstøtten i
             # kroner, og åpningsbalansen for et energiledd fra før splitten.
+            "daily_uten_norgespris_sats",
+            "monthly_uten_norgespris_sats",
+            "previous_month_uten_norgespris_sats",
+            "norgespris_januargrunnlag",
             "monthly_stromstotte",
             "monthly_energiledd_dag",
             "monthly_energiledd_natt",

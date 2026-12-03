@@ -88,6 +88,29 @@ class IsolationTests(unittest.TestCase):
         for value in ("abc.def.xyz", '"secret"', "a123", "r123", "c123", "secret-token"):
             self.assertNotIn(value, redacted)
 
+    def test_worktree_snapshot_contains_modified_and_new_component_files(self):
+        komponent = Path("custom_components/stromkalkulator")
+        with tempfile.TemporaryDirectory(prefix="e2e-worktree-") as temporary:
+            root = Path(temporary).resolve()
+            (root / komponent).mkdir(parents=True)
+            (root / komponent / "manifest.json").write_text("{}")
+            (root / komponent / "ny.py").write_text("verdi = 2")
+            navn = [komponent / f for f in ("manifest.json", "ny.py", "slettet.py")]
+            respons = ["\0".join(map(str, navn)) + "\0", "base-sha\n"]
+            first, second, third = (root / navn for navn in ("first", "second", "third"))
+            for directory in (first, second, third):
+                directory.mkdir()
+            with patch.object(run, "ROOT", root), patch.object(run, "command", side_effect=respons * 3):
+                versjon = run.installer_arbeidstre(first)
+                self.assertEqual(run.installer_arbeidstre(second), versjon)
+                (root / komponent / "ny.py").write_text("verdi = 3")
+                self.assertNotEqual(run.installer_arbeidstre(third), versjon)
+            self.assertEqual(set(versjon), {"base_sha", "worktree_sha256"})
+            self.assertEqual(versjon["base_sha"], "base-sha")
+            self.assertEqual((first / "integration/ny.py").read_text(), "verdi = 2")
+            self.assertEqual((third / "integration/ny.py").read_text(), "verdi = 3")
+            self.assertFalse((first / "integration/slettet.py").exists())
+
     def test_forced_failure_always_collects_evidence_and_down(self):
         # Argumentene bygges av den ekte parseren. En håndskrevet Namespace
         # slutter i stillhet å dekke en ny sjekk i main().

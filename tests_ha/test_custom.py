@@ -21,6 +21,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.stromkalkulator.config_flow import CONF_NORGESPRIS_STARTVALG
 from custom_components.stromkalkulator.const import (
     CONF_AVGIFTSSONE,
     CONF_BOLIGTYPE,
@@ -54,7 +55,7 @@ async def _til_prissteget(hass: HomeAssistant, dso: str = "custom") -> dict:
     )
     resultat = await hass.config_entries.flow.async_configure(
         resultat["flow_id"],
-        user_input={CONF_DSO: dso, CONF_BOLIGTYPE: "bolig", CONF_HAR_NORGESPRIS: False},
+        user_input={CONF_DSO: dso, CONF_BOLIGTYPE: "bolig", CONF_NORGESPRIS_STARTVALG: "av"},
     )
     assert resultat["step_id"] == "sensors"
     return await hass.config_entries.flow.async_configure(
@@ -226,7 +227,7 @@ async def test_options_lar_brukeren_fylle_inn_tabellen(hass: HomeAssistant) -> N
             CONF_DSO: "custom",
             CONF_BOLIGTYPE: "bolig",
             CONF_AVGIFTSSONE: "standard",
-            CONF_HAR_NORGESPRIS: False,
+            CONF_NORGESPRIS_STARTVALG: "av",
             CONF_POWER_SENSOR: POWER_SENSOR,
             CONF_SPOT_PRICE_SENSOR: SPOT_SENSOR,
             CONF_SPOTPRIS_INKL_MVA: False,

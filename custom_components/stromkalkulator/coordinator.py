@@ -43,7 +43,6 @@ from .const import (
     CONF_ENERGILEDD_NATT,
     CONF_ENERGY_SENSOR,
     CONF_EXPORT_POWER_SENSOR,
-    CONF_HAR_NORGESPRIS,
     CONF_KAPASITET_VARSEL_TERSKEL,
     CONF_POWER_SENSOR,
     CONF_PRISENHET_BEKREFTET,
@@ -79,10 +78,12 @@ from .const import (
     compute_energiledd_inkl_mva,
     get_forbruksavgift,
     get_mva_sats,
-    get_norgespris_inkl_mva,
+    get_norgespris_eks_mva_ved,
+    get_norgespris_inkl_mva_ved,
     get_norgespris_max_kwh,
     get_stromstotte_max_kwh,
-    get_stromstotte_terskel,
+    get_stromstotte_terskel_eks_mva_ved,
+    get_stromstotte_terskel_ved,
     les_tariffmodus,
 )
 from .dso import (
@@ -125,9 +126,10 @@ from .kostnad import (
     andel_av_maaned,
     fastledd_belop,
     forlopt_andel_av_maaned,
-    kroner_for_intervall,
     sekunder_forlopt_i_dogn,
 )
+from .norgespris_avtale import har_norgespris_ved, norgespris_start_ved
+from .norgespris_etterberegning import Januargrunnlag, Kraftpost, januar, kraftdeler, med_avtale
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -377,7 +379,6 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     dso: DSOEntry
     _dso_id: str
     avgiftssone: str
-    har_norgespris: bool
     boligtype: str
     energiledd_dag_eks_mva: float
     energiledd_natt_eks_mva: float
@@ -458,9 +459,6 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Get avgiftssone from config
         self.avgiftssone = entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
-
-        # Get Norgespris setting from config
-        self.har_norgespris = entry.data.get(CONF_HAR_NORGESPRIS, False)
 
         # Get boligtype from config (default: bolig for backward compatibility)
         self.boligtype = entry.data.get(CONF_BOLIGTYPE, BOLIGTYPE_BOLIG)
@@ -566,7 +564,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Store-filen har båret den siden v1, og fordi diagnostikken viser den.
         self._current_hour_energy: float = 0.0
         self._current_hour: int = dt_util.now().hour
-        self._current_month = dt_util.now().strftime("%Y-%m")
+        self._current_month = _aware(dt_util.now()).astimezone(OSLO).strftime("%Y-%m")
 
         # Track energy consumption for monthly utility meter
         self._monthly_consumption = ConsumptionData()
@@ -625,7 +623,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Daily cost accumulation
         self._daily_cost = 0.0
-        self._current_date = dt_util.now().strftime("%Y-%m-%d")
+        self._current_date = _aware(dt_util.now()).astimezone(OSLO).strftime("%Y-%m-%d")
 
         # Cache last known prices (survives brief sensor outages, max 2 timer)
         self._last_electricity_company_price: float | None = None
@@ -671,6 +669,10 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             helligdager_ekstra=tuple(self._helligdager_ekstra),
         )
         self._bok = self._ny_bok()
+        self._januargrunnlag = Januargrunnlag()
+        self._monthly_uten_norgespris_sats = 0.0
+        self._previous_month_uten_norgespris_sats = 0.0
+        self._daily_uten_norgespris_sats = 0.0
         # Kronene hvert intervall alt har bidratt med, slik at et intervall som
         # får mer energi eller en ny prisrute bare bidrar med differansen. Uten
         # den ville en time blitt bokført på nytt ved hver poll.
@@ -1043,12 +1045,72 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             energiledd_inkl_mva=dag_sats if intervall.tariff is Tariff.DAG else natt_sats,
             avgifter_inkl_mva=(get_forbruksavgift(self.avgiftssone) + ENOVA_AVGIFT) * (1 + mva),
             mva_sats=mva,
-            norgespris_inkl_mva=get_norgespris_inkl_mva(self.avgiftssone),
-            stromstotte_terskel=get_stromstotte_terskel(self.avgiftssone),
+            norgespris_inkl_mva=get_norgespris_inkl_mva_ved(self.avgiftssone, lokal.date()),
+            stromstotte_terskel=get_stromstotte_terskel_ved(self.avgiftssone, lokal.date()),
             stromstotte_max_kwh=get_stromstotte_max_kwh(self.boligtype),
             norgespris_max_kwh=get_norgespris_max_kwh(self.boligtype),
-            har_norgespris=self.har_norgespris,
+            har_norgespris=har_norgespris_ved(self.entry.data, lokal),
         )
+
+    def _observert_til_i_timen(self, intervall: AvregnetIntervall) -> datetime | None:
+        avlesning = self._bok.sist_observert
+        if avlesning is not None and intervall.start_utc < avlesning.observed_at < intervall.slutt_utc:
+            return avlesning.observed_at
+        return None
+
+    def _intervallkroner(self, intervall: AvregnetIntervall, kwh_for: float) -> tuple[Satser, Kroner]:
+        satser = self._satser(intervall)
+        start = norgespris_start_ved(self.entry.data, intervall.start_utc)
+        post = self._januargrunnlag.poster.get(intervall.start_utc)
+        if post is not None:
+            # Historisk mva og forbrukstak hører til det observerte
+            # grunnlaget også etter at brukeren har endret oppsettet.
+            satser = replace(
+                satser,
+                mva_sats=post.mva,
+                norgespris_inkl_mva=self._januarsats(post),
+                stromstotte_terskel=self._januarterksel(post),
+                stromstotte_max_kwh=post.stottetak,
+                norgespris_max_kwh=post.norgespristak,
+            )
+        return satser, med_avtale(intervall, satser, kwh_for, start, self._observert_til_i_timen(intervall))
+
+    @staticmethod
+    def _januarsats(post: Kraftpost) -> float | None:
+        eks_mva = get_norgespris_eks_mva_ved(post.start.astimezone(OSLO).date())
+        return None if eks_mva is None else eks_mva * (1 + post.mva)
+
+    @staticmethod
+    def _januarterksel(post: Kraftpost) -> float:
+        return get_stromstotte_terskel_eks_mva_ved(post.start.astimezone(OSLO).date()) * (1 + post.mva)
+
+    def _korriger_januar(self, naa: datetime) -> bool:
+        maned = januar(naa)
+        if maned is None:
+            self._januargrunnlag.poster.clear()
+            return False
+        arkivert = maned == self._arkivert_forrige_maaned(naa)
+        if not arkivert and maned != self._current_month:
+            return False
+        start = norgespris_start_ved(self.entry.data, naa)
+        total = self._previous_month_consumption.total if arkivert else self._monthly_consumption.total
+        # Slå opp sats for forbruksdatoen også etter at måneden er avsluttet.
+        endringer = self._januargrunnlag.korriger(
+            start, self._januarsats, total, terskel_for=self._januarterksel
+        )
+        for tid, diff in endringer:
+            if arkivert:
+                self._legg_til_kraft_forrige_maaned(diff)
+            else:
+                self._legg_til_kroner(diff, lokal_dato(tid))
+        return bool(endringer)
+
+    def _legg_til_kraft_forrige_maaned(self, diff: Kroner) -> None:
+        self._previous_month_cost += diff.strom_kr
+        self._previous_month_stromstotte_kr += diff.stromstotte_kr
+        self._previous_month_norgespris_compensation += diff.norgespris_kompensasjon_kr
+        self._previous_month_norgespris_diff += diff.norgespris_differanse_kr
+        self._previous_month_uten_norgespris_sats += diff.kwh_uten_norgespris_sats
 
     def _kwh_fra_og_med(self, naa: datetime, starter: set[datetime]) -> dict[datetime, float]:
         """kWh i boken fra og med hvert av intervallene i `starter`.
@@ -1070,7 +1132,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             etter[intervall.start_utc] = lopende
         return etter
 
-    def _akkumuler_kroner(self, now: datetime, berorte: Iterable[datetime] = ()) -> None:
+    def _akkumuler_kroner(self, now: datetime, berorte: Iterable[datetime] = ()) -> bool:
         """Bokfør kronene for intervallene denne pollen rørte (C2.4).
 
         Intervallene regnes opp på nytt, og bare differansen mot det de alt har
@@ -1082,20 +1144,29 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         av kilowattimene.
         """
         if not self._fores_av_boken():
-            return
+            return False
         naa = _aware(now)
         starter = set(berorte)
         starter.add(intervallstart(naa))
         etter = self._kwh_fra_og_med(naa, starter)
         total = self._monthly_consumption.total
+        registrer = januar(naa) == self._current_month
+        januar_endret = False
         for start in sorted(starter):
             intervall = self._bok.intervall(start, naa)
             if intervall is None or intervall.lokal_maned != self._current_month:
                 continue
             kwh_for = max(0.0, total - etter.get(start, intervall.kwh))
-            nye = kroner_for_intervall(intervall, self._satser(intervall), kwh_for=kwh_for)
+            satser, nye = self._intervallkroner(intervall, kwh_for)
             self._legg_til_kroner(nye - self._kr_bokfort.get(start, INGEN_KRONER), lokal_dato(start))
             self._kr_bokfort[start] = nye
+            if registrer:
+                forrige = self._januargrunnlag.poster.get(start)
+                post = Kraftpost.fra_intervall(intervall, satser, nye, self._observert_til_i_timen(intervall))
+                if post != forrige:
+                    self._januargrunnlag.poster[start] = post
+                    januar_endret = True
+        return januar_endret
 
     def _etterbokfor_lukket_maned(self, now: datetime, bokforing: Bokforing) -> bool:
         """Før en forsinket hale inn i måneden coordinatoren allerede lukket.
@@ -1127,24 +1198,36 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.warning("Mangler intervall for forsinket hale i %s", forrige_maned)
                 continue
             kwh = bokforing.fordeling[start]
-            kroner = kroner_for_intervall(
-                replace(intervall, kwh=kwh), self._satser(intervall), kwh_for=kwh_for
-            )
+            satser, kroner = self._intervallkroner(replace(intervall, kwh=kwh), kwh_for)
+            if forrige_maned == januar(_aware(now)):
+                forrige = self._januargrunnlag.poster.get(start)
+                observert_til = self._observert_til_i_timen(intervall)
+                post = Kraftpost.fra_intervall(intervall, satser, kroner, observert_til)
+                if forrige is not None:
+                    post = replace(
+                        forrige,
+                        kwh=forrige.kwh + kwh,
+                        bokfort=forrige.bokfort + kraftdeler(kroner),
+                        observert_til=observert_til,
+                    )
+                else:
+                    post = replace(post, kwh=kwh)
+                self._januargrunnlag.poster[start] = post
             if intervall.tariff is Tariff.DAG:
                 self._previous_month_consumption.dag += kwh
             else:
                 self._previous_month_consumption.natt += kwh
-            self._previous_month_cost += kroner.energi_kr
+            self._previous_month_cost += kroner.energiledd_kr
+            self._legg_til_kraft_forrige_maaned(kraftdeler(kroner))
             self._previous_month_energiledd_dag_kr += kroner.energiledd_dag_kr
             self._previous_month_energiledd_natt_kr += kroner.energiledd_natt_kr
             self._previous_month_avgifter_kr += kroner.avgifter_kr
-            self._previous_month_stromstotte_kr += kroner.stromstotte_kr
-            self._previous_month_norgespris_compensation += kroner.norgespris_kompensasjon_kr
-            self._previous_month_norgespris_diff += kroner.norgespris_differanse_kr
             kwh_for += kwh
             endret = True
         if endret:
             self._etterbokfor_lukket_fastledd(now, berorte)
+            if forrige_maned == januar(_aware(now)):
+                self._korriger_januar(_aware(now))
         return endret
 
     def _arkivert_forrige_maaned(self, now: datetime) -> str | None:
@@ -1265,6 +1348,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _legg_til_kroner(self, diff: Kroner, dato: str) -> None:
         """Legg en differanse inn i månedens og dagens bøker."""
         self._monthly_accumulated_cost_strom += diff.strom_kr
+        self._monthly_uten_norgespris_sats += diff.kwh_uten_norgespris_sats
         self._monthly_stromstotte += diff.stromstotte_kr
         self._monthly_energiledd_dag += diff.energiledd_dag_kr
         self._monthly_energiledd_natt += diff.energiledd_natt_kr
@@ -1276,6 +1360,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # lokale dato. En time som får mer energi i morgen hører fortsatt til
             # i går, og skal ikke dukke opp i morgendagens tall.
             self._daily_cost += diff.energi_kr
+            self._daily_uten_norgespris_sats += diff.kwh_uten_norgespris_sats
 
     def _oppdater_fastledd(self, now: datetime, belop: float | None) -> None:
         """Fastleddet som periodebeløp: kr/mnd ganger forløpt andel av måneden.
@@ -1623,6 +1708,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Nullstill forrige-måned i stedet for å arkivere gammel data med feil label.
         is_multi_month_gap = self._current_month < expected_prev
 
+        self._previous_month_uten_norgespris_sats = (
+            0.0 if is_multi_month_gap else self._monthly_uten_norgespris_sats
+        )
         if is_multi_month_gap:
             _LOGGER.warning(
                 "Multi-måned gap: lagret måned %s, forventet %s. Nullstiller forrige-måned-data.",
@@ -1708,6 +1796,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._monthly_avgifter = 0.0
         self._monthly_energiledd_apning = 0.0
         self._monthly_accumulated_cost_kapasitetsledd = 0.0
+        self._monthly_uten_norgespris_sats = 0.0
         self._current_month = now.strftime("%Y-%m")
         await self._save_stored_data()
 
@@ -1737,11 +1826,19 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data from sensors and calculate values."""
         now = dt_util.now()
+        if now.tzinfo is not None:
+            now = now.astimezone(OSLO)
 
-        # Load stored data on first run
+        # Load stored data on first run. The agreement may have changed
+        # when options reloaded the coordinator.
+        korrigert_januar = False
         if not self._store_loaded:
             await self._load_stored_data()
+            korrigert_januar = self._korriger_januar(_aware(now))
+            self._bygg_kronebokforing()
             self._store_loaded = True
+        elif januar(_aware(now)) is None:
+            self._januargrunnlag.poster.clear()
 
         # Alle fem rollene leses én gang, gjennom adapteren, og resten av
         # oppdateringen ser bare normaliserte verdier.
@@ -1817,13 +1914,14 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         today_str = now.strftime("%Y-%m-%d")
         if today_str != self._current_date:
             self._daily_cost = 0.0
+            self._daily_uten_norgespris_sats = 0.0
             self._current_date = today_str
 
         # Akkumuler energi FØRST, slik at siste syklus havner i riktig måned.
         # Avlesningen går i boken, som fordeler den over avregningsintervallene
         # etter observasjonstid (C1). Tariffen kommer fra intervallets egen
         # start, ikke fra klokken pollen står på.
-        dirty = eksportpris_endret
+        dirty = eksportpris_endret or korrigert_januar
         energy_kwh = 0.0
         berorte: set[datetime] = set()
         aapningsbalanse = self._aapningsbalanse()
@@ -1843,7 +1941,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # tidligere poll, uten avlesning (5kfmqty).
             self._monthly_consumption = self._forbruk_fra_boken(aapningsbalanse)
             berorte |= set(bokforing.fordeling)
-            self._akkumuler_kroner(now, bokforing.fordeling)
+            dirty |= self._akkumuler_kroner(now, bokforing.fordeling)
             # Døgnmaks føres her inne, ikke etter løkken: krysser avlesningen et
             # månedsskifte, arkiverer boken den gamle måneden når den andre
             # delen bokføres, og da er den siste timen i måneden borte.
@@ -1891,7 +1989,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Det åpne intervallet regnes opp uansett: en prisprøve kan ha endret
         # timeprisen uten at noen energi ble bokført. Etter en rullering er det
         # også her den nye månedens intervaller får kronene sine.
-        self._akkumuler_kroner(now, berorte)
+        dirty |= self._akkumuler_kroner(now, berorte)
 
         if self._trenger_ukesmaks and self._prune_ukesmaks(now):
             dirty = True
@@ -1940,7 +2038,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Calculate strømstøtte (sonebevisst terskel, se incident 005)
         monthly_total_kwh = self._monthly_consumption.total
-        stromstotte_terskel = get_stromstotte_terskel(self.avgiftssone)
+        stromstotte_terskel = get_stromstotte_terskel_ved(self.avgiftssone, now.date())
         stromstotte = self._calculate_stromstotte(
             spot_price, monthly_total_kwh, self.boligtype, stromstotte_terskel
         )
@@ -1957,44 +2055,27 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         dim = days_in_month(now)
         fastledd_per_kwh = (kapasitetsledd / dim) / 24
 
-        # Norgespris - fast pris basert på avgiftssone
-        norgespris = get_norgespris_inkl_mva(self.avgiftssone)
-
-        # Norgespris kWh-tak
+        norgespris = get_norgespris_inkl_mva_ved(self.avgiftssone, now.date())
+        har_norgespris = har_norgespris_ved(self.entry.data, now)
         norgespris_max = get_norgespris_max_kwh(self.boligtype)
         norgespris_over_tak = monthly_total_kwh >= norgespris_max
 
-        if self.har_norgespris:
-            if norgespris_over_tak:
-                total_price = spot_price + energiledd + fastledd_per_kwh
-                total_price_uten_stotte = spot_price + energiledd + fastledd_per_kwh
-            else:
-                total_price = norgespris + energiledd + fastledd_per_kwh
-                total_price_uten_stotte = norgespris + energiledd + fastledd_per_kwh
-        else:
-            total_price = spot_price - stromstotte + energiledd + fastledd_per_kwh
-            total_price_uten_stotte = spot_price + energiledd + fastledd_per_kwh
-
-        # Norgespris comparison: use Norgespris if under cap, else spotpris
-        # strompris_norgespris er ren strømdel uten nettleie (for ApexCharts-sammenligning
-        # mot spotpris). Over taket faller man tilbake til spotpris.
-        if norgespris_over_tak:
-            strompris_norgespris = spot_price
-        else:
-            strompris_norgespris = norgespris
-        total_pris_norgespris = strompris_norgespris + energiledd + fastledd_per_kwh
-
-        # Strømpris per kWh (uten kapasitetsledd)
-        if self.har_norgespris:
-            if norgespris_over_tak:
-                strompris_per_kwh = spot_price + energiledd
-                strompris_per_kwh_etter_stotte = spot_price + energiledd
-            else:
-                strompris_per_kwh = norgespris + energiledd
-                strompris_per_kwh_etter_stotte = norgespris + energiledd
-        else:
-            strompris_per_kwh = spot_price + energiledd
-            strompris_per_kwh_etter_stotte = spot_price - stromstotte + energiledd
+        strompris_norgespris = spot_price if norgespris_over_tak else norgespris
+        total_pris_norgespris = (
+            None if strompris_norgespris is None else strompris_norgespris + energiledd + fastledd_per_kwh
+        )
+        raa_kraftpris = strompris_norgespris if har_norgespris else spot_price
+        kraftpris_med_ordning = strompris_norgespris if har_norgespris else spotpris_etter_stotte
+        strompris_per_kwh = None if raa_kraftpris is None else raa_kraftpris + energiledd
+        strompris_per_kwh_etter_stotte = (
+            None if kraftpris_med_ordning is None else kraftpris_med_ordning + energiledd
+        )
+        total_price_uten_stotte = None if strompris_per_kwh is None else strompris_per_kwh + fastledd_per_kwh
+        total_price = (
+            None
+            if strompris_per_kwh_etter_stotte is None
+            else strompris_per_kwh_etter_stotte + fastledd_per_kwh
+        )
 
         # Offentlige avgifter (for Energy Dashboard)
         mva_sats = get_mva_sats(self.avgiftssone)
@@ -2006,13 +2087,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # NB: energiledd fra dso.py inkluderer allerede forbruksavgift + enova
         total_price_inkl_avgifter = total_price
 
-        # Kroner spart per kWh: positiv = du sparer med nåværende avtale
-        # Samme fortegn som _monthly_norgespris_diff (alternativ - din pris)
-        if self.har_norgespris:
-            alternativ_pris = spot_price - stromstotte + energiledd + fastledd_per_kwh
-        else:
-            alternativ_pris = total_pris_norgespris
-        kroner_spart_per_kwh = alternativ_pris - total_price
+        alternativ_pris = (
+            spotpris_etter_stotte + energiledd + fastledd_per_kwh if har_norgespris else total_pris_norgespris
+        )
+        kroner_spart_per_kwh = (
+            None if alternativ_pris is None or total_price is None else alternativ_pris - total_price
+        )
 
         # Kraft, energiledd, avgifter, strømstøtte og Norgespris-linjen er alt
         # bokført per avregnet intervall over, med intervallets egen pris.
@@ -2061,6 +2141,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             stromstotte_terskel=stromstotte_terskel,
             spotpris_etter_stotte=spotpris_etter_stotte,
             norgespris=norgespris,
+            har_norgespris=har_norgespris,
             strompris_norgespris=strompris_norgespris,
             total_pris_norgespris=total_pris_norgespris,
             kroner_spart_per_kwh=kroner_spart_per_kwh,
@@ -2092,6 +2173,10 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             forrige_eksportsum=forrige_eksportsum,
         )
 
+    @staticmethod
+    def _rundet(belop: float | None, presisjon: int = 4) -> float | None:
+        return round(belop, presisjon) if belop is not None else None
+
     def _build_data_dict(self, **kw: Any) -> dict[str, Any]:
         """Assemble the coordinator data dict from computed values."""
         top_3 = kw["top_3"]
@@ -2104,6 +2189,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         aktiv_periode = self._aktiv_periode_label(now)
         eksportsum: Eksportsum = kw["eksportsum"]
         forrige_eksportsum: Eksportsum = kw["forrige_eksportsum"]
+        forrige_slutt = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(
+            microseconds=1
+        )
+        forrige_sats_kjent = get_norgespris_inkl_mva_ved(self.avgiftssone, forrige_slutt.date()) is not None
+        sats_kjent = kw["norgespris"] is not None
+        januar_maned = januar(_aware(now))
 
         return {
             # Bokens egne statusfelt (felttabellen i avregningskontrakten).
@@ -2128,15 +2219,15 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "stromstotte": round(kw["stromstotte"], 4),
             "stromstotte_terskel": round(kw["stromstotte_terskel"], 4),
             "spotpris_etter_stotte": round(kw["spotpris_etter_stotte"], 4),
-            "norgespris": round(kw["norgespris"], 4),
-            "strompris_norgespris": round(kw["strompris_norgespris"], 4),
-            "total_pris_norgespris": round(kw["total_pris_norgespris"], 4),
-            "kroner_spart_per_kwh": round(kw["kroner_spart_per_kwh"], 4),
-            "total_price": round(kw["total_price"], 4),
-            "total_price_uten_stotte": round(kw["total_price_uten_stotte"], 4),
-            "total_price_inkl_avgifter": round(kw["total_price_inkl_avgifter"], 4),
-            "strompris_per_kwh": round(kw["strompris_per_kwh"], 4),
-            "strompris_per_kwh_etter_stotte": round(kw["strompris_per_kwh_etter_stotte"], 4),
+            "norgespris": self._rundet(kw["norgespris"]),
+            "strompris_norgespris": self._rundet(kw["strompris_norgespris"]),
+            "total_pris_norgespris": self._rundet(kw["total_pris_norgespris"]),
+            "kroner_spart_per_kwh": self._rundet(kw["kroner_spart_per_kwh"]),
+            "total_price": self._rundet(kw["total_price"]),
+            "total_price_uten_stotte": self._rundet(kw["total_price_uten_stotte"]),
+            "total_price_inkl_avgifter": self._rundet(kw["total_price_inkl_avgifter"]),
+            "strompris_per_kwh": self._rundet(kw["strompris_per_kwh"]),
+            "strompris_per_kwh_etter_stotte": self._rundet(kw["strompris_per_kwh_etter_stotte"]),
             "forbruksavgift_inkl_mva": round(kw["forbruksavgift_inkl_mva"], 4),
             "enova_inkl_mva": round(kw["enova_inkl_mva"], 4),
             "offentlige_avgifter": round(kw["offentlige_avgifter"], 4),
@@ -2149,7 +2240,19 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "top_3_days": top_3,
             "is_day_rate": self._is_day_rate(kw["now"]),
             "dso": self.dso["name"],
-            "har_norgespris": self.har_norgespris,
+            "har_norgespris": kw["har_norgespris"],
+            "previous_month_har_norgespris": (
+                self._previous_month_name is not None and har_norgespris_ved(self.entry.data, forrige_slutt)
+            ),
+            "norgespris_sats_kjent": sats_kjent,
+            "previous_month_norgespris_sats_kjent": forrige_sats_kjent,
+            "kwh_uten_norgespris_sats": round(max(0.0, self._monthly_uten_norgespris_sats), 6),
+            "previous_month_kwh_uten_norgespris_sats": round(
+                max(0.0, self._previous_month_uten_norgespris_sats), 6
+            ),
+            "norgespris_januargrunnlag": (
+                self._januargrunnlag.dekning(_aware(now), januar_maned) if januar_maned is not None else None
+            ),
             "avgiftssone": self.avgiftssone,
             # Periodemerkelappene følger med i samme oppdatering som de
             # akkumulerte verdiene, slik at sensorene kan sette last_reset fra
@@ -2210,13 +2313,23 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if not self.electricity_company_price_sensor
                 else self._input_er_gyldig(INPUT_ROLLE_LEVERANDORPRIS)
             ),
-            "monthly_norgespris_diff_kr": round(self._monthly_norgespris_diff, 2),
-            "previous_month_norgespris_diff_kr": round(self._previous_month_norgespris_diff, 2),
-            "monthly_norgespris_compensation_kr": round(self._monthly_norgespris_compensation, 2),
-            "previous_month_norgespris_compensation_kr": round(
-                self._previous_month_norgespris_compensation, 2
+            "monthly_norgespris_diff_kr": self._rundet(
+                self._monthly_norgespris_diff if sats_kjent else None, 2
             ),
-            "daily_cost_kr": round(self._daily_cost + kw["fastledd_i_dag"], 2),
+            "previous_month_norgespris_diff_kr": self._rundet(
+                self._previous_month_norgespris_diff if forrige_sats_kjent else None, 2
+            ),
+            "monthly_norgespris_compensation_kr": self._rundet(
+                self._monthly_norgespris_compensation if sats_kjent else None, 2
+            ),
+            "previous_month_norgespris_compensation_kr": self._rundet(
+                self._previous_month_norgespris_compensation if forrige_sats_kjent else None, 2
+            ),
+            "daily_cost_kr": (
+                round(self._daily_cost + kw["fastledd_i_dag"], 2)
+                if self._daily_uten_norgespris_sats <= 1e-9
+                else None
+            ),
             "monthly_stromstotte_kr": round(self._monthly_stromstotte, 4),
             "monthly_energiledd_dag_kr": round(self._monthly_energiledd_dag, 4),
             "monthly_energiledd_natt_kr": round(self._monthly_energiledd_natt, 4),
@@ -2558,13 +2671,13 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         rader = []
         for intervall in intervaller:
             kwh_for = max(0.0, total - etter.get(intervall.start_utc, intervall.kwh))
-            satser = self._satser(intervall)
+            satser, kroner = self._intervallkroner(intervall, kwh_for)
             rader.append(
                 {
                     **asdict(intervall),
                     "kwh_for": kwh_for,
                     "satser": asdict(satser),
-                    "kroner": asdict(kroner_for_intervall(intervall, satser, kwh_for=kwh_for)),
+                    "kroner": asdict(kroner),
                 }
             )
         avlesning = self._bok.sist_observert
@@ -2614,6 +2727,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # v2-fil har ingen intervallhistorikk å gjenskape, og måneden den
         # migreres i merkes `ufullstendig` (kontrakt D).
         self._bok = self._ny_bok(data)
+        self._januargrunnlag = Januargrunnlag.fra_lagring(
+            data.get("norgespris_januargrunnlag") if data else None, _aware(dt_util.now())
+        )
 
         if data:
             try:
@@ -2696,6 +2812,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         key in data for key in bokforte_komponenter
                     )
                 self._daily_cost = self._validate_float(data.get("daily_cost", 0.0))
+                self._daily_uten_norgespris_sats = self._validate_float(
+                    data.get("daily_uten_norgespris_sats")
+                )
                 # Eksportsummene fra før eksportboken. Brukes bare som åpning
                 # når filen ikke har en lesbar bok.
                 eksport_aapning = (
@@ -2709,6 +2828,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     data.get("monthly_accumulated_cost_strom", 0.0)
                 )
                 self._monthly_stromstotte = self._validate_float(data.get("monthly_stromstotte", 0.0))
+                self._monthly_uten_norgespris_sats = self._validate_float(
+                    data.get("monthly_uten_norgespris_sats")
+                )
+                self._previous_month_uten_norgespris_sats = self._validate_float(
+                    data.get("previous_month_uten_norgespris_sats")
+                )
                 if any(
                     nokkel in data
                     for nokkel in ("monthly_energiledd_dag", "monthly_energiledd_natt", "monthly_avgifter")
@@ -2855,7 +2980,6 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # av boken framfor å lagres. Da kan de ikke drifte fra intervallene, og
         # et intervall som ikke endrer seg mer bidrar aldri en gang til.
         self._speil_baseline()
-        self._bygg_kronebokforing()
         eksport_lagret = data.get("eksportbok") if data else None
         eksportbok = None
         if isinstance(eksport_lagret, dict):
@@ -2895,9 +3019,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         intervaller = self._bok.intervaller()
         kwh_for = max(0.0, self._monthly_consumption.total - summer_intervaller(intervaller))
         for intervall in intervaller:
-            self._kr_bokfort[intervall.start_utc] = kroner_for_intervall(
-                intervall, self._satser(intervall), kwh_for=kwh_for
-            )
+            _, self._kr_bokfort[intervall.start_utc] = self._intervallkroner(intervall, kwh_for)
             kwh_for += intervall.kwh
 
     @staticmethod
@@ -3096,6 +3218,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "previous_month_stromstotte_kr": self._previous_month_stromstotte_kr,
             "previous_month_bokforte_kroner": self._previous_month_bokforte_kroner,
             "daily_cost": self._daily_cost,
+            "daily_uten_norgespris_sats": self._daily_uten_norgespris_sats,
             "current_date": self._current_date,
             "current_hour_energy": self._current_hour_energy,
             "current_hour": self._current_hour,
@@ -3110,6 +3233,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "monthly_accumulated_cost_energiledd": self._monthly_accumulated_cost_energiledd,
             "monthly_accumulated_cost_kapasitetsledd": self._monthly_accumulated_cost_kapasitetsledd,
             "monthly_stromstotte": self._monthly_stromstotte,
+            "monthly_uten_norgespris_sats": self._monthly_uten_norgespris_sats,
+            "previous_month_uten_norgespris_sats": self._previous_month_uten_norgespris_sats,
+            "norgespris_januargrunnlag": self._januargrunnlag.til_lagring(_aware(dt_util.now())),
             "monthly_energiledd_dag": self._monthly_energiledd_dag,
             "monthly_energiledd_natt": self._monthly_energiledd_natt,
             "monthly_avgifter": self._monthly_avgifter,

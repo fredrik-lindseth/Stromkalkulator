@@ -1,22 +1,10 @@
 # Galskapen
 
-Nettleien i Norge er kapasitetsbasert. Fastleddet skal settes ut fra hvor mye
-effekt kunden etterspør, men regelverket sier ikke hvordan. RME slår fast at
-nettselskapene «har en viss frihet til å bestemme hvordan de vil differensiere»,
-og nevner døgnmaks i løpet av en måned, snitt av flere døgnmakser over en periode,
-og sikringsstørrelse som eksempler på lovlige innretninger.[^rme]
-
-Sammenligner man prislistene til alle nettselskapene, er det åpenbart at de har
-brukt den friheten hver på sin måte. Denne integrasjonen skal regne ut nettleien og
-dekker alle nettselskapene, men oppgaven har ingen generell løsning.
+Nettselskapene beregner fastleddet etter ulike regler. RME åpner blant annet for månedens høyeste time, snitt av flere døgnmaks og hovedsikring.[^rme] Forskjellene gjelder også energiledd, avgifter og når satsene endres.
 
 ## Én husholdning, 68 priser
 
-Ta én husholdning. Snitt av tre døgnmakser på eksakt 5,0 kW, 600 kWh på dagtid og
-400 kWh om natten, med juli som sesongvalg. Så flytter du den rundt i
-landet med katalogsatsene kontrollert 27. oktober 2026, med Føie og
-Romsdalsnett oppdatert 4. november. Dette er et
-sammenligningseksempel, ikke en historisk juli-faktura.[^husholdning]
+Eksemplet bruker 5,0 kW i snitt av tre døgnmaks, 600 kWh dag og 400 kWh natt. Katalogsatsene ble kontrollert 27. oktober 2026 med novemberjusteringer for Føie og Romsdalsnett. Juli avgjør sesongsatsen i eksemplet.[^husholdning]
 
 | Nettselskap      | Energiledd | Fastledd | Sum        |
 | ---------------- | ---------- | -------- | ---------- |
@@ -29,15 +17,7 @@ sammenligningseksempel, ikke en historisk juli-faktura.[^husholdning]
 | Elmea            | 411,10 kr  | 747 kr   | 1158,10 kr |
 | Kystnett         | 251,30 kr  | 916 kr   | 1167,30 kr |
 
-Dyreste er 2,28 ganger billigste, og 65 av de 71 oppføringene med
-kW-trinn gir sin egen unike sum. At prisene varierer er greit nok. Mer interessant er
-fordelingen mellom de to leddene: hos Modalen er 74 % av nettleien energiledd,
-hos Noranett 14 %.
-
-Hos Modalen er det energileddet som er verdt å gjøre noe med, altså å flytte
-forbruk til natten. Hos Noranett er det fastleddet, altså å holde effekttoppen
-nede. Forholdet mellom de to er rundt fem til én begge veier.[^andel] Hvilket
-spareråd som lønner seg avhenger dermed av hvilket nettselskap kunden har.
+Dyreste er 2,28 ganger billigste, og 65 av de 71 oppføringene med kW-trinn gir sin egen unike sum. Energileddet utgjør 74 % hos Modalen og 14 % hos Noranett.[^andel]
 
 ## Fastleddet følger flere forskjellige modeller
 
@@ -71,18 +51,7 @@ vektes:[^fjellnett]
 | november  | 0,70   | 3,50 kW                       |
 | desember  | 0,95   | 4,75 kW                       |
 
-En topp i januar teller fullt og følger med i tolv måneder, mens den samme toppen
-i juli teller en fjerdedel. En Fjellnett-kunde og en BKK-kunde som gjør nøyaktig
-det samme i samme sekund, får to helt ulike regninger for det.
-
-Sør Aurdal Energi bruker månedens enkeltstående høyeste time, ikke snittet av
-tre.[^soraurdal] Én time med badstue og induksjonstopp avgjør dermed hele
-månedens fastledd.
-
-De kjente alternativene er innenfor regelverket. Sikringsstørrelse står hos RME som et
-gyldig alternativ, på linje med døgnmaks. Det som gjør dem vanskelige å fange
-opp, er at prislistene deres ser helt alminnelige ut, og at ingen av dem skriver
-at de måler noe annet enn de andre gjør.
+Hos Sør Aurdal Energi avgjør månedens høyeste time hele fastleddet.[^soraurdal]
 
 ## Samme nettselskap, to avtaler
 
@@ -92,63 +61,21 @@ og 33,4 øre/kWh om sommeren, inkludert avgifter og mva. Vinteren varer fra
 1. november til 30. april, sommeren fra 1. mai til 31. oktober. Kunden må
 kontakte nettselskapet for å få denne avtalen.[^neteraavtale]
 
-To naboer med samme nettselskap, hovedsikring og forbruk kan dermed få ulike
-energiledd fordi de har valgt forskjellige avtaler. Navnet på nettselskapet og
-måleverdiene forteller ikke hvilken avtale kunden har. En kalkulator trenger
-også det avtalevalget for å beregne riktig.
-
-Netera-valget i denne integrasjonen bruker standardavtalens flate energiledd.
-Den valgfrie sesongavtalen er foreløpig ikke modellert; begrensningen er
-beskrevet i [tariffvarianter](begrensninger.md#tariffvarianter-og-innmating).
+Integrasjonen bruker Neteras standardavtale med flat sats. [Se tariffvarianten.](begrensninger.md#tariffvarianter-og-innmating)
 
 ## Hva «natt» betyr
 
-Noen nettselskap har flatt energiledd, andre lavere pris om natten. De med
-dag/natt-skille er ikke enige om når natten begynner, eller om helgen teller.
+Hos BKK varer hverdagsnatta i tariffen fra kl. 22 til 06 i 2026. Fra 1. januar 2027 varer den fra kl. 20 til 08. Det som koster dagsats kl. 21 på en vanlig hverdag i 2026, får dermed nattsats etter nyttår. Helgen har fortsatt nattsats hele døgnet.[^bkknatt]
 
-I katalogen er åtte oppføringer markert uten helgerabatt. Hos dem koster lørdag
-klokken 14 like mye som tirsdag klokken 14. Det utgjør 1 792 timer i året, altså
-44 % mer tid til dagpris.[^dagtimer]
+Åtte oppføringer i katalogen bruker samme klokkeslett på hverdager og i helgen. Det gir 1 792 flere dagpristimer i året enn hos selskap med helgerabatt.[^dagtimer] Der helligdager teller som natt, beregnes de bevegelige datoene fra påskedagen.[^helligdager]
 
-Hos dem som har helgerabatt teller helligdager som natt, og sju av dem flytter seg
-fra år til år. For å vite om 2. pinsedag i 2028 blir dyr eller billig må du først
-regne ut påskedagen med heltallsdivisjon og modulo 19, og så legge til femti
-dager.[^helligdager] Derfor ligger det en påskeformel i `const.py`.
-
-BKK regner hele julaften og hele nyttårsaften som lavtariff, selv om ingen av dem
-er helligdag etter loven.[^bkkjul] Om noen av de andre gjør det samme, er ikke
-mulig å slå opp. Ingen av dem skriver det i prislisten, og fri-nettleies skjema
-har egne verdier for helligdager og fridager som ikke er i bruk i en eneste fil,
-så det ville i praksis først vise seg på en desemberfaktura.
+BKK gir nattsats hele julaften og nyttårsaften.[^bkkjul] Det er en egen tariffregel som kan bekreftes på desemberfakturaen.
 
 ## Forsøket på å standardisere
 
-[fri-nettleie](https://github.com/kraftsystemet/fri-nettleie) på Github gjør den
-arbeidet med å samle tariffer. Prosjektet samler alle norske nettleietariffer i
-maskinlesbart format, delt opp i ledd, nivå og trinn. Datasettet viser samtidig
-hvor lite av problemet som lar seg normalisere bort.
+[fri-nettleie](https://github.com/kraftsystemet/fri-nettleie) samler tariffene i maskinlesbart format. I gjennomgangen 29. juli 2026 brukte åtte selskap `[virkedag]`, seks `[ukedag]` og åtte `[alle]`. For 29 dag/natt-tariffer var dager utelatt.[^dager]
 
-I gjennomgangen 29. juli 2026 ble spørsmålet «har dette selskapet helgerabatt?»
-besvart der på fire måter. Åtte
-selskap skriver `dager: [virkedag]`, seks skriver `dager: [ukedag]`, åtte skriver
-`dager: [alle]`, og 29 har et dag/natt-skille uten å si hvilke dager det
-gjelder.[^dager] Skjemaet sier ikke om «virkedag» og «ukedag» betyr det samme. Tensio TN skriver `[alle]` og Tensio TS skriver
-ingenting, enda de er søsterselskap med samme prisside som kilde. TS hadde
-`[alle]` i en tidligere utgave og mistet det underveis.
-
-Den som skal lese datasettet maskinelt må altså gjette, og gjettingen må bygge på
-hva unntaket tilfeldigvis heter.
-
-Feltet `grunnpris` er heller ikke en grunnpris. Hos Nettselskapet står den til 1,6
-øre, som er sommernattprisen, mens de tre andre satsene ligger over som
-unntak.[^grunnpris] I praksis betyr `grunnpris` «den ruten ingen unntak dekker».
-En parser som antar at det er den vanligste eller den laveste satsen, får riktig
-svar for nesten alle og feil for denne.
-
-Klokkegrensen oppgis av 52 selskap som `6-21` og av fem som `22-5`, altså samme
-grense sett fra hver sin ende, uten at noe sier hvilken retning som er riktig. Skal du
-lagre dette i ett felt, må du velge én retning og skrive om alle de
-andre.[^timer]
+Hos Nettselskapet er `grunnpris` laveste nattsats om sommeren, mens de andre satsene ligger i unntak.[^grunnpris] Klokkegrensen ble også uttrykt på to måter, `6-21` for dag og `22-5` for natt.[^timer]
 
 ## Hva prislistene faktisk oppgir
 
@@ -166,41 +93,15 @@ det:[^konvensjon]
 | Alut            | Inkl. Enova, eks. resten                | 13,10 øre  | 12,10 øre    |
 | Føre            | Ren nettleie, avgifter separat          | 19,29 øre  | 19,29 øre    |
 
-Ordet er det samme i alle sju, og ingen av dem merker hvilken variant det er.
-Eneste måte å finne ut hvilken du har foran deg, er å regne baklengs og se om
-resultatet ser fornuftig ut. To av konvensjonene skiller
-seg med nøyaktig 8,13 øre, avgiftene, som gjør det lett å trekke dem fra to ganger
-uten å merke det.
+En ren sats på 29,00 øre blir 30,00 øre i tiltakssonen, 37,13 i Nord-Norge og 46,41 i Sør-Norge. Bindal Kraftnett ligger i NO3, men har mva-fritak fordi kommunen ligger i Nordland.[^soner]
 
-Så kommer avgiftene, som er fritatt i Nordland og Troms og dobbelt fritatt i
-tiltakssonen, etter fylkesgrenser og ikke etter prisområder. Én ren nettleiesats på
-29,00 øre blir 30,00 øre i tiltakssonen, 37,13 i Nord-Norge og 46,41 i
-Sør-Norge.[^soner] Prisområde NO3 spriker internt, fordi Bindal Kraftnett ligger i
-Nordland mens resten av området ligger i Trøndelag og Møre og Romsdal.
-Fylkesgrensen går altså tvers gjennom prisområdet.
-
-Og selv med riktig konvensjon i riktig kilde kan kilden ta feil. I tre uker i juli
-oppgav elvia.no 46,60 øre der selskapets eget tariffblad sa 46,40.[^elvia]
-Skrivefeilen sto på prissiden til Norges største nettselskap, og ble bare
-oppdaget fordi et annet datasett var uenig.
+I juli 2026 viste Elvias nettside 46,60 øre mens tariffbladet oppga 46,40.[^elvia]
 
 ## Prisene følger ikke kalenderåret
 
-Det er fristende å tro at satsene i det minste kan merkes «2026-priser» og
-oppdateres ved nyttår. I gjennomgangen 29. juli 2026 hadde de 73 aktive
-husholdningstariffene i fri-nettleie 19 forskjellige ikrafttredelsesdatoer,
-fra 1. januar 2024 til 1. juli 2026.[^datoer] Tretti selskap hadde ikke rørt
-satsene siden nyttår, seks endret dem i juli, og tre hadde priser som sto
-urørt siden 1. januar 2024. Dette er et datert øyeblikksbilde; senere
-prisendringer står i [satsendringene](satsendringer.md).
+Den 29. juli 2026 hadde de 73 aktive husholdningstariffene i fri-nettleie 19 ulike virkningsdatoer, fra januar 2024 til juli 2026.[^datoer] Se [senere satsendringer](satsendringer.md).
 
-Underveis flytter selskapene på seg. Skiakernett fusjonerte inn i Vevig. Rakkestad
-Energi er blitt Elvia. Norgesnett eies av Glitre Nett og har fra 1. oktober
-2026 samme publiserte husholdningspriser, men beholdes som eget katalogvalg.
-Noranett er tre separate tariffsett. Area Nett er tre prisområder delt etter kommune,
-med 358, 390 og 525 kr/mnd i laveste trinn, så adressen avgjør prisen innenfor
-samme selskap.[^identitet] Selv spørsmålet om hvor mange nettselskap som finnes,
-har ikke et stabilt svar.
+Et nettselskap kan også ha flere satssett. Area Nett har tre områder med laveste trinn på 358, 390 og 525 kr/mnd.[^identitet]
 
 ## Regnestykket
 
@@ -210,14 +111,7 @@ fem observerte fastledd-metoder,
 to helgeregler, to varianter av ekstra helligdager og tre avgiftssoner. Ganget
 sammen ga det 14 400 kombinasjoner, og 41 av dem var besatt.[^kombinasjoner]
 
-41 besatte punkter av 14 400 er et nesten tomt rom. Det er ingen struktur å
-generalisere fra, og ingenting hindrer et selskap i å flytte seg til en av de
-14 359 ledige kombinasjonene i morgen. Derfor består koden av en liste over de
-tariffene som faktisk finnes.
-
-Fakturaen er det eneste stedet alle leddene står samlet med tall som faktisk er
-brukt. Har du en, sier den mer om hva som gjelder hos nettselskapet ditt enn noen
-prisliste gjør. Se [bidra med faktura](fakturaer/bidra-med-faktura.md).
+Fakturaer viser hvilke regler og satser som slo inn i praksis. [Bidra med en faktura.](fakturaer/bidra-med-faktura.md)
 
 [^rme]: [Nettleie for forbruk](https://www.nve.no/reguleringsmyndigheten/regulering/nettvirksomhet/nettleie/nettleie-for-forbruk/),
     Reguleringsmyndigheten for energi (RME), lest 29. juli 2026. Ordrett:
@@ -313,6 +207,8 @@ prisliste gjør. Se [bidra med faktura](fakturaer/bidra-med-faktura.md).
     faste helligdagene faller på, avgjør om de er verdt noe: i 2026 faller fire av
     de tolv helligdagene i helgen, og 17. mai er en søndag. I 2027 er 17. mai en
     mandag.
+
+[^bkknatt]: BKKs kunngjøringer om [nettleien fra 1. januar 2026](https://www.bkk.no/nyheter/bkk-reduserer-nettleien-fra-1-januar-2026) og [nattvinduet fra 1. januar 2027](https://www.bkk.no/nyheter/bkk-gjor-natten-lengre-halv-pris-pa-nettleien-fra-20-08).
 
 [^bkkjul]: `helligdager_ekstra: ["12-24", "12-31"]`, verifisert mot BKK-fakturaer
     fra oktober 2025 til april 2026. Begge datoene er torsdager i 2026, altså 32

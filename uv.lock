@@ -5410,7 +5410,7 @@ wheels = [
 
 [[package]]
 name = "stromkalkulator"
-version = "1.18.2"
+version = "1.19.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

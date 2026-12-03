@@ -23,7 +23,6 @@ from .const import (
     CONF_EGENDEFINERT_SATSER_BEKREFTET,
     CONF_ENERGILEDD_DAG,
     CONF_ENERGILEDD_NATT,
-    CONF_HAR_NORGESPRIS,
     CONF_SIKRINGSTRINN,
     CONF_SPOTPRIS_INKL_MVA,
     CONF_TARIFFMODUS,
@@ -32,7 +31,6 @@ from .const import (
     DSO_EGENDEFINERT,
     EGENDEFINERT_ISSUE_PREFIX,
     ENOVA_AVGIFT,
-    NORGESPRIS_SLUTT_AAR,
     SATSER_GJELDER_AAR,
     TARIFF_ISSUE_PREFIX,
     TARIFFMODUS_CATALOG,
@@ -56,6 +54,7 @@ from .dso import (
     hent_fastledd_metode,
     parse_kapasitetstrinn,
 )
+from .norgespris_avtale import CONF_NORGESPRIS_AVTALER, CONFIG_ENTRY_VERSION, norgespris_avtaler, norsk_tid
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -182,11 +181,14 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     derfor aldri fram til en bruker som allerede hadde satt opp anlegget sitt.
     Migreringen rører kun `entry.data`, aldri lagringsfilen med måledata, og
     aldri entry_id eller entitetenes unique-id-er: ingen akkumulator går tapt.
+
+    v5 -> v6: Bevarer et aktivert Norgespris-valg i første avtaleperiode fram
+    til 31. desember 2026. Ny avtale registreres med egen virkningstid.
     """
     # Nedgraderingsvern: en entry med høyere versjon enn koden kjenner kommer
     # fra en nyere installasjon som er rullet tilbake. Ikke last den med et
-    # ukjent skjema. Gjeldende versjon er 5 (config_flow VERSION).
-    if entry.version > 5:
+    # ukjent skjema.
+    if entry.version > CONFIG_ENTRY_VERSION:
         return False
 
     if entry.version == 1:
@@ -276,6 +278,10 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.entry_id,
             modus,
         )
+
+    if entry.version == 5:
+        data = {**entry.data, CONF_NORGESPRIS_AVTALER: norgespris_avtaler(entry.data)}
+        hass.config_entries.async_update_entry(entry, data=data, version=CONFIG_ENTRY_VERSION)
 
     return True
 
@@ -780,7 +786,7 @@ def _reis_med_aarsdemping(
 
 
 def _sjekk_norgespris(hass: HomeAssistant, entry: ConfigEntry, aar: int) -> None:
-    """Varsle det ene anlegget som har Norgespris om at ordningen kan ha opphørt.
+    """Varsle anlegget om at fjorårets avtale utløp.
 
     Varselet er suffikset med entry_id (incident 001). Det globale id-et vi
     brukte før kunne bare ha én tilstand for hele installasjonen, så et anlegg
@@ -789,13 +795,15 @@ def _sjekk_norgespris(hass: HomeAssistant, entry: ConfigEntry, aar: int) -> None
     hvem som fikk vite noe.
     """
     issue_id = f"{NORGESPRIS_ISSUE_PREFIX}{entry.entry_id}"
-    if entry.data.get(CONF_HAR_NORGESPRIS) and aar > NORGESPRIS_SLUTT_AAR:
+    avtaler = norgespris_avtaler(entry.data)
+    forrige_aar = str(aar - 1)
+    if avtaler.get(forrige_aar) and str(aar) not in avtaler:
         _reis_med_aarsdemping(
             hass,
             issue_id,
             aar=aar,
             translation_key="norgespris_utlopt",
-            plassholdere={"aar": str(NORGESPRIS_SLUTT_AAR)},
+            plassholdere={"aar": forrige_aar},
         )
     else:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
@@ -822,7 +830,7 @@ def _sjekk_satsvakt(hass: HomeAssistant, naa: datetime | None = None) -> None:
     anlegg og har entry_id i id-en. Et deaktivert anlegg regner ingenting og
     varsles ikke, se `_anlegg_brukeren_har_paa`.
     """
-    aar = (naa or dt_util.now()).year
+    aar = norsk_tid(naa or dt_util.now()).year
     entries = _anlegg_brukeren_har_paa(hass)
 
     # Rest fra da Norgespris-varselet var domenevidt. Det kan ligge igjen hos

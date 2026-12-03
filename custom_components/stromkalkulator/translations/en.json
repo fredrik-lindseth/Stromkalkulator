@@ -7,11 +7,11 @@
         "data": {
           "tso": "Grid company",
           "boligtype": "Property type",
-          "har_norgespris": "I have Norgespris"
+          "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
           "boligtype": "Residence: Subsidy up to 5000 kWh/month, Norgespris up to 5000 kWh/month. Holiday home: No subsidy, Norgespris up to 1000 kWh/month. Holiday home (permanent residence): Same as residence (Regulation § 11).",
-          "har_norgespris": "Enable if you have ordered Norgespris at Elhub (minside.elhub.no), not from your grid company or electricity provider. Fixed price (50 øre/kWh in southern Norway, 40 øre in northern Norway) for the first 5000 kWh per month (1000 kWh for holiday homes). Consumption above the limit is billed at spot price."
+          "norgespris_startvalg": "Choose when to apply Norgespris to the calculation. Select Off if you do not have Norgespris."
         }
       },
       "sensors": {
@@ -68,7 +68,6 @@
           "sikringstrinn": "Main fuse",
           "boligtype": "Property type",
           "avgiftssone": "Tax zone",
-          "har_norgespris": "I have Norgespris",
           "power_sensor": "Power meter (W)",
           "spot_price_sensor": "Spot price sensor (NOK/kWh)",
           "spotpris_inkl_mva": "Spot price sensor delivers prices incl. VAT",
@@ -79,13 +78,13 @@
           "energiledd_natt": "Energy tariff night/weekend (NOK/kWh, excl. VAT and taxes)",
           "kapasitet_varsel_terskel": "Capacity warning threshold (kW)",
           "energi_frossen_timer": "Frozen energy meter threshold (hours)",
-          "egendefinert_kapasitetstrinn": "Capacity tiers from your price list (optional)"
+          "egendefinert_kapasitetstrinn": "Capacity tiers from your price list (optional)",
+          "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
           "boligtype": "Residence: Subsidy up to 5000 kWh/month, Norgespris up to 5000 kWh/month. Holiday home: No subsidy, Norgespris up to 1000 kWh/month. Holiday home (permanent residence): Same as residence (Regulation § 11).",
           "sikringstrinn": "The rows are quoted verbatim from the grid company price list. Note that the rate can depend on system voltage (230 V or 400 V).",
           "avgiftssone": "Set automatically from grid company. Override only if you know you belong to a different zone.",
-          "har_norgespris": "Enable if you have ordered Norgespris at Elhub (minside.elhub.no), not from your grid company or electricity provider. Fixed price (50 øre/kWh in southern Norway, 40 øre in northern Norway) for the first 5000 kWh per month (1000 kWh for holiday homes). Consumption above the limit is billed at spot price.",
           "power_sensor": "Sensor showing current power consumption in watts, e.g. from HAN port, Tibber Pulse, or P1 meter.",
           "spot_price_sensor": "Sensor with current spot price in NOK/kWh. Usually 'Current price' from the Nord Pool integration.",
           "spotpris_inkl_mva": "Leave off for HA-core nordpool integration (delivers excl. VAT). Turn on if your sensor already includes VAT.",
@@ -96,7 +95,17 @@
           "energiledd_natt": "Grid rent excl. VAT and taxes. Same rule as for day: an empty field follows the price list, a filled one overrides it. Use the same value as day for a flat rate.",
           "kapasitet_varsel_terskel": "Warn when margin to next capacity tier is below this value. Default: 2.0 kW.",
           "energi_frossen_timer": "Warn when the energy meter has not increased for this many hours. Default: 3. Raise it for a cabin or site that sits idle for stretches, otherwise it warns every time the main breaker is off.",
-          "egendefinert_kapasitetstrinn": "The fixed grid fee as your grid company lists it: one tier per row in the price list, written as a kW limit and NOK/month incl. VAT separated by a colon, with tiers separated by commas. The form is 'kW limit:NOK per month,kW limit:NOK per month', the kW limits must increase, and the top tier covers everything above the limit below it. Take the amounts from your own price list or grid invoice. No example figures are shown here: there is no price list behind 'Custom', so any figures would be another grid company's prices. Leave the field empty and capacity tier, monthly grid rent, monthly total, estimated monthly cost and accumulated cost stay unknown. That is deliberate: a guessed fixed fee looks like a price without being one."
+          "egendefinert_kapasitetstrinn": "The fixed grid fee as your grid company lists it: one tier per row in the price list, written as a kW limit and NOK/month incl. VAT separated by a colon, with tiers separated by commas. The form is 'kW limit:NOK per month,kW limit:NOK per month', the kW limits must increase, and the top tier covers everything above the limit below it. Take the amounts from your own price list or grid invoice. No example figures are shown here: there is no price list behind 'Custom', so any figures would be another grid company's prices. Leave the field empty and capacity tier, monthly grid rent, monthly total, estimated monthly cost and accumulated cost stay unknown. That is deliberate: a guessed fixed fee looks like a price without being one.",
+          "norgespris_startvalg": "Choose when to apply Norgespris to the calculation. Select Off if you do not have Norgespris."
+        }
+      },
+      "norgespris_start": {
+        "title": "Choose start time",
+        "data": {
+          "norgespris_fra": "Norgespris effective from"
+        },
+        "data_description": {
+          "norgespris_fra": "Enter the date and time in Norwegian local time."
         }
       }
     },
@@ -109,7 +118,10 @@
       "enhet_feil_dimensjon": "The sensor measures something other than what the field asks for. Check that the power field points at a power sensor, the energy field at a cumulative kWh meter, and the price fields at a price per kWh.",
       "enhet_feil_valuta": "The price is in a currency other than kroner. The calculator has no exchange rate, so a EUR sensor cannot be used directly. Pick a sensor in NOK/kWh or øre/kWh, or build a template sensor that converts.",
       "energi_ikke_kumulativ": "The energy sensor must be a counter that only increases, that is state_class total_increasing or total. We measure the difference between readings, and a sensor showing present consumption has no difference to measure.",
-      "trinntabell_ugyldig": "The capacity tiers could not be read. Write each tier as a kW limit and NOK/month separated by a colon, tiers separated by commas, with increasing kW limits: 'kW limit:NOK per month,kW limit:NOK per month'. Take the amounts from your own price list."
+      "trinntabell_ugyldig": "The capacity tiers could not be read. Write each tier as a kW limit and NOK/month separated by a colon, tiers separated by commas, with increasing kW limits: 'kW limit:NOK per month,kW limit:NOK per month'. Take the amounts from your own price list.",
+      "norgespris_fra_ugyldig": "Select a valid time in the current agreement period.",
+      "norgespris_fra_januar": "For an order in the first half of January, select 1 January at 00:00.",
+      "norgespris_startvalg_ugyldig": "Choose one of the available start options."
     },
     "abort": {
       "already_configured": "Already configured",
@@ -126,7 +138,6 @@
           "sikringstrinn": "Main fuse",
           "boligtype": "Property type",
           "avgiftssone": "Tax zone",
-          "har_norgespris": "I have Norgespris",
           "power_sensor": "Power meter (W)",
           "spot_price_sensor": "Spot price sensor (NOK/kWh)",
           "spotpris_inkl_mva": "Spot price sensor delivers prices incl. VAT",
@@ -137,13 +148,13 @@
           "energiledd_natt": "Energy tariff night/weekend (NOK/kWh, excl. VAT and taxes)",
           "kapasitet_varsel_terskel": "Capacity warning threshold (kW)",
           "energi_frossen_timer": "Frozen energy meter threshold (hours)",
-          "egendefinert_kapasitetstrinn": "Capacity tiers from your price list (optional)"
+          "egendefinert_kapasitetstrinn": "Capacity tiers from your price list (optional)",
+          "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
           "boligtype": "Residence: Subsidy up to 5000 kWh/month, Norgespris up to 5000 kWh/month. Holiday home: No subsidy, Norgespris up to 1000 kWh/month. Holiday home (permanent residence): Same as residence (Regulation § 11).",
           "sikringstrinn": "The rows are quoted verbatim from the grid company price list. Note that the rate can depend on system voltage (230 V or 400 V).",
           "avgiftssone": "Set automatically from grid company. Override only if you know you belong to a different zone.",
-          "har_norgespris": "Enable if you have ordered Norgespris at Elhub (minside.elhub.no), not from your grid company or electricity provider. Fixed price (50 øre/kWh in southern Norway, 40 øre in northern Norway) for the first 5000 kWh per month (1000 kWh for holiday homes). Consumption above the limit is billed at spot price.",
           "power_sensor": "Sensor showing current power consumption in watts, e.g. from HAN port, Tibber Pulse, or P1 meter.",
           "spot_price_sensor": "Sensor with current spot price in NOK/kWh. Usually 'Current price' from the Nord Pool integration.",
           "spotpris_inkl_mva": "Leave off for HA-core nordpool integration (delivers excl. VAT). Turn on if your sensor already includes VAT.",
@@ -154,7 +165,17 @@
           "energiledd_natt": "Grid rent excl. VAT and taxes. Same rule as for day: an empty field follows the price list, a filled one overrides it. Use the same value as day for a flat rate.",
           "kapasitet_varsel_terskel": "Warn when margin to next capacity tier is below this value. Default: 2.0 kW.",
           "energi_frossen_timer": "Warn when the energy meter has not increased for this many hours. Default: 3. Raise it for a cabin or site that sits idle for stretches, otherwise it warns every time the main breaker is off.",
-          "egendefinert_kapasitetstrinn": "The fixed grid fee as your grid company lists it: one tier per row in the price list, written as a kW limit and NOK/month incl. VAT separated by a colon, with tiers separated by commas. The form is 'kW limit:NOK per month,kW limit:NOK per month', the kW limits must increase, and the top tier covers everything above the limit below it. Take the amounts from your own price list or grid invoice. No example figures are shown here: there is no price list behind 'Custom', so any figures would be another grid company's prices. Leave the field empty and capacity tier, monthly grid rent, monthly total, estimated monthly cost and accumulated cost stay unknown. That is deliberate: a guessed fixed fee looks like a price without being one."
+          "egendefinert_kapasitetstrinn": "The fixed grid fee as your grid company lists it: one tier per row in the price list, written as a kW limit and NOK/month incl. VAT separated by a colon, with tiers separated by commas. The form is 'kW limit:NOK per month,kW limit:NOK per month', the kW limits must increase, and the top tier covers everything above the limit below it. Take the amounts from your own price list or grid invoice. No example figures are shown here: there is no price list behind 'Custom', so any figures would be another grid company's prices. Leave the field empty and capacity tier, monthly grid rent, monthly total, estimated monthly cost and accumulated cost stay unknown. That is deliberate: a guessed fixed fee looks like a price without being one.",
+          "norgespris_startvalg": "Choose when to apply Norgespris to the calculation. Select Off if you do not have Norgespris."
+        }
+      },
+      "norgespris_start": {
+        "title": "Choose start time",
+        "data": {
+          "norgespris_fra": "Norgespris effective from"
+        },
+        "data_description": {
+          "norgespris_fra": "Enter the date and time in Norwegian local time."
         }
       }
     },
@@ -167,7 +188,10 @@
       "enhet_feil_dimensjon": "The sensor measures something other than what the field asks for. Check that the power field points at a power sensor, the energy field at a cumulative kWh meter, and the price fields at a price per kWh.",
       "enhet_feil_valuta": "The price is in a currency other than kroner. The calculator has no exchange rate, so a EUR sensor cannot be used directly. Pick a sensor in NOK/kWh or øre/kWh, or build a template sensor that converts.",
       "energi_ikke_kumulativ": "The energy sensor must be a counter that only increases, that is state_class total_increasing or total. We measure the difference between readings, and a sensor showing present consumption has no difference to measure.",
-      "trinntabell_ugyldig": "The capacity tiers could not be read. Write each tier as a kW limit and NOK/month separated by a colon, tiers separated by commas, with increasing kW limits: 'kW limit:NOK per month,kW limit:NOK per month'. Take the amounts from your own price list."
+      "trinntabell_ugyldig": "The capacity tiers could not be read. Write each tier as a kW limit and NOK/month separated by a colon, tiers separated by commas, with increasing kW limits: 'kW limit:NOK per month,kW limit:NOK per month'. Take the amounts from your own price list.",
+      "norgespris_fra_ugyldig": "Select a valid time in the current agreement period.",
+      "norgespris_fra_januar": "For an order in the first half of January, select 1 January at 00:00.",
+      "norgespris_startvalg_ugyldig": "Choose one of the available start options."
     }
   },
   "entity": {
@@ -370,8 +394,8 @@
       "description": "The rates in Strømkalkulator are verified for {aar}. The calendar has rolled over and the integration is still using {aar} rates. Check HACS for an updated version, otherwise grid tariffs, taxes and subsidy may be wrong for the current year."
     },
     "norgespris_utlopt": {
-      "title": "The Norgespris scheme may have ended",
-      "description": "The Norgespris scheme was decided through {aar}. You have Norgespris enabled, but the scheme may have ended or changed terms. Check the current rules and turn off Norgespris in settings if it no longer applies to you."
+      "title": "Norgespris for {aar} has ended",
+      "description": "If this metering point has Norgespris for the new year, register the effective start in Strømkalkulator under Settings > Devices & Services. Until the agreement is registered, eligible consumption is calculated with the electricity subsidy."
     },
     "tso_migrated": {
       "title": "Your grid company has merged",
@@ -444,6 +468,17 @@
     "egendefinert_fastledd": {
       "title": "Capacity tiers missing for custom grid company",
       "description": "Up to and including 1.16.0, 'Custom' shipped ten built-in capacity tiers. They were a template with no price list behind them, and since the capacity fee is a fixed monthly amount they fed straight into the monthly cost. They have been removed. Until you enter your own, 'Capacity tier', 'Monthly grid rent', 'Monthly total', 'Estimated monthly cost' and 'Accumulated cost' stay unknown, and the per-kWh prices are calculated without the fixed fee. Open Settings > Devices & Services > Strømkalkulator > Configure and enter the tiers from your price list as kW limit:NOK per month, separated by commas."
+    }
+  },
+  "selector": {
+    "norgespris_startvalg": {
+      "options": {
+        "behold": "Keep current start time",
+        "av": "Off",
+        "fra_nyttaar": "Effective from 1 January",
+        "fra_naa": "Effective from now",
+        "velg_tid": "Choose start time"
+      }
     }
   }
 }

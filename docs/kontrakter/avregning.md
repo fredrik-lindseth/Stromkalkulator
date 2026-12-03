@@ -599,6 +599,14 @@ ikke kjenner igjen, altså alt v1 og v2 la der, følger med uendret under
 `ovrige`, slik at den som eier filen kan skrive dem tilbake. Det er slik
 løftet over om at v2-feltene overlever i v3-filen blir innfridd.
 
+### Omregning av januar ved avtaleendring
+
+Fra 2027 lagrer coordinatoren et kompakt kraftgrunnlag for januar per `entry_id`. Det ligger ved siden av tretimersvinduet og følger januar til den går ut av **Forrige måned**. Hver rad inneholder tidspunkt, forbruk, observert spotpris, prisdekning, energikvalitet, eventuell delvis time, beregningsvilkår og bokført bidrag per kraftkomponent.
+
+Ved bekreftelse, retting eller avbestilling regnes januarpostene om på nytt. Bare differansen i kraftkostnad, støtte, kompensasjon og sammenligning føres. Månedens energitak inkluderer også forbruk før avtalen startet. En start inne i en time deler kWh jevnt over observert tid. Nettleiens kroner, avgifter, forbruk og effekttopper endres ikke av avtalejusteringen.
+
+Gjeldende besparelse, korrigert bidrag og januargrunnlag lagres sammen. Neste omstart tar utgangspunkt i det korrigerte bidraget. Manglende intervaller vises i datadekningen, og spotprisen blir stående med sin opprinnelige observasjonskvalitet.
+
 ## Felttabell for data-dicten
 
 Data-dicten inneholder blant annet disse feltene:

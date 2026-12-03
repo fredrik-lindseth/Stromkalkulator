@@ -3,7 +3,7 @@
 NVE-modellen (`TRE_DØGNMAX_MND`) dekker 69 av de 74 valgbare oppføringene. Fem
 gjør noe annet, og for dem var beregningen vår feil uansett hvor riktige
 trinnprisene var. Se [incident 006](../docs/incidents/006-kapasitetstrinn-uten-kilde.md)
-og [begrensninger.md](../docs/begrensninger.md) punkt 9.
+og [fastleddbegrensningene](../docs/begrensninger.md#ulike-fastleddmodeller).
 
 Metodenavnene er fri-nettleies, slik at drift-vakten kan sammenligne dem direkte.
 """

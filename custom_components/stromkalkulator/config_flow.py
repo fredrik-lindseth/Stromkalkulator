@@ -73,8 +73,23 @@ from .inputadapter import (
     Utilgjengelig,
     les_input,
 )
+from .norgespris_avtale import (
+    CONF_NORGESPRIS_AVTALER,
+    CONF_NORGESPRIS_FRA,
+    CONFIG_ENTRY_VERSION,
+    NORGESPRIS_LEGACY_AAR,
+    NORGESPRIS_LEGACY_FRA,
+    norgespris_avtaleaar,
+    norgespris_avtaler,
+    norgespris_start_fra_verdi,
+    norgespris_start_ved,
+    norsk_tid,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+    from datetime import datetime
+
     from homeassistant.core import HomeAssistant
     from homeassistant.data_entry_flow import FlowResult
 
@@ -229,10 +244,7 @@ def _config_data_schema(current: dict[str, Any]) -> vol.Schema:
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 ),
             ),
-            vol.Optional(
-                CONF_HAR_NORGESPRIS,
-                default=current.get(CONF_HAR_NORGESPRIS, False),
-            ): selector.BooleanSelector(),
+            **_norgespris_felter(current),
             vol.Required(
                 CONF_POWER_SENSOR,
                 default=current.get(CONF_POWER_SENSOR),
@@ -448,6 +460,124 @@ _TOMBARE_FELT: tuple[str, ...] = (
 )
 
 
+CONF_NORGESPRIS_STARTVALG = "norgespris_startvalg"
+
+
+def _norgespris_startalternativer(naa: datetime, har_start: bool) -> list[str]:
+    lokal = norsk_tid(naa)
+    valg = ["behold", "av"] if har_start else ["av"]
+    if lokal.year > NORGESPRIS_LEGACY_AAR and lokal.month <= 2:
+        valg.append("fra_nyttaar")
+    if lokal.year <= NORGESPRIS_LEGACY_AAR or lokal.month != 1 or lokal.day > 14:
+        valg.append("fra_naa")
+    return [*valg, "velg_tid"]
+
+
+def _norgespris_felter(data: dict[str, Any]) -> dict[Any, Any]:
+    naa = dt_util.now()
+    start = norgespris_start_ved(data, naa)
+    return {
+        vol.Optional(CONF_NORGESPRIS_STARTVALG, default="behold" if start else "av"): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=_norgespris_startalternativer(naa, start is not None),
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key=CONF_NORGESPRIS_STARTVALG,
+            )
+        ),
+    }
+
+
+def _norgespris_startfeil(start: datetime | None, naa: datetime) -> str | None:
+    aar = norgespris_avtaleaar(naa)
+    if start is None or start < NORGESPRIS_LEGACY_FRA or norgespris_avtaleaar(start) != aar:
+        return "norgespris_fra_ugyldig"
+    if (
+        aar > NORGESPRIS_LEGACY_AAR
+        and start.month == 1
+        and start.day <= 14
+        and start != start.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    ):
+        return "norgespris_fra_januar"
+    return None
+
+
+def _norgesprisvalg(data: dict[str, Any], user_input: dict[str, Any]) -> dict[str, str]:
+    """Oppdater den aktuelle avtaleperioden og bevar tidligere valg."""
+    valg = user_input.get(CONF_NORGESPRIS_STARTVALG)
+    if valg is None or valg == "behold":
+        return {}
+
+    naa = norsk_tid(dt_util.now())
+    tidligere = norgespris_start_ved(data, naa)
+    if valg not in _norgespris_startalternativer(naa, tidligere is not None):
+        return {CONF_NORGESPRIS_STARTVALG: "norgespris_startvalg_ugyldig"}
+
+    aar = norgespris_avtaleaar(naa)
+    periode = str(aar)
+    avtaler = norgespris_avtaler(data)
+    if valg == "av":
+        # Avbestilling gjelder hele perioden. La fravær av et valg stå urørt
+        # slik at fornyelsesvarselet fortsatt vises når andre felt lagres.
+        if periode in avtaler:
+            avtaler[periode] = None
+    else:
+        start: datetime | None
+        if valg == "fra_nyttaar":
+            start = naa.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+        elif valg == "fra_naa":
+            start = naa
+        else:
+            start = norgespris_start_fra_verdi(user_input.get(CONF_NORGESPRIS_FRA))
+        if feil := _norgespris_startfeil(start, naa):
+            return {CONF_NORGESPRIS_STARTVALG: feil}
+        assert start is not None
+        avtaler[periode] = start.isoformat()
+
+    data[CONF_NORGESPRIS_AVTALER] = avtaler
+    if aar == NORGESPRIS_LEGACY_AAR:
+        data[CONF_HAR_NORGESPRIS] = valg != "av"
+    return {}
+
+
+_NORGESPRIS_SKJEMAFELT = (CONF_NORGESPRIS_STARTVALG, CONF_NORGESPRIS_FRA)
+
+
+class _NorgesprisDatosteg:
+    """Felles datosteg for oppsett, innstillinger og rekonfigurering."""
+
+    def _vis_norgespris_start(
+        self,
+        vis_skjema: Callable[..., FlowResult],
+        fortsett: Callable[[dict[str, Any]], Awaitable[FlowResult]],
+        data: dict[str, Any],
+        valg: dict[str, Any],
+    ) -> FlowResult:
+        self._norgespris_vis_skjema = vis_skjema
+        self._norgespris_fortsett = fortsett
+        self._norgespris_valg = dict(valg)
+        self._norgespris_startforslag = norgespris_start_ved(data, dt_util.now())
+        return self._norgespris_tidsskjema(self._norgespris_startforslag)
+
+    def _norgespris_tidsskjema(self, start: datetime | None, feil: str | None = None) -> FlowResult:
+        forslag = {"suggested_value": start.replace(tzinfo=None).isoformat()} if start else {}
+        return self._norgespris_vis_skjema(
+            step_id="norgespris_start",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_NORGESPRIS_FRA, description=forslag): selector.DateTimeSelector()}
+            ),
+            errors={CONF_NORGESPRIS_FRA: feil} if feil else {},
+        )
+
+    async def async_step_norgespris_start(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Vis dato og klokkeslett etter at brukeren valgte dem manuelt."""
+        if user_input is None:
+            return self._norgespris_tidsskjema(self._norgespris_startforslag)
+        start = norgespris_start_fra_verdi(user_input.get(CONF_NORGESPRIS_FRA))
+        if feil := _norgespris_startfeil(start, dt_util.now()):
+            return self._norgespris_tidsskjema(start or self._norgespris_startforslag, feil)
+        return await self._norgespris_fortsett({**self._norgespris_valg, **user_input})
+
+
 def _ny_entry_data(current: dict[str, Any], user_input: dict[str, Any]) -> dict[str, Any]:
     """Slå skjemaet sammen med det som alt står på entryet.
 
@@ -455,7 +585,10 @@ def _ny_entry_data(current: dict[str, Any], user_input: dict[str, Any]) -> dict[
     entitetsfelt fjernes, tariffmodusen settes ut fra om energiledd-feltet er
     fylt ut, og et bytte av nettselskap tar med seg avgiftssone og sikringstrinn.
     """
-    ny: dict[str, Any] = {**current, **user_input}
+    ny: dict[str, Any] = {
+        **current,
+        **{k: v for k, v in user_input.items() if k not in _NORGESPRIS_SKJEMAFELT},
+    }
 
     for felt in _TOMBARE_FELT:
         if not user_input.get(felt):
@@ -600,7 +733,7 @@ def _validate_options_input(
     return errors
 
 
-class NettleieConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
+class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
     """Handle a config flow for Nettleie."""
 
     # VERSION 3: spotpris_inkl_mva-felt lagt til. Default False (eks. mva, riktig
@@ -613,7 +746,7 @@ class NettleieConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ign
     # VERSION 5: `tariffmodus` sier hvor energiledd-satsen kommer fra. Før vant
     # en sats lagret på entryet over dso.py, og oppsettet lagret katalogens sats
     # på alle, så en tariffendring nådde aldri fram. Se kontrakt §6 og §7.
-    VERSION: int = 5
+    VERSION: int = CONFIG_ENTRY_VERSION
 
     def __init__(self) -> None:
         """Initialize the config flow."""
@@ -624,8 +757,17 @@ class NettleieConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ign
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            self._data.update(user_input)
-            return await self.async_step_sensors()
+            if (
+                user_input.get(CONF_NORGESPRIS_STARTVALG) == "velg_tid"
+                and CONF_NORGESPRIS_FRA not in user_input
+            ):
+                return self._vis_norgespris_start(
+                    self.async_show_form, self.async_step_user, self._data, user_input
+                )
+            errors = _norgesprisvalg(self._data, user_input)
+            if not errors:
+                self._data.update({k: v for k, v in user_input.items() if k not in _NORGESPRIS_SKJEMAFELT})
+                return await self.async_step_sensors()
 
         return self.async_show_form(
             step_id="user",
@@ -646,7 +788,7 @@ class NettleieConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ign
                             mode=selector.SelectSelectorMode.DROPDOWN,
                         ),
                     ),
-                    vol.Optional(CONF_HAR_NORGESPRIS, default=False): selector.BooleanSelector(),
+                    **_norgespris_felter(self._data),
                 }
             ),
             errors=errors,
@@ -843,9 +985,19 @@ class NettleieConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ign
         if user_input is not None:
             errors = _validate_options_input(self.hass, user_input, entry.entry_id, entry.data)
             if not errors:
+                if (
+                    user_input.get(CONF_NORGESPRIS_STARTVALG) == "velg_tid"
+                    and CONF_NORGESPRIS_FRA not in user_input
+                ):
+                    return self._vis_norgespris_start(
+                        self.async_show_form, self.async_step_reconfigure, dict(entry.data), user_input
+                    )
                 _apply_dso_derivation(user_input, dict(entry.data))
-                _lagre_entry_data(self.hass, entry, _ny_entry_data(dict(entry.data), user_input))
-                return self.async_abort(reason="reconfigure_successful")
+                data = _ny_entry_data(dict(entry.data), user_input)
+                errors = _norgesprisvalg(data, user_input)
+                if not errors:
+                    _lagre_entry_data(self.hass, entry, data)
+                    return self.async_abort(reason="reconfigure_successful")
 
         return self.async_show_form(
             step_id="reconfigure",
@@ -863,7 +1015,7 @@ class NettleieConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ign
         return NettleieOptionsFlow()
 
 
-class NettleieOptionsFlow(config_entries.OptionsFlow):
+class NettleieOptionsFlow(_NorgesprisDatosteg, config_entries.OptionsFlow):
     """Handle options flow for Nettleie."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
@@ -874,13 +1026,23 @@ class NettleieOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             errors = _validate_options_input(self.hass, user_input, self.config_entry.entry_id, current)
             if not errors:
+                if (
+                    user_input.get(CONF_NORGESPRIS_STARTVALG) == "velg_tid"
+                    and CONF_NORGESPRIS_FRA not in user_input
+                ):
+                    return self._vis_norgespris_start(
+                        self.async_show_form, self.async_step_init, current, user_input
+                    )
                 _apply_dso_derivation(user_input, dict(current))
 
                 # unique_id er entry_id (stabil) og skal ikke røres når power-
                 # sensoren endres. Duplikatvern håndteres av
                 # _validate_options_input over.
-                _lagre_entry_data(self.hass, self.config_entry, _ny_entry_data(dict(current), user_input))
-                return self.async_create_entry(title="", data={})
+                data = _ny_entry_data(dict(current), user_input)
+                errors = _norgesprisvalg(data, user_input)
+                if not errors:
+                    _lagre_entry_data(self.hass, self.config_entry, data)
+                    return self.async_create_entry(title="", data={})
 
         return self.async_show_form(
             step_id="init",

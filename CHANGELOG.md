@@ -2,7 +2,26 @@
 
 Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Ikke sluppet]
+## [1.19.0]
+
+### Dette må du gjøre selv
+
+- Har du Norgespris i 2027, åpne innstillingene for Strømkalkulator. Velg **Gjelder fra 1. januar** hvis avtalen gjelder fra nyttår, eller **Gjelder fra nå** hvis den starter nå. Bruk **Velg starttidspunkt** for en annen dato. [Se oppsettet](docs/beregninger.md#norgespris-fra-2027).
+
+### Endret
+
+- Strømkalkulator deaktiverer Norgespris for 2026 ved nyttår. Uten en registrert avtale for 2027 beregnes strømstøtte for husholdninger som har rett på den. <!--kort-->
+- Norgespris-beløp for 2027 vises som ukjente fram til den vedtatte satsen er lagt inn. <!--kort-->
+- Norgespris-satsen følger forbruksdatoen. Korrigerer du januar etter månedsskiftet, oppdateres Forrige måned og fakturarapporten. [Se omregning av januar](docs/begrensninger.md#omregning-av-januar).
+- Lokal commit- og push-kontroll bruker hurtigtester og kvalitetskontroll. Hele fakturareplayet er fortsatt obligatorisk før release, og kan kjøres lokalt med `just test`.
+- Hver referansemåned avspilles én gang per testkjøring. Kontrollene deler uforanderlige resultater med uendrede avviksgrenser.
+- Full fakturakontroll skriver numeriske resultater, datakontrollsummer og kjøremiljø til JSON, JUnit og logg. Et eget inventar stopper kontrollen hvis obligatoriske tester mangler eller hoppes over.
+- Nye releaser lagrer fakturabevis som `domain-evidence.zip` før publisering. Vedlegget kontrolleres mot kandidatens commit og leses tilbake fra GitHub.
+- Dokumentasjonsvakten kontrollerer private referanser, personlige arbeidsformuleringer og lokale lenker i hurtigtesten og CI.
+
+### Lagt til
+
+- Januarbeløpene regnes om fra lagrede målinger hvis du registrerer Norgespris etter at avtalen har begynt. Fakturarapporten viser om deler av januar mangler målinger eller priser. <!--kort-->
 
 ### Fikset
 
@@ -15,16 +34,8 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ### Dokumentert
 
-- Kortere README, med lenker til oppsett, datakvalitet og kontroll mot nettleiefakturaen. [Se veiledningene](docs/README.md). <!--kort-->
+- Lagt til et [«Pris nå»-kort](docs/dashboard-eksempler.md#pris-nå) som viser strømpris og energiledd uten kapasitetsledd. <!--kort-->
 - Presisert skriverreglene for release-noter: korte, konkrete brukerendringer i HACS og tekniske detaljer i full endringslogg.
-
-### Endret
-
-- Lokal commit- og push-kontroll bruker hurtigtester og kvalitetskontroll. Hele fakturareplayet er fortsatt obligatorisk før release, og kan kjøres lokalt med `just test`.
-- Hver referansemåned avspilles én gang per testkjøring. Kontrollene deler uforanderlige resultater med uendrede avviksgrenser.
-- Full fakturakontroll skriver numeriske resultater, datakontrollsummer og kjøremiljø til JSON, JUnit og logg. Et eget inventar stopper kontrollen hvis obligatoriske tester mangler eller hoppes over.
-- Nye releaser lagrer fakturabevis som `domain-evidence.zip` før publisering. Vedlegget kontrolleres mot kandidatens commit og leses tilbake fra GitHub.
-- Dokumentasjonsvakten kontrollerer private referanser, personlige arbeidsformuleringer og lokale lenker i hurtigtesten og CI.
 
 ## [1.18.2]
 

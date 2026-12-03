@@ -159,6 +159,10 @@ STROMSTOTTE_TERSKEL_EKS_MVA: Final[float] = 0.77  # 77 øre/kWh eks. mva (2026)
 STROMSTOTTE_LEVEL: Final[float] = 0.9625  # 77 øre * 1.25 = 96,25 øre inkl. mva (2026, standard)
 STROMSTOTTE_RATE: Final[float] = 0.90  # 90% kompensasjon over terskel
 STROMSTOTTE_MAX_KWH: Final[int] = 5000  # Maks 5000 kWh/mnd per målepunkt
+_STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR: Final[dict[int, float]] = {
+    2025: 0.75,
+    2026: STROMSTOTTE_TERSKEL_EKS_MVA,
+}
 
 
 def get_stromstotte_terskel(avgiftssone: str) -> float:
@@ -178,6 +182,17 @@ def get_stromstotte_terskel(avgiftssone: str) -> float:
         Strømstøtte-terskel i NOK/kWh, sonebevisst.
     """
     return STROMSTOTTE_TERSKEL_EKS_MVA * (1 + get_mva_sats(avgiftssone))
+
+
+def get_stromstotte_terskel_eks_mva_ved(lokal_dato: date) -> float:
+    """Returnerer siste verifiserte terskel på datoen i Europe/Oslo."""
+    aar = max((aar for aar in _STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR if aar <= lokal_dato.year), default=2025)
+    return _STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR[aar]
+
+
+def get_stromstotte_terskel_ved(avgiftssone: str, lokal_dato: date) -> float:
+    """Returnerer datostyrt terskel i NOK/kWh inkl. avgiftssonens mva."""
+    return get_stromstotte_terskel_eks_mva_ved(lokal_dato) * (1 + get_mva_sats(avgiftssone))
 
 
 # === NORGESPRIS ===
@@ -202,6 +217,12 @@ def get_stromstotte_terskel(avgiftssone: str) -> float:
 NORGESPRIS_EKS_MVA: Final[float] = 0.40  # 40 øre/kWh eks. mva
 NORGESPRIS_INKL_MVA_STANDARD: Final[float] = 0.50  # 50 øre inkl. 25% mva (Sør-Norge)
 NORGESPRIS_INKL_MVA_NORD: Final[float] = 0.40  # 40 øre (Nord-Norge/Tiltakssonen, mva-fritak)
+# Forskrift om Norgespris § 10: https://lovdata.no/dokument/SF/forskrift/2025-09-08-1790/KAPITTEL_3
+# Nye år føres opp når referanseprisen er fastsatt.
+_NORGESPRIS_EKS_MVA_PER_AAR: Final[dict[int, float]] = {
+    2025: NORGESPRIS_EKS_MVA,
+    2026: NORGESPRIS_EKS_MVA,
+}
 NORGESPRIS_MAX_KWH_BOLIG: Final[int] = 5000  # Maks 5000 kWh/mnd for bolig
 NORGESPRIS_MAX_KWH_FRITID: Final[int] = 1000  # Maks 1000 kWh/mnd for fritidsbolig
 # Config key for Norgespris
@@ -217,7 +238,7 @@ NORGESPRIS_SLUTT_AAR: Final[int] = 2026
 
 
 def get_norgespris_inkl_mva(avgiftssone: str) -> float:
-    """Returnerer Norgespris inkl. mva basert på avgiftssone.
+    """Returnerer satsen for 2025 og 2026 inkl. mva basert på avgiftssone.
 
     Sør-Norge (standard): 40 øre + 25% mva = 50 øre/kWh
     Nord-Norge/Tiltakssonen: 40 øre (mva-fritak)
@@ -231,6 +252,19 @@ def get_norgespris_inkl_mva(avgiftssone: str) -> float:
     if avgiftssone in (AVGIFTSSONE_NORD_NORGE, AVGIFTSSONE_TILTAKSSONE):
         return NORGESPRIS_INKL_MVA_NORD
     return NORGESPRIS_INKL_MVA_STANDARD
+
+
+def get_norgespris_eks_mva_ved(lokal_dato: date) -> float | None:
+    """Returnerer vedtatt Norgespris på forbrukets dato i Europe/Oslo."""
+    if lokal_dato < date(2025, 10, 1):
+        return None
+    return _NORGESPRIS_EKS_MVA_PER_AAR.get(lokal_dato.year)
+
+
+def get_norgespris_inkl_mva_ved(avgiftssone: str, lokal_dato: date) -> float | None:
+    """Returnerer vedtatt Norgespris med avgiftssonens mva."""
+    sats = get_norgespris_eks_mva_ved(lokal_dato)
+    return None if sats is None else sats * (1 + get_mva_sats(avgiftssone))
 
 
 def get_norgespris_max_kwh(boligtype: str) -> int:

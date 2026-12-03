@@ -20,8 +20,23 @@ just test-e2e target=current
 Bygger **committet HEAD** gjennom `scripts/release_publish.py build` (den
 faktiske etterfølgeren til planens `--build-only`), monterer den utpakkede
 ZIP-en read-only, kjører scenarioene og stopper containere/nettverk i `finally`.
-Ucommittede integrasjonsendringer er ikke med. Velg en annen commit med
-`python3 tests_e2e/run.py run --sha <commit>`.
+Velg en annen commit med `python3 tests_e2e/run.py run --sha <commit>`.
+
+### Gjenta på lokal kode med ekte målinger
+
+```bash
+python3 tests_e2e/run.py run --worktree --fixture juni_2026
+```
+
+Hver kjøring kopierer lokal integrasjonskode og starter med en tom HA-config. Docker får bare de anonymiserte timeverdiene. Beviset merkes med arbeidstreets filhash og brukes til lokal verifikasjon. Releaseporten bygger fortsatt kandidatens committede ZIP.
+
+Docker bruker dagens klokke. [Januartestene](../docs/testing.md#verifiser-norgespris-med-målte-data) bruker en styrt klokke og syntetiske 2027-satser for å prøve tilbakeberegning med målt forbruk og publiserte kvarterpriser.
+
+```bash
+just test-ha target=current -k etterberegn_januar_fra_ekte_bkk_maalinger
+```
+
+`just test` avstemmer historiske Elhub-måneder og Nord Pools Final-priser mot fakturabeløpene. Se [utviklerkontrollen](../docs/fakturaer/utviklerkontroll.md).
 
 `ci.yml` kaller `e2e.yml` for standardløpet på pull requests og for hver
 releasekandidat. Current-E2E er dermed obligatorisk i `release.yml` sin

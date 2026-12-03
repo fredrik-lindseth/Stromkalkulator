@@ -178,6 +178,39 @@ class TestManglendePris:
         assert kroner.energiledd_dag_kr == pytest.approx(4.0 * 0.20)
         assert kroner.avgifter_kr == pytest.approx(4.0 * 0.30)
 
+    @pytest.mark.parametrize("pris_eks_mva, kraft", [(2.0, 12.5), (None, 0.0)])
+    def test_aktiv_norgespris_uten_vedtatt_sats(self, pris_eks_mva, kraft):
+        kroner = kroner_for_intervall(
+            _intervall(10.0, pris_eks_mva=pris_eks_mva),
+            replace(SATSER, har_norgespris=True, norgespris_inkl_mva=None),
+            kwh_for=4995.0,
+        )
+        assert kroner.strom_kr == pytest.approx(kraft)
+        assert kroner.energiledd_kr == pytest.approx(5.0)
+        assert kroner.stromstotte_kr == 0.0
+        assert kroner.norgespris_kompensasjon_kr == 0.0
+        assert kroner.norgespris_differanse_kr == 0.0
+        assert kroner.kwh_uten_norgespris_sats == 5.0
+        assert kroner.kwh_uten_pris == (10.0 if pris_eks_mva is None else 0.0)
+
+    def test_spot_med_stromstotte_til_norgespris_sats_er_kjent(self):
+        kroner = kroner_for_intervall(_intervall(10.0), replace(SATSER, norgespris_inkl_mva=None))
+        kjent_sats = kroner_for_intervall(_intervall(10.0), SATSER)
+        assert kroner.strom_kr == pytest.approx(kjent_sats.strom_kr)
+        assert kroner.stromstotte_kr == pytest.approx(kjent_sats.stromstotte_kr)
+        assert kroner.kwh_uten_norgespris_sats == 0.0
+        assert kroner.norgespris_kompensasjon_kr == 0.0
+        assert kroner.norgespris_differanse_kr == 0.0
+
+    def test_nullsats_er_kjent_pris(self):
+        kroner = kroner_for_intervall(
+            _intervall(10.0),
+            replace(SATSER, har_norgespris=True, norgespris_inkl_mva=0.0),
+        )
+        assert kroner.strom_kr == 0.0
+        assert kroner.kwh_uten_norgespris_sats == 0.0
+        assert kroner.norgespris_kompensasjon_kr == pytest.approx(-12.5)
+
     def test_nullforbruk_gir_ingen_kroner(self):
         assert kroner_for_intervall(_intervall(0.0), SATSER, kwh_for=0.0) == INGEN_KRONER
 

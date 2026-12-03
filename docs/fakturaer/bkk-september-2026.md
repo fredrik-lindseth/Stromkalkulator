@@ -101,7 +101,7 @@ Kjørt med `scripts/research/verify_invoice_hourly.py` over alle 720 timene:
 | Total            |   -534.03 |   -533.80 |   -0.23  | OK     |
 
 Alle linjer er innenfor toleransen i
-[prosedyren](neste-maaned-prosedyre.md#6-sjekk-avvik-mot-april). Norgespris-avviket
+[prosedyren](neste-maaned-prosedyre.md#vurder-avvik). Norgespris-avviket
 på 0,24 kr er HA-recorderens priser, se under.
 
 Måneden er også spilt gjennom den ekte coordinatoren

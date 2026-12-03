@@ -65,7 +65,7 @@ class Satser:
     energiledd_inkl_mva: float
     avgifter_inkl_mva: float
     mva_sats: float
-    norgespris_inkl_mva: float
+    norgespris_inkl_mva: float | None
     stromstotte_terskel: float
     stromstotte_max_kwh: float
     norgespris_max_kwh: float
@@ -101,6 +101,7 @@ class Kroner:
     norgespris_differanse_kr: float = 0.0
     kwh: float = 0.0
     kwh_uten_pris: float = 0.0
+    kwh_uten_norgespris_sats: float = 0.0
 
     @property
     def energiledd_kr(self) -> float:
@@ -166,6 +167,8 @@ def kroner_for_intervall(
     Uten spotpris bokføres fortsatt kjent Norgespris under forbrukstaket,
     energiledd og avgifter. Spotavhengige beløp og sammenligninger kan ikke
     regnes; manglende spotdekning beholdes synlig i `kwh_uten_pris`.
+    Mangler vedtatt sats på en aktiv avtale, viser `kwh_uten_norgespris_sats`
+    hvor mye forbruk under taket som venter på sats.
     """
     kwh = intervall.kwh
     if kwh <= 0:
@@ -173,29 +176,35 @@ def kroner_for_intervall(
 
     dag = intervall.tariff is Tariff.DAG
     nett_energiledd = satser.nett_energiledd_inkl_mva * kwh
+    norgespris = satser.norgespris_inkl_mva
+    kwh_med_norgespris = _under_tak(kwh, kwh_for, satser.norgespris_max_kwh)
     grunn = Kroner(
         energiledd_dag_kr=nett_energiledd if dag else 0.0,
         energiledd_natt_kr=0.0 if dag else nett_energiledd,
         avgifter_kr=satser.avgifter_inkl_mva * kwh,
         kwh=kwh,
+        kwh_uten_norgespris_sats=kwh_med_norgespris if satser.har_norgespris and norgespris is None else 0.0,
     )
 
     pris_eks_mva = intervall.nok_per_kwh_eks_mva
     if pris_eks_mva is None:
         kjent_kraft = (
-            satser.norgespris_inkl_mva * _under_tak(kwh, kwh_for, satser.norgespris_max_kwh)
-            if satser.har_norgespris
-            else 0.0
+            norgespris * kwh_med_norgespris if satser.har_norgespris and norgespris is not None else 0.0
         )
         return replace(grunn, strom_kr=kjent_kraft, kwh_uten_pris=kwh)
 
     spot = pris_eks_mva * (1 + satser.mva_sats)
     stotte_sats = stromstotte_per_kwh(spot, satser.stromstotte_terskel)
     kwh_med_stotte = _under_tak(kwh, kwh_for, satser.stromstotte_max_kwh)
-    kwh_med_norgespris = _under_tak(kwh, kwh_for, satser.norgespris_max_kwh)
 
     spot_etter_stotte = spot * kwh - stotte_sats * kwh_med_stotte
-    norgespris_linje = satser.norgespris_inkl_mva * kwh_med_norgespris + spot * (kwh - kwh_med_norgespris)
+    kraft_over_norgespris_tak = spot * (kwh - kwh_med_norgespris)
+    if norgespris is None:
+        if satser.har_norgespris:
+            return replace(grunn, strom_kr=kraft_over_norgespris_tak)
+        return replace(grunn, strom_kr=spot_etter_stotte, stromstotte_kr=stotte_sats * kwh_med_stotte)
+
+    norgespris_linje = norgespris * kwh_med_norgespris + kraft_over_norgespris_tak
 
     if satser.har_norgespris:
         # Norgespris-kunder mottar ikke strømstøtte. Beløpet regnes likevel, for
@@ -216,7 +225,7 @@ def kroner_for_intervall(
         energiledd_dag_kr=grunn.energiledd_dag_kr,
         energiledd_natt_kr=grunn.energiledd_natt_kr,
         avgifter_kr=grunn.avgifter_kr,
-        norgespris_kompensasjon_kr=(satser.norgespris_inkl_mva - spot) * kwh_med_norgespris,
+        norgespris_kompensasjon_kr=(norgespris - spot) * kwh_med_norgespris,
         norgespris_differanse_kr=alternativ - strom_kr,
         kwh=kwh,
     )

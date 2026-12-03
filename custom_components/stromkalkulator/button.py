@@ -101,7 +101,9 @@ class FakturaRapportButton(CoordinatorEntity, ButtonEntity):
     def _build_report(self) -> str:
         data: dict[str, Any] = self.coordinator.data or {}
         avgiftssone = self._entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
-        har_norgespris = self._entry.data.get(CONF_HAR_NORGESPRIS, False)
+        har_norgespris = data.get(
+            "previous_month_har_norgespris", self._entry.data.get(CONF_HAR_NORGESPRIS, False)
+        )
         spotpris_inkl_mva = self._entry.data.get(CONF_SPOTPRIS_INKL_MVA, False)
 
         prev_name = data.get("previous_month_name") or "(forrige måned ikke tilgjengelig)"
@@ -119,8 +121,26 @@ class FakturaRapportButton(CoordinatorEntity, ButtonEntity):
             )
         kapasitetstrinn = data.get("previous_month_kapasitetstrinn") or "(ikke tilgjengelig)"
         avg_top_3 = data.get("previous_month_avg_top_3_kw", 0.0)
-        norgespris_diff = data.get("previous_month_norgespris_diff_kr", 0.0)
-        norgespris_komp = data.get("previous_month_norgespris_compensation_kr", 0.0)
+        sats_kjent = data.get("previous_month_norgespris_sats_kjent", True)
+
+        def norgespris_belop(nokkel: str) -> str:
+            if not sats_kjent:
+                return "ukjent (mangler vedtatt sats)"
+            belop = data.get(nokkel, 0.0)
+            return f"{belop:.2f}" if belop is not None else "ukjent"
+
+        norgespris_diff = norgespris_belop("previous_month_norgespris_diff_kr")
+        norgespris_komp = norgespris_belop("previous_month_norgespris_compensation_kr")
+        januargrunnlag = data.get("norgespris_januargrunnlag")
+        maned = data.get("current_month")
+        grunnlag_rad = ""
+        if isinstance(maned, str) and maned.endswith("-02") and isinstance(januargrunnlag, dict):
+            grunnlag_rad = (
+                f"\n| Januargrunnlag | {januargrunnlag['mangler_timer']} timer uten målegrunnlag, "
+                f"{januargrunnlag['kwh_uten_spotpris']:.3f} kWh uten spotpris, "
+                f"{januargrunnlag['kwh_delvis_spotpris']:.3f} kWh med delvis spotpris, "
+                f"{januargrunnlag['kwh_estimert']:.3f} kWh estimert |"
+            )
 
         energiledd_dag = data.get("previous_month_energiledd_dag", 0.0)
         energiledd_natt = data.get("previous_month_energiledd_natt", 0.0)
@@ -159,8 +179,8 @@ class FakturaRapportButton(CoordinatorEntity, ButtonEntity):
 | Kapasitetstrinn | {kapasitetstrinn} |
 | Kapasitetsledd (kr/mnd) | {kapasitetsledd} |
 | Snitt topp 3 effekt (kW) | {avg_top_3:.2f} |
-| Norgespris-besparelse (kr) | {norgespris_diff:.2f} |
-| Norgespris-kompensasjon (kr) | {norgespris_komp:.2f} |
+| Norgespris-besparelse (kr) | {norgespris_diff} |
+| Norgespris-kompensasjon (kr) | {norgespris_komp} |{grunnlag_rad}
 
 ## Faktura (fyll inn)
 

@@ -280,7 +280,7 @@ energisensoren fjernes.
 
 ## 7. Config v5, den ene migreringen
 
-Config v5 migreres i `async_migrate_entry` i `__init__.py`. Migreringskjeden omfatter også eldre konfigurasjoner, og versjoner over 5 avvises.
+Tariffmodus migreres til v5 i `async_migrate_entry` i `__init__.py`. Deretter migreres Norgespris-valget til egne avtaleperioder i v6. Versjoner over 6 avvises.
 
 En bruker på 1.16.0 skal ikke miste noen akkumulator. Migreringen rører bare
 `entry.data`, aldri Store-filen med måledata, og aldri `entry_id` eller
@@ -457,3 +457,9 @@ repair uten dem er et varsel brukeren ikke kan handle på.
 ## 12. Tilgrensende regler
 
 Energi- og prisintervaller beskrives i [avregningskontrakten](avregning.md). Diagnostikkens JSON aliaserer identifikatorer som kan peke på et anlegg. Effekt- og energisensorer uten enhet godtas uten repair-varsel, som beskrevet i punkt 4.1.
+
+### 12.1 Norgespris per målepunkt
+
+`norgespris_avtaler` i `entry.data` er en tabell fra avtaleperiodens sluttår til et ISO-tidsstempel for virkning. Første periode går fra høsten 2025 til utgangen av 2026. Deretter har hvert kalenderår i Europe/Oslo en egen periode. Et eldre `har_norgespris: true` knyttes til første periode, siden den gamle innstillingen ikke lagret starttidspunktet.
+
+Ved bestilling i overgangsvinduet 5.–14. januar 2027 registreres virkning fra 1. januar kl. 00:00 norsk tid. Etter vinduet lagrer **Gjelder fra nå** tidspunktet for innsending. **Velg starttidspunkt** åpner et eget steg for manuell registrering, og **Behold registrert starttidspunkt** bevarer det lagrede tidspunktet når andre innstillinger endres. En aktiv avtale ved utgangen av året gir et varsel for det målepunktet dersom neste periode mangler et valg. Når brukeren bekrefter eller korrigerer årets avtale, bevares tidligere perioder. Ved avbestilling settes årets verdi til `null` for å registrere det uttrykkelige valget og fjerne fornyelsesvarselet. Brukeren oppgir virkningstidspunktet for det aktuelle målepunktet. [Elhub om overgangsvinduet](https://elhub.no/artikler/status-norgespris-2027) · [Forskrift om Norgespris](https://lovdata.no/nav/forskrift/2025-09-08-1790)

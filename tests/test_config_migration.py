@@ -1,4 +1,4 @@
-"""Tester for async_migrate_entry (v1→v2→v3→v4→v5 config entry-migrering).
+"""Tester for async_migrate_entry (v1→v2→v3→v4→v5→v6 config entry-migrering).
 
 Migrering kjører på alle eksisterende brukere ved oppgradering. Ufanget
 exception stopper integrasjonen kald, så denne funksjonen MÅ være dekket.
@@ -8,6 +8,7 @@ v1 → v2: Energiledd-overrides konverteres fra inkl-mva til eks-mva.
 v2 → v3: Setter spotpris_inkl_mva = False og lager repair-issue for Sør-Norge.
 v3 → v4: Setter entry unique_id = entry_id (stabil, uavhengig av power-sensor).
 v4 → v5: Setter tariffmodus, og fjerner den lagrede satsen der katalogen gjelder.
+v5 → v6: Flytter Norgespris-valget til første avtaleperiode.
 """
 
 from __future__ import annotations
@@ -50,7 +51,7 @@ def _make_entry(
 def _make_hass(entry: MagicMock) -> MagicMock:
     """HA-mock der async_update_entry oppdaterer entry-felter in-place.
 
-    Det matcher hvordan ekte HA oppfører seg, slik at kjedet v1→v2→v3→v4→v5-
+    Det matcher hvordan ekte HA oppfører seg, slik at kjedet v1→v2→v3→v4→v5→v6-
     migrering kan testes uten å hoppe over mellomliggende grener.
     """
     hass = MagicMock()
@@ -94,7 +95,7 @@ class TestV1ToV2Migration:
         result = _migrate(init_module, hass, entry)
 
         assert result is True
-        assert entry.version == 5  # kjedet helt fram via v2-, v3- og v4-grenene
+        assert entry.version == 6  # kjedet helt fram gjennom de eldre formatene
         assert entry.data["energiledd_dag"] == pytest.approx(0.31870, abs=1e-5)
 
     def test_converts_energiledd_natt_inkl_to_eks(self, init_module):
@@ -144,7 +145,7 @@ class TestV1ToV2Migration:
 
         assert "energiledd_dag" not in entry.data
         assert "energiledd_natt" not in entry.data
-        assert entry.version == 5
+        assert entry.version == 6
 
     def test_nord_norge_no_mva_no_forbruksavgift_reduction(self, init_module):
         """Nord-Norge: mva-fritak, men full forbruksavgift fra 2026."""
@@ -272,7 +273,7 @@ class TestV2ToV3Migration:
 
         assert result is True
         assert entry.data["spotpris_inkl_mva"] is False
-        assert entry.version == 5
+        assert entry.version == 6
 
     def test_standard_avgiftssone_creates_repair_issue(self, init_module):
         """Sør-Norge (standard) skal få repair-issue om mva-sjekk."""
@@ -382,7 +383,7 @@ class TestV3ToV4Migration:
         result = _migrate(init_module, hass, entry)
 
         assert result is True
-        assert entry.version == 5
+        assert entry.version == 6
         assert entry.unique_id == "entry_v3"
 
     def test_preserves_data(self, init_module):
@@ -404,14 +405,14 @@ class TestV3ToV4Migration:
 
         _migrate(init_module, hass, entry)
 
-        assert entry.data == {**original, "tariffmodus": "legacy_unconfirmed"}
+        assert entry.data == {**original, "tariffmodus": "legacy_unconfirmed", "norgespris_avtaler": {}}
 
 
 class TestChainedMigration:
-    """v1 → v5 i én operasjon (kjedet)."""
+    """v1 → v6 i én operasjon (kjedet)."""
 
-    def test_v1_to_v5_full_chain(self, init_module):
-        """v1-entry skal migreres helt fram til v5 i én call."""
+    def test_v1_to_v6_full_chain(self, init_module):
+        """v1-entry skal migreres helt fram til v6 i én call."""
         entry = _make_entry(
             version=1,
             data={
@@ -430,7 +431,7 @@ class TestChainedMigration:
         result = _migrate(init_module, hass, entry)
 
         assert result is True
-        assert entry.version == 5
+        assert entry.version == 6
         # v1→v2: energiledd konvertert
         assert entry.data["energiledd_dag"] == pytest.approx(0.31870, abs=1e-5)
         # v2→v3: spotpris-flag satt og repair-issue laget
@@ -441,8 +442,8 @@ class TestChainedMigration:
         # v4→v5: satsen avviker fra BKKs katalog og blir stående til brukeren svarer
         assert entry.data["tariffmodus"] == "legacy_unconfirmed"
 
-    def test_v1_to_v5_calls_update_four_times(self, init_module):
-        """v1→v5 skal kalle async_update_entry én gang per versjons-bump."""
+    def test_v1_to_v6_calls_update_five_times(self, init_module):
+        """v1→v6 skal kalle async_update_entry én gang per versjons-bump."""
         entry = _make_entry(
             version=1,
             data={"tso": "bkk", "avgiftssone": "standard"},
@@ -451,7 +452,7 @@ class TestChainedMigration:
 
         _migrate(init_module, hass, entry)
 
-        assert hass.config_entries.async_update_entry.call_count == 4
+        assert hass.config_entries.async_update_entry.call_count == 5
 
 
 class TestV4ToV5Migration:
@@ -467,7 +468,7 @@ class TestV4ToV5Migration:
         entry = _make_entry(version=4, data=data, entry_id=entry_id, unique_id=entry_id)
         hass = _make_hass(entry)
         assert _migrate(init_module, hass, entry) is True
-        assert entry.version == 5
+        assert entry.version == 6
         return entry
 
     def test_gammel_katalogsats_gir_legacy_og_beholder_tallet(self, init_module):
@@ -602,17 +603,18 @@ class TestV4ToV5Migration:
 
 
 class TestIdempotency:
-    """v5 → v5 skal være no-op."""
+    """v6 → v6 skal være no-op."""
 
-    def test_v5_returns_true_without_changes(self, init_module):
+    def test_v6_returns_true_without_changes(self, init_module):
         """Allerede migrert entry skal returnere True uten å røre data."""
         original_data = {
             "tso": "bkk",
             "avgiftssone": "standard",
             "spotpris_inkl_mva": False,
             "tariffmodus": "catalog",
+            "norgespris_avtaler": {},
         }
-        entry = _make_entry(version=5, data=original_data, entry_id="entry1", unique_id="entry1")
+        entry = _make_entry(version=6, data=original_data, entry_id="entry1", unique_id="entry1")
         hass = _make_hass(entry)
 
         mock_ir = MagicMock()
@@ -622,21 +624,32 @@ class TestIdempotency:
 
         assert result is True
         assert entry.data == original_data
-        assert entry.version == 5
+        assert entry.version == 6
         hass.config_entries.async_update_entry.assert_not_called()
         mock_ir.async_create_issue.assert_not_called()
 
     def test_future_version_returns_false_downgrade_protection(self, init_module):
-        """Hypotetisk v6-entry (fra nedgradering) skal avvises, ikke lastes.
+        """Hypotetisk v7-entry (fra nedgradering) skal avvises, ikke lastes.
 
         HA-konvensjon: returner False når entry.version er høyere enn koden
         støtter, så en nedgradert installasjon ikke laster et ukjent skjema.
         """
-        entry = _make_entry(version=6, data={"tso": "bkk"})
+        entry = _make_entry(version=7, data={"tso": "bkk"})
         hass = _make_hass(entry)
 
         result = _migrate(init_module, hass, entry)
 
         assert result is False
-        assert entry.version == 6
+        assert entry.version == 7
         hass.config_entries.async_update_entry.assert_not_called()
+
+
+@pytest.mark.parametrize(("valg", "avtaler"), [(True, {"2026": "2025-10-01T00:00:00+02:00"}), (False, {})])
+def test_v5_lagrer_norgespris_som_en_avtale_som_utloper_i_2026(init_module, valg, avtaler):
+    entry = _make_entry(version=5, data={"tso": "bkk", "har_norgespris": valg})
+    hass = _make_hass(entry)
+
+    assert _migrate(init_module, hass, entry)
+
+    assert entry.version == 6
+    assert entry.data["norgespris_avtaler"] == avtaler

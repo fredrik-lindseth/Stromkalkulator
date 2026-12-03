@@ -95,7 +95,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-DIAGNOSTICS_SCHEMA_VERSION: int = 8
+DIAGNOSTICS_SCHEMA_VERSION: int = 9
 
 # Valgene brukeren har tatt, uten entity-id-ene. Disse er trygge å vise rått:
 # de sier hva integrasjonen regnet med, ikke hvem som regnet.
@@ -200,6 +200,11 @@ BEREGNING_ALLOWLIST: tuple[str, ...] = (
     "previous_month_energiledd_natt_kr",
     "previous_month_avgifter_kr",
     "previous_month_stromstotte_kr",
+    "previous_month_har_norgespris",
+    "norgespris_sats_kjent",
+    "previous_month_norgespris_sats_kjent",
+    "kwh_uten_norgespris_sats",
+    "previous_month_kwh_uten_norgespris_sats",
     "stromstotte_tak_naadd",
     "norgespris_over_tak",
     "stromstotte_gjenstaaende_kwh",
@@ -263,6 +268,7 @@ BEREGNING_UTELATT: dict[str, str] = {
     "kwh_uten_pris": "står i avregningsseksjonen",
     "kwh_delvis_pris": "står i avregningsseksjonen",
     "avregning_grunnlag": "frosset grunnlag, allowlistet i avregningsseksjonen",
+    "norgespris_januargrunnlag": "måle- og prisdekning, allowlistet i avregningsseksjonen",
 }
 
 AVREGNING_ALLOWLIST = (
@@ -319,7 +325,10 @@ KRONER_ALLOWLIST = (
     "norgespris_differanse_kr",
     "kwh",
     "kwh_uten_pris",
+    "kwh_uten_norgespris_sats",
 )
+
+NORGESPRIS_JANUAR_ALLOWLIST = ("mangler_timer", "kwh_uten_spotpris", "kwh_delvis_spotpris", "kwh_estimert")
 
 # Feltene på én rad i coordinatorens `input_resultater`. Samme tanke som
 # `PROBLEM_ALLOWLIST`: raden bygges felt for felt, så et nytt felt krever en
@@ -1001,6 +1010,12 @@ def _avregning_seksjon(coordinator: Any, aliaser: Aliaser) -> dict[str, Any]:
     seksjon["kilde_alias"] = aliaser.alias(data.get("avregning_kilde"), "kilde")
     seksjon["oppdatert"] = rens_trygg(grunnlag.get("oppdatert"))
     seksjon["siste_energistand_kwh"] = rens_trygg(grunnlag.get("siste_energistand_kwh"))
+    januar = data.get("norgespris_januargrunnlag")
+    seksjon["norgespris_januargrunnlag"] = (
+        {n: rens_trygg(januar.get(n)) for n in NORGESPRIS_JANUAR_ALLOWLIST}
+        if isinstance(januar, dict)
+        else None
+    )
     rader = []
     for intervall in grunnlag.get("intervaller", []) or []:
         if not isinstance(intervall, dict):

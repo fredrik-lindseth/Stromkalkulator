@@ -67,6 +67,7 @@ _coord_mod.CoordinatorEntity = FakeCoordinatorEntity
 # Now we can import sensor classes
 from stromkalkulator.const import STROMSTOTTE_LEVEL  # noqa: E402
 from stromkalkulator.sensor import (  # noqa: E402
+    AkkumulertKostnadSensor,
     ElectricityCompanyTotalSensor,
     EnergileddDagSensor,
     EnergileddNattSensor,
@@ -74,6 +75,7 @@ from stromkalkulator.sensor import (  # noqa: E402
     EnovaavgiftSensor,
     ForbruksavgiftSensor,
     ForrigeMaanedForbrukDagSensor,
+    ForrigeMaanedNorgesprisKompensasjonSensor,
     ForrigeMaanedToppforbrukSensor,
     KapasitetstrinnSensor,
     MaanedligForbrukDagSensor,
@@ -188,6 +190,55 @@ SAMPLE_DATA = {
     "kapasitet_varsel": True,
     "monthly_norgespris_diff_kr": 12.50,
 }
+
+
+def test_ukjent_norgespris_vises_uten_a_gjenbruke_fjorarets_sats(mock_coordinator, mock_entry):
+    mock_coordinator.data.update(
+        norgespris=None,
+        kroner_spart_per_kwh=None,
+        monthly_norgespris_diff_kr=0.0,
+        norgespris_sats_kjent=False,
+    )
+    direkte = PrisforskjellNorgesprisSensor(mock_coordinator, mock_entry)
+    maaned = MaanedligNorgesprisDifferanseSensor(mock_coordinator, mock_entry)
+    assert direkte.native_value is None
+    assert direkte.extra_state_attributes["note"] == "Vedtatt Norgespris mangler for perioden"
+    assert maaned.native_value is None
+
+
+def test_akkumulert_kostnad_skjuler_delbelop_med_ukjent_norgespris(mock_coordinator, mock_entry):
+    mock_coordinator.data.update(
+        current_month="2027-01",
+        monthly_accumulated_cost_kr=20.0,
+        monthly_accumulated_cost_strom_kr=2.0,
+        monthly_net_cost_kr=15.0,
+        kwh_uten_norgespris_sats=30.0,
+        norgespris_sats_kjent=False,
+        norgespris_januargrunnlag={"mangler_timer": 5},
+    )
+    for sensorklasse, kraftfelt in (
+        (AkkumulertKostnadSensor, "strompris_kr"),
+        (MaanedligNettokostnadSensor, "forbrukskostnad_kr"),
+    ):
+        sensor = sensorklasse(mock_coordinator, mock_entry)
+        assert sensor.native_value is None
+        assert sensor.extra_state_attributes[kraftfelt] is None
+        assert sensor.extra_state_attributes["kwh_uten_norgespris_sats"] == 30.0
+        assert sensor.extra_state_attributes["norgespris_januargrunnlag"]["mangler_timer"] == 5
+
+
+def test_forrige_maaned_bruker_egen_satsdekning(mock_coordinator, mock_entry):
+    mock_coordinator.data.update(
+        current_month="2027-01",
+        norgespris_sats_kjent=False,
+        previous_month_norgespris_sats_kjent=True,
+        previous_month_norgespris_compensation_kr=-21.0,
+        norgespris_januargrunnlag={"mangler_timer": 5},
+    )
+    sensor = ForrigeMaanedNorgesprisKompensasjonSensor(mock_coordinator, mock_entry)
+    assert sensor.native_value == -21.0
+    assert sensor.extra_state_attributes["norgespris_sats_kjent"] is True
+    assert "norgespris_januargrunnlag" not in sensor.extra_state_attributes
 
 
 @pytest.fixture

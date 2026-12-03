@@ -138,13 +138,6 @@ Klienten bruker en signert JWT-forespørsel mot Maskinportens `/token`-endepunkt
 
 Dette gir en vei til automatisk henting uten månedlig BankID-innlogging, så lenge klienten, nøkkelen og Elhub-tilgangen er gyldige. Det som må oppbevares for senere bruk, er klientoppsettet og signeringsnøkkelen.[^maskinporten-token]
 
-## Gjenstående avklaringer
-
-- Elhubs godkjenning og etableringskrav for enkeltpersonforetak med rollen «Tredjepart API» og samtykke fra innehaveren som privat strømkunde.
-- Hvilket scope og hvilken autentiseringsmåte Elhub krever for måledata, inkludert om registrert JWK kan brukes etter etablering med virksomhetssertifikat.
-- JSON-endepunktets datogrenser, kvalitetsmetadata og prisberegninger mot CSV og faktura.
-- Eventuell serverstyrt fornyelse og inaktivitetsgrense for nettleserøkten. Den dokumenterte cookielevetiden er én uke.
-
 ## Kilder
 
 [^elhub-cookie]: [Elhub: Informasjonskapsler](https://elhub.no/personvern-og-sikkerhet/informasjonskapsler).

@@ -1199,6 +1199,40 @@ def _fullt_avregningsgrunnlag():
     return {"oppdatert": None, "siste_energistand_kwh": None, "intervaller": [intervall]}
 
 
+def _fullt_verifiseringsgrunnlag():
+    """Forrige måneds grunnlag med hvert underfelt fylt, også den vektede toppen."""
+    return {
+        "previous_month_fastledd_metode": "FEM_VEKTET_ÅR",
+        "previous_month_fastledd_grunnlag_kw": 5.18,
+        "previous_month_toppgrunnlag": [{"dato": "2025-12-03", "time": 18, "kw": 7.0, "vektet_kw": 6.65}],
+        "previous_month_sikringstrinn": {
+            "nummer": 1,
+            "id": "inntil_3x125a",
+            "label": "Inntil 3 x 125 A",
+            "kr_mnd": 292,
+        },
+        "previous_month_satser": {
+            "energiledd_dag_eks_mva": 0.2877,
+            "energiledd_natt_eks_mva": 0.105,
+            "forbruksavgift_eks_mva": 0.0713,
+            "enova_eks_mva": 0.01,
+            "mva_sats": 0.25,
+            "stromstotte_terskel_eks_mva": 0.77,
+            "norgespris_eks_mva": 0.4,
+            "tariffmodus": "catalog",
+            "sats_byttet": False,
+        },
+        "previous_month_datakvalitet": {
+            "timer_i_maaneden": 720,
+            "bokforte_intervaller": 720,
+            "kwh_uten_pris": 0.0,
+            "kwh_delvis_pris": 0.0,
+            "avvist_kwh": 0.0,
+            "avregning_ufullstendig": False,
+        },
+    }
+
+
 def _full_dump():
     """En dump der hver seksjon er fylt, så alle feltene faktisk er med.
 
@@ -1214,6 +1248,7 @@ def _full_dump():
             "input_problemer": [problemrad],
             "avregning_grunnlag": _fullt_avregningsgrunnlag(),
             "norgespris_januargrunnlag": dict.fromkeys(NORGESPRIS_JANUAR_ALLOWLIST),
+            **_fullt_verifiseringsgrunnlag(),
         }
     )
     issues = {(konst.DOMAIN, "satser_utdatert"): FakeIssue()}
@@ -1240,6 +1275,8 @@ SKJEMA_FINGERAVTRYKK: dict[int, str] = {
     9: "19f474f52b652baf",
     # 10: om strømstøtteterskelen og de nasjonale avgiftene er bekreftet for året.
     10: "a3d5addbf510a54d",
+    # 11: forrige måneds fastleddmetode, toppgrunnlag, sikringsrad, satser og datakvalitet.
+    11: "0ddf1ced58bbc79d",
 }
 
 
@@ -1403,6 +1440,7 @@ class TestSkjemaFingeravtrykk:
                 "input_problemer": [problemrad],
                 "avregning_grunnlag": _fullt_avregningsgrunnlag(),
                 "norgespris_januargrunnlag": dict.fromkeys(NORGESPRIS_JANUAR_ALLOWLIST),
+                **_fullt_verifiseringsgrunnlag(),
             },
             dso={"name": "BKK"},
         )
@@ -1597,6 +1635,53 @@ class TestHverFastleddMetode:
         if sikringstrinn is not None:
             assert dump["config_entry"]["valg"][konst.CONF_SIKRINGSTRINN] == sikringstrinn
             assert dump["beregning"]["kapasitetstrinn_intervall"] == beskrivelse
+
+    @pytest.mark.parametrize("metode", sorted(FASTLEDD_PROVER))
+    def test_lukket_maaneds_grunnlag_er_rent_for_hver_metode(self, coord_module, metode):
+        """Toppene, sikringsraden og satsene etter et ekte månedsskifte slipper gjennom urørt."""
+        dso_id, sikringstrinn, _ = FASTLEDD_PROVER[metode]
+        ekstra = {konst.CONF_SIKRINGSTRINN: sikringstrinn} if sikringstrinn else None
+        entry = _make_entry(dso_id=dso_id, energy_sensor="sensor.energy", extra_data=ekstra)
+        coordinator = coord_module.NettleieCoordinator(_make_hass(), entry)
+        coordinator._store_loaded = True
+        coordinator._current_month = "2026-06"
+        coordinator._daily_max_power = {
+            "2026-06-10": coord_module.DailyMaxEntry(5.4, 18),
+            "2026-06-21": coord_module.DailyMaxEntry(6.6, 17),
+            "2026-06-25": coord_module.DailyMaxEntry(2.0, 12),
+        }
+        coordinator._weekly_max_power = {
+            "2026-06-08": coord_module.WeeklyMaxEntry(5.4, "2026-06-10", 18),
+            "2026-06-15": coord_module.WeeklyMaxEntry(6.6, "2026-06-21", 17),
+        }
+        coordinator.data = _run_update(coord_module, coordinator, now=datetime(2026, 7, 1, 0, 1))
+        dump = _dump(FakeEntry(data={konst.CONF_DSO: dso_id, **(ekstra or {})}, coordinator=coordinator))
+        tekst = json.dumps(dump, allow_nan=False, ensure_ascii=False)
+        assert TEKST_MARKOR not in tekst, "tekstvakten sensurerte en ekte verdi"
+        assert NOKKEL_MARKOR not in tekst, "tekstvakten sensurerte en ekte nøkkel"
+        beregning = dump["beregning"]
+        assert beregning["previous_month_fastledd_metode"] == metode
+        assert beregning["previous_month_toppgrunnlag"] == coordinator.data["previous_month_toppgrunnlag"]
+        assert beregning["previous_month_satser"] == coordinator.data["previous_month_satser"]
+        assert beregning["previous_month_datakvalitet"] == coordinator.data["previous_month_datakvalitet"]
+        if sikringstrinn is not None:
+            assert beregning["previous_month_sikringstrinn"]["id"] == sikringstrinn
+            assert beregning["previous_month_toppgrunnlag"] == []
+        else:
+            assert beregning["previous_month_toppgrunnlag"]
+
+    def test_plantet_tekst_i_toppgrunnlaget_sensureres(self):
+        """Allowlistet nøkkel er ikke allowlistet innhold, heller ikke ned i listen."""
+        grunnlag = _fullt_verifiseringsgrunnlag()
+        grunnlag["previous_month_toppgrunnlag"][0]["dato"] = HEMMELIG_ADRESSE
+        grunnlag["previous_month_sikringstrinn"]["label"] = HEMMELIG_ADRESSE
+        grunnlag["previous_month_satser"][HEMMELIG_ADRESSE] = 1.0
+        dump = _dump(FakeEntry(coordinator=FakeCoordinator(data=grunnlag)))
+        assert HEMMELIG_ADRESSE not in json.dumps(dump, ensure_ascii=False)
+        beregning = dump["beregning"]
+        assert beregning["previous_month_toppgrunnlag"][0]["dato"] == TEKST_MARKOR
+        assert beregning["previous_month_sikringstrinn"]["label"] == TEKST_MARKOR
+        assert beregning["previous_month_satser"][NOKKEL_MARKOR] == 1.0
 
     def test_netera_er_det_andre_sikringsselskapet(self, coord_module):
         """To nettselskap deler metoden, men ingen trinn-id-er."""

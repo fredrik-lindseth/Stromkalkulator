@@ -95,7 +95,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-DIAGNOSTICS_SCHEMA_VERSION: int = 10
+DIAGNOSTICS_SCHEMA_VERSION: int = 11
 
 # Valgene brukeren har tatt, uten entity-id-ene. Disse er trygge å vise rått:
 # de sier hva integrasjonen regnet med, ikke hvem som regnet.
@@ -248,6 +248,14 @@ BEREGNING_ALLOWLIST: tuple[str, ...] = (
     "previous_month_net_cost_kr",
     "previous_month_bokforte_kroner",
     "previous_month_fastledd_grunnlag_bekreftet",
+    # Verifiseringsgrunnlaget for fakturaen. Toppene har dato og time, men
+    # ingen kilde og ingen entity-id, og sikringsraden er katalogdata.
+    "previous_month_fastledd_metode",
+    "previous_month_fastledd_grunnlag_kw",
+    "previous_month_toppgrunnlag",
+    "previous_month_sikringstrinn",
+    "previous_month_satser",
+    "previous_month_datakvalitet",
 )
 
 # Nøkler i coordinator.data som med vilje ikke ligger under "beregning".
@@ -441,7 +449,8 @@ ENTRY_KILDER: frozenset[str] = frozenset(
 
 # Nøkler som står inne i verdiene, ikke på dem: energiledd-periodene og
 # dagsmaks-postene er dicter coordinatoren bygger selv, og tarifforigin er
-# K2s redegjørelse for hvor satsene i denne oppdateringen kom fra.
+# K2s redegjørelse for hvor satsene i denne oppdateringen kom fra. Forrige
+# måneds toppgrunnlag, sikringsrad, satser og datakvalitet er det samme.
 NESTEDE_NOKLER: frozenset[str] = frozenset(
     {"fra", "til", "dag", "natt", "kw", "hour"}
     | {
@@ -453,6 +462,24 @@ NESTEDE_NOKLER: frozenset[str] = frozenset(
         "energiledd_natt_eks_mva",
         "energiledd_dag_inkl_mva",
         "energiledd_natt_inkl_mva",
+    }
+    | {"dato", "time", "vektet_kw", "nummer", "id", "label", "kr_mnd"}
+    | {
+        "forbruksavgift_eks_mva",
+        "enova_eks_mva",
+        "mva_sats",
+        "stromstotte_terskel_eks_mva",
+        "norgespris_eks_mva",
+        "tariffmodus",
+        "sats_byttet",
+    }
+    | {
+        "timer_i_maaneden",
+        "bokforte_intervaller",
+        "kwh_uten_pris",
+        "kwh_delvis_pris",
+        "avvist_kwh",
+        "avregning_ufullstendig",
     }
 )
 

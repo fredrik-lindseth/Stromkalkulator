@@ -19,6 +19,33 @@ from tests.conftest import _make_entry
 OSLO = ZoneInfo("Europe/Oslo")
 
 
+# Verifiseringsgrunnlaget slik en lukket måned arkiverer det.
+VERIFISERING_SATSER = {
+    "energiledd_dag_eks_mva": 0.2877,
+    "energiledd_natt_eks_mva": 0.105,
+    "forbruksavgift_eks_mva": 0.0713,
+    "enova_eks_mva": 0.01,
+    "mva_sats": 0.25,
+    "stromstotte_terskel_eks_mva": 0.77,
+    "norgespris_eks_mva": 0.4,
+    "tariffmodus": "catalog",
+    "sats_byttet": False,
+}
+VERIFISERING_KVALITET = {
+    "timer_i_maaneden": 720,
+    "bokforte_intervaller": 718,
+    "kwh_uten_pris": 1.25,
+    "kwh_delvis_pris": 0.5,
+    "avvist_kwh": 0.0,
+    "avregning_ufullstendig": False,
+}
+VERIFISERING_TOPPER = [
+    {"dato": "2026-05-14", "time": 12, "kw": 5.17},
+    {"dato": "2026-05-29", "time": 12, "kw": 4.553},
+    {"dato": "2026-05-30", "time": None, "kw": 4.358},
+]
+
+
 def _reload_coord():
     """Reload coordinator module fresh."""
     import stromkalkulator.coordinator as coord
@@ -70,6 +97,17 @@ class TestSaveLoadCycle:
         coordinator._previous_month_energiledd_natt_kr = 67.89
         coordinator._previous_month_avgifter_kr = 45.67
         coordinator._previous_month_stromstotte_kr = 12.34
+        coordinator._previous_month_fastledd_metode = "OV_TREFASE"
+        coordinator._previous_month_fastledd_grunnlag_kw = None
+        coordinator._previous_month_toppgrunnlag = []
+        coordinator._previous_month_sikringstrinn = {
+            "nummer": 2,
+            "id": "over_3x125a",
+            "label": "Over 3 x 125 A",
+            "kr_mnd": 375.0,
+        }
+        coordinator._previous_month_satser = dict(VERIFISERING_SATSER)
+        coordinator._previous_month_datakvalitet = dict(VERIFISERING_KVALITET)
 
         asyncio.run(coordinator._save_stored_data())
 
@@ -122,6 +160,12 @@ class TestSaveLoadCycle:
         assert coordinator2._previous_month_avgifter_kr == 45.67
         assert coordinator2._previous_month_stromstotte_kr == 12.34
         assert coordinator2._previous_month_bokforte_kroner is True
+        assert coordinator2._previous_month_fastledd_metode == "OV_TREFASE"
+        assert coordinator2._previous_month_fastledd_grunnlag_kw is None
+        assert coordinator2._previous_month_toppgrunnlag == []
+        assert coordinator2._previous_month_sikringstrinn == coordinator._previous_month_sikringstrinn
+        assert coordinator2._previous_month_satser == VERIFISERING_SATSER
+        assert coordinator2._previous_month_datakvalitet == VERIFISERING_KVALITET
 
     def test_load_empty_store_uses_defaults(self):
         """Loading from empty store should keep default values."""
@@ -921,6 +965,13 @@ class TestSaveDataStructure:
             "previous_month_avgifter_kr",
             "previous_month_stromstotte_kr",
             "previous_month_bokforte_kroner",
+            # Verifiseringsgrunnlaget for fakturaen. Additive nøkler.
+            "previous_month_fastledd_metode",
+            "previous_month_fastledd_grunnlag_kw",
+            "previous_month_toppgrunnlag",
+            "previous_month_sikringstrinn",
+            "previous_month_satser",
+            "previous_month_datakvalitet",
             "daily_cost",
             "current_date",
             "current_hour_energy",
@@ -1185,6 +1236,162 @@ class TestCorruptStorageData:
 
         assert isinstance(coordinator._daily_max_power, dict)
         assert isinstance(coordinator._monthly_consumption, coord.ConsumptionData)
+
+
+class TestVerifiseringsgrunnlagPersistens:
+    """Forrige måneds metode, topper, sikringsrad, satser og datakvalitet.
+
+    Et skadet felt er «ikke arkivert», ikke en delvis verdi og ikke null.
+    """
+
+    @staticmethod
+    def _last(stored):
+        coord = _reload_coord()
+
+        def make_store(hass, version, key):
+            store = MagicMock()
+            store.async_load = AsyncMock(return_value=stored)
+            store.async_save = AsyncMock()
+            store.async_remove = AsyncMock()
+            return store
+
+        coord.Store = MagicMock(side_effect=make_store)
+        coordinator = coord.NettleieCoordinator(MagicMock(), _make_entry())
+        asyncio.run(coordinator._load_stored_data())
+        return coordinator
+
+    def _gyldig(self):
+        return {
+            "current_month": "2026-06",
+            "previous_month_name": "mai 2026",
+            "previous_month_fastledd_metode": "TRE_DØGNMAX_MND",
+            "previous_month_fastledd_grunnlag_kw": 4.694,
+            "previous_month_toppgrunnlag": [dict(t) for t in VERIFISERING_TOPPER],
+            "previous_month_sikringstrinn": None,
+            "previous_month_satser": dict(VERIFISERING_SATSER),
+            "previous_month_datakvalitet": dict(VERIFISERING_KVALITET),
+        }
+
+    def test_gyldig_grunnlag_lastes(self):
+        coordinator = self._last(self._gyldig())
+        assert coordinator._previous_month_fastledd_metode == "TRE_DØGNMAX_MND"
+        assert coordinator._previous_month_fastledd_grunnlag_kw == 4.694
+        assert coordinator._previous_month_toppgrunnlag == VERIFISERING_TOPPER
+        assert coordinator._previous_month_satser == VERIFISERING_SATSER
+        assert coordinator._previous_month_datakvalitet == VERIFISERING_KVALITET
+
+    def test_vektet_ukestopp_beholder_vekten(self):
+        lagret = self._gyldig()
+        lagret["previous_month_fastledd_metode"] = "FEM_VEKTET_ÅR"
+        lagret["previous_month_toppgrunnlag"] = [
+            {"dato": "2025-12-03", "time": 18, "kw": 7, "vektet_kw": 6.65}
+        ]
+        topper = self._last(lagret)._previous_month_toppgrunnlag
+        assert topper == [{"dato": "2025-12-03", "time": 18, "kw": 7.0, "vektet_kw": 6.65}]
+
+    @pytest.mark.parametrize(
+        ("felt", "verdi", "attributt"),
+        [
+            ("previous_month_fastledd_metode", "SNITT_AV_ALT", "_previous_month_fastledd_metode"),
+            ("previous_month_fastledd_grunnlag_kw", "5,2", "_previous_month_fastledd_grunnlag_kw"),
+            ("previous_month_fastledd_grunnlag_kw", -1, "_previous_month_fastledd_grunnlag_kw"),
+            ("previous_month_fastledd_grunnlag_kw", True, "_previous_month_fastledd_grunnlag_kw"),
+            ("previous_month_toppgrunnlag", {"2026-05-14": 5.17}, "_previous_month_toppgrunnlag"),
+            (
+                "previous_month_toppgrunnlag",
+                [*VERIFISERING_TOPPER[:2], {"dato": "14. mai", "time": 12, "kw": 5.0}],
+                "_previous_month_toppgrunnlag",
+            ),
+            (
+                "previous_month_toppgrunnlag",
+                [{"dato": "2026-05-14", "time": 24, "kw": 5.0}],
+                "_previous_month_toppgrunnlag",
+            ),
+            (
+                "previous_month_toppgrunnlag",
+                [{"dato": "2026-05-14", "time": 12, "kw": float("nan")}],
+                "_previous_month_toppgrunnlag",
+            ),
+            (
+                "previous_month_sikringstrinn",
+                {"nummer": 0, "id": "x", "label": "x", "kr_mnd": 1},
+                "_previous_month_sikringstrinn",
+            ),
+            ("previous_month_satser", {**VERIFISERING_SATSER, "mva_sats": None}, "_previous_month_satser"),
+            (
+                "previous_month_satser",
+                {**VERIFISERING_SATSER, "tariffmodus": "gjetning"},
+                "_previous_month_satser",
+            ),
+            (
+                "previous_month_satser",
+                {**VERIFISERING_SATSER, "norgespris_eks_mva": "0,40"},
+                "_previous_month_satser",
+            ),
+            (
+                "previous_month_datakvalitet",
+                {**VERIFISERING_KVALITET, "timer_i_maaneden": 0},
+                "_previous_month_datakvalitet",
+            ),
+            (
+                "previous_month_datakvalitet",
+                {**VERIFISERING_KVALITET, "avregning_ufullstendig": "nei"},
+                "_previous_month_datakvalitet",
+            ),
+        ],
+    )
+    def test_skadet_felt_er_ikke_arkivert(self, felt, verdi, attributt):
+        lagret = self._gyldig()
+        lagret[felt] = verdi
+        coordinator = self._last(lagret)
+        assert getattr(coordinator, attributt) is None
+        # De andre feltene står.
+        assert coordinator._previous_month_name == "mai 2026"
+        if felt != "previous_month_satser":
+            assert coordinator._previous_month_satser == VERIFISERING_SATSER
+
+    def test_norgespris_uten_vedtatt_sats_er_gyldig(self):
+        lagret = self._gyldig()
+        lagret["previous_month_satser"] = {**VERIFISERING_SATSER, "norgespris_eks_mva": None}
+        assert self._last(lagret)._previous_month_satser["norgespris_eks_mva"] is None
+
+    def test_bokens_arkiv_beholder_migreringsflagget(self):
+        """Boken fjerner flagget når den arkiverer. Arkivet skal huske det over en omstart."""
+        coord = _reload_coord()
+        lagret: dict = {}
+
+        def make_store(hass, version, key):
+            store = MagicMock()
+            store.async_load = AsyncMock(return_value=lagret or None)
+
+            async def save(data):
+                lagret.clear()
+                lagret.update(data)
+
+            store.async_save = AsyncMock(side_effect=save)
+            store.async_remove = AsyncMock()
+            return store
+
+        coord.Store = MagicMock(side_effect=make_store)
+        coordinator = coord.NettleieCoordinator(MagicMock(), _make_entry())
+        bok = coordinator._bok
+        bok.ufullstendig = True
+        juni = coord.Avlesning("maaler-1", 100.0, datetime(2026, 6, 30, 21, tzinfo=UTC), "sensor.tpi")
+        juli = coord.Avlesning("maaler-1", 101.0, datetime(2026, 6, 30, 22, 30, tzinfo=UTC), "sensor.tpi")
+        bok.bokfor(juni)
+        bok.bokfor(juli)
+        assert bok.arkiverte_maneder()["2026-06"].ufullstendig is True
+        asyncio.run(coordinator._save_stored_data())
+        assert lagret["arkiv"]["2026-06"]["ufullstendig"] is True
+
+        ny = coord.NettleieCoordinator(MagicMock(), _make_entry())
+        asyncio.run(ny._load_stored_data())
+        assert ny._bok.arkiverte_maneder()["2026-06"].ufullstendig is True
+
+        del lagret["arkiv"]["2026-06"]["ufullstendig"]
+        eldre = coord.NettleieCoordinator(MagicMock(), _make_entry())
+        asyncio.run(eldre._load_stored_data())
+        assert eldre._bok.arkiverte_maneder()["2026-06"].ufullstendig is False
 
 
 class TestAvregningsbokPersistens:

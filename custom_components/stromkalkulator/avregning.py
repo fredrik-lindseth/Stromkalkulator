@@ -464,6 +464,10 @@ class Manedssum:
     kwh_delvis_pris: float = 0.0
     avvist_kwh: float = 0.0
     intervaller: int = 0
+    #: Om måneden krysset migreringen (D). Bæres med i summen fordi boken
+    #: fjerner flagget i det den arkiverer, og da er summen det eneste som
+    #: fortsatt vet at måneden manglet intervallhistorikk.
+    ufullstendig: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1075,6 +1079,7 @@ class Avregningsbok:
             kwh_delvis_pris=self._sum_delvis,
             avvist_kwh=self._avvist_kwh,
             intervaller=self._ferdige_intervaller + len(self._poster),
+            ufullstendig=self.ufullstendig,
         )
 
     def _trekk_bidrag(self, start: datetime) -> None:
@@ -1201,6 +1206,7 @@ class Avregningsbok:
                     "kwh_delvis_pris": sum_.kwh_delvis_pris,
                     "avvist_kwh": sum_.avvist_kwh,
                     "intervaller": sum_.intervaller,
+                    "ufullstendig": sum_.ufullstendig,
                 }
                 for maned, sum_ in sorted(self._arkiv.items())
             },
@@ -1247,6 +1253,8 @@ class Avregningsbok:
                 kwh_delvis_pris=float(sum_["kwh_delvis_pris"]),
                 avvist_kwh=float(sum_["avvist_kwh"]),
                 intervaller=int(sum_["intervaller"]),
+                # Additivt felt: et arkiv fra før det fantes, var ikke merket.
+                ufullstendig=sum_.get("ufullstendig") is True,
             )
         return bok
 

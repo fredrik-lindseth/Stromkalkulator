@@ -27,7 +27,7 @@ Glitre Nett, Tensio TN/TS, Nettselskapet og Stannum bruker `helg_som_natt: false
 
 ## Avgiftssoner
 
-Mva-fritak følger geografi (mval. § 6-6). Prisområdet brukes som standard i oppsettet, med egne overstyringer som `avgiftssone: "nord_norge"` for Bindal Kraftnett i NO3. Tiltakssonen har fritak for mva og forbruksavgift. Se [satser per sone](beregninger.md#offentlige-avgifter-2026) og [hendelse 003](incidents/003-no3-mva-feilklassifisering.md).
+Mva-fritak følger geografi (mval. § 6-6). Prisområdet brukes som standard i oppsettet, med egne overstyringer som `avgiftssone: "nord_norge"` for Bindal Kraftnett i NO3. Tiltakssonen har fritak for mva og forbruksavgift. Se [satser per sone](beregninger.md#offentlige-avgifter) og [hendelse 003](incidents/003-no3-mva-feilklassifisering.md).
 
 ## Endre satser
 

@@ -538,5 +538,10 @@ def test_lenkene_til_beregninger_md_treffer_en_overskrift() -> None:
 
 
 def test_ankeret_for_avgiftene_2026_finnes_fortsatt() -> None:
-    """docs/domain-rules.md lenker hit, og overskriften het før «Offentlige avgifter (2026)»."""
+    """Ankeret fra den gamle overskriften «Offentlige avgifter (2026)» skal fortsatt treffe.
+
+    Repoets egne lenker til satsene peker på «Offentlige avgifter», som ikke
+    eldes ved årsskiftet. Tabellen for 2026 beholder ankeret sitt, så en lenke
+    utenfra til den ikke brytes.
+    """
     assert "offentlige-avgifter-2026" in _ankre(ROT / BEREGNINGER)

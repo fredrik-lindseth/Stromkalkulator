@@ -53,6 +53,18 @@ def test_elhub_forbruk_og_tariffdeling_treffer_faktura() -> None:
     assert natt == pytest.approx(FAKTURA["natt_kwh"], abs=1e-9)
 
 
+def test_elhub_dognmaks_er_fakturaens_tre_topper() -> None:
+    """De tre høyeste døgnmaksene i Elhub-serien er toppene fakturaen oppgir."""
+    dognmaks: dict[str, float] = {}
+    for time in _timer():
+        dag = str(time["start_local"])[:10]
+        dognmaks[dag] = max(dognmaks.get(dag, 0.0), float(time["kwh"]))
+
+    topp_tre = sorted(dognmaks.values(), reverse=True)[:3]
+
+    assert sorted(topp_tre) == pytest.approx(sorted(FAKTURA["topper_kw"]), abs=1e-9)
+
+
 def test_elvia_energiledd_treffer_fakturalinjene() -> None:
     """Elvias katalogsatser gir fakturaens to energiledd etter øreavrunding."""
     elvia = DSO_LIST["elvia"]

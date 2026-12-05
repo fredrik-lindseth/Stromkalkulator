@@ -2,6 +2,12 @@
 
 Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Ikke sluppet]
+
+### Verifisert
+
+- Elvia august 2026 er kontrollert mot faktura og 744 målte Elhub-timer. Forbruk, dag/natt-fordeling, effekttopper og kapasitetstrinn treffer, og energileddene avviker med ett øre per linje. Strømstøtten er ikke etterregnet. [Rapport](docs/fakturaer/elvia-august-2026.md). <!--kort-->
+
 ## [1.19.0]
 
 ### Dette må du gjøre selv

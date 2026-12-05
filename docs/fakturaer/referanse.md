@@ -5,10 +5,11 @@
 | Nettselskap | Prisområde | Avgiftssone | Antall verifiserte måneder | Siste verifisering | Avtale                             |
 | ----------- | ---------- | ----------- | -------------------------- | ------------------ | ---------------------------------- |
 | BKK         | NO5        | Standard    | 13                         | november 2026      | Spotpris (2025), Norgespris (2026) |
+| Elvia       | NO1        | Standard    | 1                          | august 2026        | Spotpris med strømstøtte           |
 
 [Kontroller egen faktura](verifiser-din-faktura.md) · [Bidra med en faktura](bidra-med-faktura.md) · [Kontroller beregningsendringer](utviklerkontroll.md)
 
-## Fakturaer
+## BKK
 
 ### 2026 (Norgespris, 2026-satser)
 
@@ -29,3 +30,7 @@
 - [Oktober 2025](bkk-oktober-2025.md)
 - [November 2025](bkk-november-2025.md)
 - [Desember 2025](bkk-desember-2025.md)
+
+## Elvia
+
+- [August 2026](elvia-august-2026.md) (nettleie, tariffdeling og effekttopper kontrollert mot faktura og 744 målte Elhub-timer; strømstøtten er ikke etterregnet)

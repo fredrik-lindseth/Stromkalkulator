@@ -68,11 +68,16 @@ def _verdi(tekst: str, navn: str) -> object:
 
 
 def test_committet_pakke_er_i_takt_med_const(pakketekst: str) -> None:
-    """Feiler ved nyttår eller ny sats til `--oppdater-aar` er kjørt og committet."""
+    """Feiler til `--oppdater-aar` er kjørt og committet.
+
+    Det skjer når const.py har fått en sats pakken mangler, og når helligdagene
+    ikke lenger dekker neste år.
+    """
     avvik = avvik_i_aarsbundne(pakketekst, const, date.today())
     assert not avvik, (
         "testpakken er ute av takt med const.py. Kjør "
-        "`python3 scripts/sjekk_testpakke.py --oppdater-aar` og legg pakken ut på nytt:\n" + "\n".join(avvik)
+        "`uv run --with pyyaml python scripts/sjekk_testpakke.py --oppdater-aar` "
+        "og legg pakken ut på nytt:\n" + "\n".join(avvik)
     )
 
 

@@ -22,9 +22,10 @@
 # ÅRSBUNDNE VERDIER:
 # Linjene `{% set terskel_per_aar = ... %}`, `forbruksavgift_per_aar`,
 # `enova_per_aar`, `faste_helligdager` og `bevegelige_helligdager` skrives fra
-# const.py med `python3 scripts/sjekk_testpakke.py --oppdater-aar`, ikke for
-# hånd. Satsene er inkl. 25 % mva, altså standardsonen. Kjør scriptet når et
-# nytt år er ført i const.py, og legg pakken ut på nytt.
+# const.py med
+# `uv run --with pyyaml python scripts/sjekk_testpakke.py --oppdater-aar`,
+# ikke for hånd. Satsene er inkl. 25 % mva, altså standardsonen. Kjør scriptet
+# når et nytt år er ført i const.py, og legg pakken ut på nytt.
 #
 # =============================================================================
 

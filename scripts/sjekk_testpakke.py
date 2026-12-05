@@ -22,6 +22,9 @@ Bruk:
     python3 scripts/sjekk_testpakke.py --hopp-over-fil
     python3 scripts/sjekk_testpakke.py --oppdater-aar
 
+Scriptet trenger pyyaml. Har ikke `python3` den, kjør med
+`uv run --with pyyaml python scripts/sjekk_testpakke.py`.
+
 `--states` leser en JSON-dump i stedet for å spørre HA, og hopper da over
 filsammenligningen av seg selv. `--hopp-over-fil` gjør det samme mot en
 kjørende HA.

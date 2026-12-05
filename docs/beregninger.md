@@ -54,7 +54,13 @@ Fjellnett bruker et grunnbeløp pluss en sats for snittet av de fem høyeste ses
 
 Vanlig dagsats er 06–22 på hverdager. Mange nettselskap bruker nattsats også i helger og på helligdager. Glitre Nett, Tensio TN/TS, Nettselskapet og Stannum følger klokkeslett også disse dagene. Sesongpriser følger datoen, og **Energiledd** viser aktiv periode. Se [reglene for helligdager](domain-rules.md#hvilke-dager-er-helligdag) og [hvordan sesongsatser legges inn](contributing.md#sesongpriser).
 
-## Offentlige avgifter (2026)
+## Offentlige avgifter
+
+Satsene slås opp på datoen forbruket gjelder, på samme måte som strømstøtteterskelen og Norgespris. Desemberforbruket regnes derfor med årets avgifter også når neste års alt er lagt inn. Mangler et år, regnes det med siste verifiserte år, og `avgifter_sats_kjent` er `false` på sensorene. [Se attributtene.](sensorer.md#diagnostikk-avgifter)
+
+Hvert år med vedtatte satser har sin egen tabell. Satsene gjelder per kWh. Kilde: [Skatteetaten](https://www.skatteetaten.no/satser/elektrisk-kraft/).
+
+### Offentlige avgifter 2026
 
 | Sone         | Forbruksavgift | Enova    | Sum eks. mva | MVA |
 | ------------ | -------------- | -------- | ------------ | --- |
@@ -62,20 +68,18 @@ Vanlig dagsats er 06–22 på hverdager. Mange nettselskap bruker nattsats også
 | Nord-Norge   | 7,13 øre       | 1,00 øre | 8,13 øre     | 0%  |
 | Tiltakssonen | 0 øre          | 1,00 øre | 1,00 øre     | 0%  |
 
-Fra 2026 er forbruksavgiften flat hele året, lik for Standard og Nord-Norge. Forskjellen er kun mva. Tiltakssonen har fritak for begge.
-
-Satsene slås opp på datoen forbruket gjelder, på samme måte som strømstøtteterskelen og Norgespris. Desemberforbruket regnes derfor med årets avgifter også når neste års alt er lagt inn. Mangler et år, regnes det med siste verifiserte år, og `avgifter_sats_kjent` er `false` på sensorene. [Se attributtene.](sensorer.md#diagnostikk-avgifter)
-
-Kilde: [Skatteetaten](https://www.skatteetaten.no/satser/elektrisk-kraft/).
+Fra 2026 er forbruksavgiften flat hele året, lik for Standard og Nord-Norge. Forskjellen er kun mva. Tiltakssonen har fritak for begge. 2025 er ikke ført, fordi forbruksavgiften det året hadde egen vintersats januar–mars.
 
 ## Strømstøtte
 
 Når spotpris (inkl. mva) er over terskelen, dekkes 90 % av differansen.
 
-| År   | Terskel       | Eks. mva |
-| ---- | ------------- | -------- |
-| 2026 | 96,25 øre/kWh | 77 øre   |
-| 2025 | 93,75 øre/kWh | 75 øre   |
+| År   | Terskel inkl. mva | Eks. mva |
+| ---- | ----------------- | -------- |
+| 2026 | 96,25 øre/kWh     | 77 øre   |
+| 2025 | 93,75 øre/kWh     | 75 øre   |
+
+Terskelen inkl. mva gjelder Standard. I Nord-Norge og tiltakssonen er det ikke mva, og terskelen er satsen eks. mva.
 
 Beregnes time for time. kWh-tak per måned avhenger av boligtype: bolig har 5000 kWh/mnd (gjelder også fritidsbolig som er fast bosted), ren fritidsbolig har ingen rett. Over taket settes støtten til 0 resten av måneden. `stromstotte_gjenstaaende_kwh` viser hvor mye som er igjen.
 
@@ -87,12 +91,12 @@ Kilde: [Forskrift om strømstønad](https://lovdata.no/dokument/SF/forskrift/202
 
 Norgespris gir en fast kraftpris opp til månedens forbrukstak. Oppgjøret går via nettleiefakturaen. Bestill ordningen hos [Elhub](https://elhub.no/norgespris/).
 
-| Sone                    | Pris til og med 2026 inkl. mva | Mva |
-| ----------------------- | -------------- | --- |
-| Sør-Norge               | 50 øre/kWh     | 25% |
-| Nord-Norge/Tiltakssonen | 40 øre/kWh     | 0%  |
+| År   | Eks. mva   | Sør-Norge, 25 % mva | Nord-Norge/Tiltakssonen, 0 % mva |
+| ---- | ---------- | ------------------- | -------------------------------- |
+| 2026 | 40 øre/kWh | 50 øre/kWh          | 40 øre/kWh                       |
+| 2025 | 40 øre/kWh | 50 øre/kWh          | 40 øre/kWh                       |
 
-Basisprisen til og med 2026 er 40 øre/kWh eks. mva i alle soner. Norgespris erstatter strømstøtte. Forbrukstaket er 5000 kWh for bolig og fritidsbolig som er fast bosted, og 1000 kWh for øvrige fritidsboliger. Over taket bruker integrasjonen spotpris.
+Ordningen startet 1. oktober 2025. Basisprisen eks. mva er lik i alle soner, og forskjellen er mva. Norgespris erstatter strømstøtte. Forbrukstaket er 5000 kWh for bolig og fritidsbolig som er fast bosted, og 1000 kWh for øvrige fritidsboliger. Over taket bruker integrasjonen spotpris.
 
 Kilde: [Regjeringens strømtiltak](https://www.regjeringen.no/no/tema/energi/strom/regjeringens-stromtiltak/id2900232/).
 

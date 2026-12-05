@@ -637,21 +637,27 @@ Gjeldende besparelse, korrigert bidrag og januargrunnlag lagres sammen. Neste om
 
 Data-dicten inneholder blant annet disse feltene:
 
-| Felt                         | Type        | Betydning                                                                                          |
-| ---------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
-| `avregning_skjema`           | int         | Store-skjemaversjon boken ble lest fra (3).                                                        |
-| `avregning_ufullstendig`     | bool        | Måneden mangler intervallhistorikk fordi den krysset migreringen.                                  |
-| `avregning_sist_observert`   | str \| None | ISO UTC for siste behandlede avlesnings `observed_at`.                                             |
-| `avregning_kilde`            | str \| None | `source_identity` for energikilden boken er ført mot.                                              |
-| `avregning_siste_intervall`  | str \| None | ISO UTC-start for siste lukkede intervall.                                                         |
-| `avregning_apne_intervaller` | int         | Antall intervaller i boken som ennå ikke er lukket.                                                |
-| `avregning_avvist_kwh`       | float       | kWh forkastet denne måneden (sprang, målerreset, duplikat).                                        |
-| `kwh_uten_pris`              | float       | kWh bokført denne måneden i intervaller uten pris.                                                 |
-| `kwh_delvis_pris`            | float       | kWh bokført denne måneden i intervaller med færre prisprøver enn ventet.                           |
-| `monthly_stromstotte_kr`     | float       | Strømstøtten måneden har gitt, i kroner. Opplysning, ikke et fradrag som skal trekkes en gang til. |
-| `monthly_energiledd_dag_kr`  | float       | Nettleiens energiledd for dagtimene, inkl. mva, uten offentlige avgifter.                          |
-| `monthly_energiledd_natt_kr` | float       | Tilsvarende for natt- og helgetimene.                                                              |
-| `monthly_avgifter_kr`        | float       | Forbruksavgift og Enova for månedens kilowattimer, inkl. mva.                                      |
+| Felt                                  | Type          | Betydning                                                                                                                                                                                                                       |
+| ------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `avregning_skjema`                    | int           | Store-skjemaversjon boken ble lest fra (3).                                                                                                                                                                                     |
+| `avregning_ufullstendig`              | bool          | Måneden mangler intervallhistorikk fordi den krysset migreringen.                                                                                                                                                               |
+| `avregning_sist_observert`            | str \| None   | ISO UTC for siste behandlede avlesnings `observed_at`.                                                                                                                                                                          |
+| `avregning_kilde`                     | str \| None   | `source_identity` for energikilden boken er ført mot.                                                                                                                                                                           |
+| `avregning_siste_intervall`           | str \| None   | ISO UTC-start for siste lukkede intervall.                                                                                                                                                                                      |
+| `avregning_apne_intervaller`          | int           | Antall intervaller i boken som ennå ikke er lukket.                                                                                                                                                                             |
+| `avregning_avvist_kwh`                | float         | kWh forkastet denne måneden (sprang, målerreset, duplikat).                                                                                                                                                                     |
+| `kwh_uten_pris`                       | float         | kWh bokført denne måneden i intervaller uten pris.                                                                                                                                                                              |
+| `kwh_delvis_pris`                     | float         | kWh bokført denne måneden i intervaller med færre prisprøver enn ventet.                                                                                                                                                        |
+| `monthly_stromstotte_kr`              | float         | Strømstøtten måneden har gitt, i kroner. Opplysning, ikke et fradrag som skal trekkes en gang til.                                                                                                                              |
+| `monthly_energiledd_dag_kr`           | float         | Nettleiens energiledd for dagtimene, inkl. mva, uten offentlige avgifter.                                                                                                                                                       |
+| `monthly_energiledd_natt_kr`          | float         | Tilsvarende for natt- og helgetimene.                                                                                                                                                                                           |
+| `monthly_avgifter_kr`                 | float         | Forbruksavgift og Enova for månedens kilowattimer, inkl. mva.                                                                                                                                                                   |
+| `previous_month_fastledd_metode`      | str \| None   | Fastledd-metoden forrige måned ble regnet med. `None` betyr at måneden ikke er arkivert med verifiseringsgrunnlag.                                                                                                              |
+| `previous_month_fastledd_grunnlag_kw` | float \| None | Effekten fastleddet ble slått opp med, etter metoden. `None` for `OV_TREFASE`, der sikringsraden er grunnlaget.                                                                                                                 |
+| `previous_month_toppgrunnlag`         | list \| None  | Toppene metoden bruker, hver med `dato`, `time` og `kw`: tre døgnmakser for `TRE_DØGNMAX_MND` og `UKJENT`, én for `MND_MAX`, de fem høyeste vektede ukestoppene med `vektet_kw` for `FEM_VEKTET_ÅR`, og ingen for `OV_TREFASE`. |
+| `previous_month_sikringstrinn`        | dict \| None  | Sikringsraden en `OV_TREFASE`-måned ble regnet med: `nummer`, `id`, `label` og `kr_mnd`. `None` for andre metoder og uten gyldig valg.                                                                                          |
+| `previous_month_satser`               | dict \| None  | Satsene uten mva ved månedens slutt: energiledd dag og natt, forbruksavgift, Enova, strømstøtteterskel og Norgespris (`None` uten vedtatt sats), pluss `mva_sats`, `tariffmodus` og `sats_byttet`.                              |
+| `previous_month_datakvalitet`         | dict \| None  | `timer_i_maaneden`, `bokforte_intervaller`, `kwh_uten_pris`, `kwh_delvis_pris`, `avvist_kwh` og `avregning_ufullstendig` for måneden, slik boken hadde dem da den lukket måneden.                                               |
 
 Kronefeltene deler opp den samlede kostnaden for energiledd og avgifter.
 `monthly_energiledd_dag_kr + monthly_energiledd_natt_kr + monthly_avgifter_kr`
@@ -686,6 +692,31 @@ Feltet omfatter mer enn energileddet alene: `total_nettleie_price` inkluderer
 forbruksavgift og Enova. Navnet beholdes av hensyn til brukernes
 langtidsstatistikk. Feltene `monthly_energiledd_dag_kr`,
 `monthly_energiledd_natt_kr` og `monthly_avgifter_kr` viser oppdelingen.
+
+### Forrige måneds verifiseringsgrunnlag
+
+De seks `previous_month_*`-feltene i tabellen over er det en fakturakontroll
+trenger ut over kronene: hvilken metode og hvilke topper fastleddet ble regnet
+av, hvilke satser som gjaldt, og hvor fullstendig bokføringen var. De arkiveres
+ved månedsskiftet og lagres som egne nøkler i Store-filen. Nøklene er additive.
+En fil uten dem lastes uten feil og gir `None`, som betyr «ikke arkivert», aldri
+null. Et skadet felt gir også `None`, ikke en delvis verdi. Etter et
+flermånedersgap arkiveres ingenting, og feltene er `None`.
+
+Toppgrunnlaget og effektgrunnlaget regnes med samme regel og samme tariff som
+fastleddet for den lukkede måneden. En sen hale inn i måneden retter dem
+sammen med fastleddet. Datakvaliteten leses av boken på nytt når en hale føres
+inn og når boken arkiverer måneden, for boken lukker på observasjonstid og
+coordinatoren på klokken. `timer_i_maaneden` er målt i absolutt tid, så mars
+har 743 timer og oktober 745.
+
+Satsene slås opp for hver dag i måneden. Feltene viser satsen ved månedens
+slutt, og `sats_byttet` er sann når en av dem var en annen tidligere i
+måneden.
+
+Boken fjerner `avregning_ufullstendig` i det den arkiverer måneden. Månedssummen
+i arkivet bærer derfor flagget selv (`ufullstendig` per måned under `arkiv` i
+Store-filen), og et arkiv fra før feltet fantes leses som ikke merket.
 
 ## Fastledd
 

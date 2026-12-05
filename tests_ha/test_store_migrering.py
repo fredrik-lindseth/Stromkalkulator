@@ -126,3 +126,91 @@ async def test_skadet_store_hindrer_ikke_ekte_ha_oppstart(hass, freezer, lagret)
     assert entry.runtime_data.data["current_month"] == "2026-06"
     assert entry.runtime_data.data["monthly_export_kwh"] == 0
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+VERIFISERINGSFELT = (
+    "previous_month_fastledd_metode",
+    "previous_month_fastledd_grunnlag_kw",
+    "previous_month_toppgrunnlag",
+    "previous_month_sikringstrinn",
+    "previous_month_satser",
+    "previous_month_datakvalitet",
+)
+
+
+async def test_store_uten_verifiseringsgrunnlag_gir_none_og_arkiverer_ved_maanedsskiftet(hass, freezer):
+    """En 1.19-fil har ikke grunnlaget. Neste månedsskifte arkiverer og lagrer det."""
+    freezer.move_to("2026-06-30T21:40:00+00:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    energi = {"unit_of_measurement": "kWh", "state_class": "total_increasing"}
+    hass.states.async_set("sensor.grunnlag_effekt", "1000", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.grunnlag_pris", "0.8", {"unit_of_measurement": "NOK/kWh"})
+    hass.states.async_set("sensor.grunnlag_energi", "9000", energi)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=5,
+        data={
+            "tso": "bkk",
+            "boligtype": "bolig",
+            "avgiftssone": "standard",
+            "tariffmodus": "catalog",
+            "power_sensor": "sensor.grunnlag_effekt",
+            "spot_price_sensor": "sensor.grunnlag_pris",
+            "energy_sensor": "sensor.grunnlag_energi",
+            "spotpris_inkl_mva": False,
+        },
+    )
+    store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
+    await store.async_save(
+        {
+            "skjema_versjon": 3,
+            "current_month": "2026-06",
+            "current_date": "2026-06-30",
+            "daily_max_power": {
+                "2026-06-10": {"kw": 5.4, "hour": 18},
+                "2026-06-21": {"kw": 6.6, "hour": 17},
+                "2026-06-25": {"kw": 2.0, "hour": 12},
+            },
+            "monthly_consumption": {"dag": 100.0, "natt": 50.0},
+            "previous_month_name": "mai 2026",
+            "previous_month_top_3": {"2026-05-14": {"kw": 5.17, "hour": 12}},
+            "previous_month_kapasitetsledd": 250,
+            "previous_month_kapasitetstrinn": "2-5 kW",
+        }
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert coordinator.data["previous_month_name"] == "mai 2026"
+    for felt in VERIFISERINGSFELT:
+        assert coordinator.data[felt] is None, felt
+
+    juli = datetime.fromisoformat("2026-06-30T22:01:00+00:00")
+    freezer.move_to(juli)
+    async_fire_time_changed(hass, juli)
+    await hass.async_block_till_done()
+    data = coordinator.data
+    assert data["previous_month_name"] == "juni 2026"
+    assert data["previous_month_fastledd_metode"] == "TRE_DØGNMAX_MND"
+    assert data["previous_month_toppgrunnlag"] == [
+        {"dato": "2026-06-21", "time": 17, "kw": 6.6},
+        {"dato": "2026-06-10", "time": 18, "kw": 5.4},
+        {"dato": "2026-06-25", "time": 12, "kw": 2.0},
+    ]
+    assert data["previous_month_fastledd_grunnlag_kw"] == pytest.approx(4.667, abs=0.001)
+    assert data["previous_month_satser"]["tariffmodus"] == "catalog"
+    assert data["previous_month_datakvalitet"]["timer_i_maaneden"] == 720
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    lagret = await store.async_load()
+    for felt in VERIFISERINGSFELT:
+        assert felt in lagret, felt
+    assert lagret["previous_month_toppgrunnlag"][0] == {"dato": "2026-06-21", "time": 17, "kw": 6.6}
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    for felt in VERIFISERINGSFELT:
+        assert entry.runtime_data.data[felt] == data[felt], felt
+    assert await hass.config_entries.async_unload(entry.entry_id)

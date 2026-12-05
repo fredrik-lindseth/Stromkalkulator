@@ -68,6 +68,7 @@ from .const import (
     MIN_ENERGI_FROSSEN_TIMER,
     STROMSTOTTE_LEVEL,
     STROMSTOTTE_RATE,
+    TARIFFMODUS_ALLE,
     TARIFFMODUS_MANUAL,
     UPDATE_INTERVAL_MINUTES,
     VAKTHOLD_ENHET,
@@ -94,6 +95,7 @@ from .const import (
 from .dso import (
     FASTLEDD_FEM_VEKTET_AR,
     FASTLEDD_METODER,
+    FASTLEDD_MND_MAX,
     FASTLEDD_OV_TREFASE,
     FASTLEDD_TRINNBASERTE,
     finn_sikringstrinn,
@@ -104,6 +106,7 @@ from .dso import (
 )
 from .eksport import Eksportbok, Eksportsum
 from .fastledd import (
+    FEM_VEKTET_ANTALL_TOPPER,
     Fastleddtariff,
     fastledd_belop_ukjent,
     fastledd_for_grunnlag,
@@ -111,6 +114,7 @@ from .fastledd import (
     fastledd_ukjent,
     ukestart,
     utenfor_kildegrense,
+    vektet_kw,
 )
 from .inputadapter import (
     BASELINE_NOKKEL,
@@ -350,6 +354,119 @@ def _vakthold_varighet(timer: float) -> str:
     return f"{float(int(timer)):.1f}"
 
 
+def _endelig(verdi: object) -> float | None:
+    """Et endelig tall, eller None. En bool er ikke et tall i lagringen."""
+    if isinstance(verdi, bool) or not isinstance(verdi, (int, float)):
+        return None
+    tall = float(verdi)
+    return tall if math.isfinite(tall) else None
+
+
+def _ikke_negativ(verdi: object) -> float | None:
+    """Et endelig tall på null eller mer, eller None."""
+    tall = _endelig(verdi)
+    return tall if tall is not None and tall >= 0 else None
+
+
+def _er_dato(verdi: object) -> bool:
+    if not isinstance(verdi, str):
+        return False
+    try:
+        date.fromisoformat(verdi)
+    except ValueError:
+        return False
+    return True
+
+
+def _les_toppgrunnlag(raa: object) -> list[dict[str, Any]] | None:
+    """Lagrede topper for forrige måned. Én skadet rad gjør hele listen ukjent."""
+    if not isinstance(raa, list):
+        return None
+    topper: list[dict[str, Any]] = []
+    for rad in raa:
+        if not isinstance(rad, Mapping) or not _er_dato(rad.get("dato")):
+            return None
+        time = rad.get("time")
+        kw = _ikke_negativ(rad.get("kw"))
+        if kw is None or not (time is None or (type(time) is int and 0 <= time <= 23)):
+            return None
+        topp: dict[str, Any] = {"dato": rad["dato"], "time": time, "kw": kw}
+        if "vektet_kw" in rad:
+            vektet = _ikke_negativ(rad["vektet_kw"])
+            if vektet is None:
+                return None
+            topp["vektet_kw"] = vektet
+        topper.append(topp)
+    return topper
+
+
+def _les_sikringsrad(raa: object) -> dict[str, Any] | None:
+    """Lagret sikringsrad for en OV_TREFASE-måned."""
+    if not isinstance(raa, Mapping):
+        return None
+    nummer, trinn_id, label = raa.get("nummer"), raa.get("id"), raa.get("label")
+    kr_mnd = _ikke_negativ(raa.get("kr_mnd"))
+    if type(nummer) is not int or nummer < 1 or kr_mnd is None:
+        return None
+    if not isinstance(trinn_id, str) or not isinstance(label, str):
+        return None
+    return {"nummer": nummer, "id": trinn_id, "label": label, "kr_mnd": kr_mnd}
+
+
+# Satsene uten mva som arkiveres for forrige måned. Norgespris står utenfor
+# fordi den mangler for år uten vedtatt sats.
+_ARKIVERTE_SATSER: tuple[str, ...] = (
+    "energiledd_dag_eks_mva",
+    "energiledd_natt_eks_mva",
+    "forbruksavgift_eks_mva",
+    "enova_eks_mva",
+    "mva_sats",
+    "stromstotte_terskel_eks_mva",
+)
+
+
+def _les_satser(raa: object) -> dict[str, Any] | None:
+    """Lagrede satser for forrige måned."""
+    if not isinstance(raa, Mapping):
+        return None
+    satser: dict[str, Any] = {felt: _endelig(raa.get(felt)) for felt in _ARKIVERTE_SATSER}
+    norgespris = raa.get("norgespris_eks_mva")
+    satser["norgespris_eks_mva"] = _endelig(norgespris)
+    modus, byttet = raa.get("tariffmodus"), raa.get("sats_byttet")
+    if (
+        any(satser[felt] is None for felt in _ARKIVERTE_SATSER)
+        or (norgespris is not None and satser["norgespris_eks_mva"] is None)
+        or modus not in TARIFFMODUS_ALLE
+        or not isinstance(byttet, bool)
+    ):
+        return None
+    return {**satser, "tariffmodus": modus, "sats_byttet": byttet}
+
+
+def _les_datakvalitet(raa: object) -> dict[str, Any] | None:
+    """Lagret datakvalitet for forrige måned."""
+    if not isinstance(raa, Mapping):
+        return None
+    timer, intervaller = raa.get("timer_i_maaneden"), raa.get("bokforte_intervaller")
+    ufullstendig = raa.get("avregning_ufullstendig")
+    kwh = {felt: _endelig(raa.get(felt)) for felt in ("kwh_uten_pris", "kwh_delvis_pris", "avvist_kwh")}
+    if (
+        type(timer) is not int
+        or timer <= 0
+        or type(intervaller) is not int
+        or intervaller < 0
+        or not isinstance(ufullstendig, bool)
+        or any(verdi is None for verdi in kwh.values())
+    ):
+        return None
+    return {
+        "timer_i_maaneden": timer,
+        "bokforte_intervaller": intervaller,
+        **kwh,
+        "avregning_ufullstendig": ufullstendig,
+    }
+
+
 # Resultattypene slik diagnostikken navngir dem.
 _RESULTATTYPE: dict[type, str] = {
     Gyldig: "gyldig",
@@ -419,6 +536,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _previous_month_avgifter_kr: float
     _previous_month_stromstotte_kr: float
     _previous_month_bokforte_kroner: bool
+    _previous_month_fastledd_metode: str | None
+    _previous_month_fastledd_grunnlag_kw: float | None
+    _previous_month_toppgrunnlag: list[dict[str, Any]] | None
+    _previous_month_sikringstrinn: dict[str, Any] | None
+    _previous_month_satser: dict[str, Any] | None
+    _previous_month_datakvalitet: dict[str, Any] | None
     _previous_month_cost: float
     _monthly_accumulated_cost_strom: float
     _monthly_stromstotte: float
@@ -599,6 +722,16 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Ingen arkivert måned ennå. Første månedsskifte setter dette til True
         # sammen med de fire kronekomponentene.
         self._previous_month_bokforte_kroner = True
+        # Verifiseringsgrunnlaget for en faktura: metoden og toppene fastleddet
+        # ble regnet av, satsene som gjaldt og datakvaliteten da måneden ble
+        # lukket. None betyr «ikke arkivert», aldri null: en lagringsfil fra
+        # før feltene fantes har dem ikke, og da skal ingenting se kjent ut.
+        self._previous_month_fastledd_metode = None
+        self._previous_month_fastledd_grunnlag_kw = None
+        self._previous_month_toppgrunnlag = None
+        self._previous_month_sikringstrinn = None
+        self._previous_month_satser = None
+        self._previous_month_datakvalitet = None
 
         # Eksport-akkumulering (plusskunder med solceller)
         # Eksportboken er eneste kilde til eksportsummene; de speiles ikke i
@@ -924,10 +1057,20 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         nettopp arkivert, eller den finnes ikke i boken ennå. Den siste er null
         kilowattimer, ikke forrige måneds total.
         """
-        if self._bok.aktiv_maned == self._current_month:
+        return self._boksum_for(self._current_month)
+
+    def _boksum_for(self, maned: str) -> Manedssum:
+        """Bokens sum for en navngitt måned, aktiv eller arkivert.
+
+        En bok som ennå ikke har bokført noe, fører ingen måned, men et
+        migreringsflagg på den gjelder måneden den skal begynne å føre.
+        """
+        if self._bok.aktiv_maned == maned:
             return self._bok.maanedssum()
-        arkivert = self._bok.arkiverte_maneder().get(self._current_month)
-        return arkivert if arkivert is not None else Manedssum(maned=self._current_month)
+        arkivert = self._bok.arkiverte_maneder().get(maned)
+        if arkivert is not None:
+            return arkivert
+        return Manedssum(maned=maned, ufullstendig=self._bok.aktiv_maned is None and self._bok.ufullstendig)
 
     def _aapningsbalanse(self) -> ConsumptionData:
         """Månedsforbruket som ikke ligger i boken (kontrakt D).
@@ -1234,6 +1377,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             endret = True
         if endret:
             self._etterbokfor_lukket_fastledd(now, berorte)
+            self._oppdater_lukket_datakvalitet(forrige_maned)
             if forrige_maned == januar(_aware(now)):
                 self._korriger_januar(_aware(now))
         return endret
@@ -1306,6 +1450,127 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._previous_month_cost += belop - self._previous_month_kapasitetsledd
         self._previous_month_kapasitetsledd = belop
         self._previous_month_kapasitetstrinn = beskrivelse
+        if self._previous_month_fastledd_metode is not None:
+            # Grunnlaget følger fastleddet. En måned lukket av en eldre utgave
+            # har ikke noe arkivert grunnlag, og får ikke et halvt et her.
+            tariff = Fastleddtariff.fra_snapshot(snapshot)
+            self._previous_month_toppgrunnlag = self._toppgrunnlag(tariff, daily, weekly)
+            self._previous_month_fastledd_grunnlag_kw = self._grunnlag_kw(tariff, daily, weekly)
+
+    @staticmethod
+    def _grunnlag_kw(
+        tariff: Fastleddtariff,
+        daily: dict[str, DailyMaxEntry],
+        weekly: dict[str, WeeklyMaxEntry],
+    ) -> float | None:
+        """Effekten fastleddet ble slått opp med, eller None når kW ikke styrer.
+
+        OV_TREFASE slås opp på sikringsraden. Et snitt av døgnmakser der ville
+        se ut som et grunnlag uten å være det.
+        """
+        if tariff.metode == FASTLEDD_OV_TREFASE:
+            return None
+        return fastledd_grunnlag(
+            tariff, (e.kw for e in daily.values()), ((e.kw, e.dato) for e in weekly.values())
+        )
+
+    @staticmethod
+    def _toppgrunnlag(
+        tariff: Fastleddtariff,
+        daily: dict[str, DailyMaxEntry],
+        weekly: dict[str, WeeklyMaxEntry],
+    ) -> list[dict[str, Any]]:
+        """Toppene metoden faktisk bruker, med dato og time.
+
+        Samme utvalg som `fastledd_grunnlag`, så en faktura kan kontrolleres
+        topp for topp: tre døgnmakser for NVE-modellen og UKJENT, én for
+        MND_MAX, de fem høyeste vektede ukestoppene for FEM_VEKTET_ÅR og ingen
+        for OV_TREFASE, der sikringsraden er grunnlaget.
+        """
+        if tariff.metode == FASTLEDD_OV_TREFASE:
+            return []
+        if tariff.metode == FASTLEDD_FEM_VEKTET_AR:
+            vektet = sorted(
+                ((vektet_kw(e.kw, e.dato, tariff.sesongfaktor), e) for e in weekly.values()),
+                key=lambda par: par[0],
+                reverse=True,
+            )[:FEM_VEKTET_ANTALL_TOPPER]
+            return [
+                {"dato": e.dato, "time": e.hour, "kw": e.kw, "vektet_kw": round(kw, 6)} for kw, e in vektet
+            ]
+        antall = 1 if tariff.metode == FASTLEDD_MND_MAX else 3
+        topper = sorted(daily.items(), key=lambda par: par[1].kw, reverse=True)[:antall]
+        return [{"dato": dato, "time": e.hour, "kw": e.kw} for dato, e in topper]
+
+    def _sikringsrad(self) -> dict[str, Any] | None:
+        """Den valgte sikringsraden som fastleddet ble slått opp på, eller None."""
+        if self.fastledd_metode != FASTLEDD_OV_TREFASE:
+            return None
+        valgt = finn_sikringstrinn(self.dso, self.sikringstrinn_valg)
+        if valgt is None:
+            return None
+        nummer, trinn = valgt
+        return {"nummer": nummer, "id": trinn["id"], "label": trinn["label"], "kr_mnd": trinn["kr_mnd"]}
+
+    def _satser_paa_dato(self, dato: date) -> dict[str, Any]:
+        """Satsene uten mva og avgifter slik de gjaldt på en lokal dato."""
+        dag_eks, natt_eks = self._slaa_opp_periode(
+            datetime(dato.year, dato.month, dato.day, tzinfo=OSLO),
+            self._energiledd_perioder_eks,
+            (self.energiledd_dag_eks_mva, self.energiledd_natt_eks_mva),
+        )
+        return {
+            "energiledd_dag_eks_mva": dag_eks,
+            "energiledd_natt_eks_mva": natt_eks,
+            "forbruksavgift_eks_mva": get_forbruksavgift_ved(self.avgiftssone, dato),
+            "enova_eks_mva": get_enova_avgift_ved(dato),
+            "mva_sats": get_mva_sats_ved(self.avgiftssone, dato),
+            "stromstotte_terskel_eks_mva": get_stromstotte_terskel_eks_mva_ved(dato),
+            "norgespris_eks_mva": get_norgespris_eks_mva_ved(dato),
+        }
+
+    def _maanedens_satser(self, maned: str) -> dict[str, Any]:
+        """Satsene ved månedens slutt, og om noen av dem byttet underveis.
+
+        Hver dag i måneden slås opp. En fakturalinje som deler seg i to
+        satser, skal kunne forklares med at satsen byttet, ikke se ut som et
+        avvik i forbruket.
+        """
+        foerste = date.fromisoformat(f"{maned}-01")
+        dager = days_in_month(datetime(foerste.year, foerste.month, 1))
+        per_dag = [self._satser_paa_dato(foerste + timedelta(days=n)) for n in range(dager)]
+        siste = per_dag[-1]
+        return {
+            **siste,
+            "tariffmodus": self.tariffmodus,
+            "sats_byttet": any(satser != siste for satser in per_dag),
+        }
+
+    def _datakvalitet(self, maned: str) -> dict[str, Any]:
+        """Hvor fullstendig bokføringen av måneden er, fra bokens egne summer."""
+        sum_ = self._boksum_for(maned)
+        aar, mnd = (int(del_) for del_ in maned.split("-"))
+        start = datetime(aar, mnd, 1, tzinfo=OSLO)
+        slutt = datetime(aar + 1, 1, 1, tzinfo=OSLO) if mnd == 12 else datetime(aar, mnd + 1, 1, tzinfo=OSLO)
+        return {
+            # Absolutt tid: mars har 743 timer og oktober 745.
+            "timer_i_maaneden": round(sekunder_mellom(start, slutt) / 3600),
+            "bokforte_intervaller": sum_.intervaller,
+            "kwh_uten_pris": sum_.kwh_uten_pris,
+            "kwh_delvis_pris": sum_.kwh_delvis_pris,
+            "avvist_kwh": sum_.avvist_kwh,
+            "avregning_ufullstendig": sum_.ufullstendig,
+        }
+
+    def _oppdater_lukket_datakvalitet(self, maned: str) -> None:
+        """Les datakvaliteten på nytt når en sen hale eller bokens arkivering rører måneden.
+
+        Boken lukker måneden på observasjonstid og coordinatoren på klokken.
+        Det boken fører inn etter at coordinatoren har lukket, hører likevel
+        til måneden.
+        """
+        if self._previous_month_datakvalitet is not None:
+            self._previous_month_datakvalitet = self._datakvalitet(maned)
 
     def _oppdater_lukkede_topper(
         self,
@@ -1740,6 +2005,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._previous_month_avgifter_kr = 0.0
             self._previous_month_stromstotte_kr = 0.0
             self._previous_month_bokforte_kroner = True
+            self._previous_month_fastledd_metode = None
+            self._previous_month_fastledd_grunnlag_kw = None
+            self._previous_month_toppgrunnlag = None
+            self._previous_month_sikringstrinn = None
+            self._previous_month_satser = None
+            self._previous_month_datakvalitet = None
         else:
             self._previous_month_consumption = self._monthly_consumption.copy()
             self._previous_month_name = self._format_month_name(prev_month_date)
@@ -1761,6 +2032,19 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             grunnlag = self._fastledd_grunnlag()
             belop_ukjent = self._fastledd_belop_ukjent(grunnlag)
             self._previous_month_fastledd_grunnlag_bekreftet = not belop_ukjent
+            tariff = self._fastleddtariff()
+            self._previous_month_fastledd_metode = tariff.metode
+            self._previous_month_fastledd_grunnlag_kw = (
+                None if tariff.metode == FASTLEDD_OV_TREFASE else grunnlag
+            )
+            self._previous_month_toppgrunnlag = self._toppgrunnlag(
+                tariff, self._daily_max_power, self._weekly_max_power
+            )
+            self._previous_month_sikringstrinn = self._sikringsrad()
+            self._previous_month_satser = self._maanedens_satser(self._current_month)
+            # Coordinatoren står fortsatt i måneden som lukkes. Boken kan ha
+            # arkivert den allerede eller føre den ennå, og summen er den samme.
+            self._previous_month_datakvalitet = self._datakvalitet(self._current_month)
             # TRE_DØGNMAX_MND, MND_MAX og UKJENT leser bare inneværende måned, så
             # uten målinger finnes det ikke noe grunnlag å arkivere. OV_TREFASE og
             # FEM_VEKTET_ÅR har et beløp uansett (sikringsstørrelse, grunnbeløp).
@@ -1948,6 +2232,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if bokforing.bokfort_kwh > 0 or bokforing.avvist_kwh:
                 dirty = True
             if self._etterbokfor_lukket_maned(now, bokforing):
+                dirty = True
+            lukket_maned = self._arkivert_forrige_maaned(now)
+            if lukket_maned is not None and lukket_maned in bokforing.arkiverte_maneder:
+                # Boken lukket måneden etter coordinatoren. Det som ble avvist
+                # i mellomtiden, hører til måneden og skal stå i kvaliteten.
+                self._oppdater_lukket_datakvalitet(lukket_maned)
                 dirty = True
             # Rullerte boken inne i bokføringen, trenger det ingen egen gren
             # her: `_boksum_for_maaneden` leser arkivet når coordinatoren står
@@ -2312,6 +2602,24 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "previous_month_avgifter_kr": round(self._previous_month_avgifter_kr, 4),
             "previous_month_stromstotte_kr": round(self._previous_month_stromstotte_kr, 4),
             "previous_month_bokforte_kroner": self._previous_month_bokforte_kroner,
+            # Verifiseringsgrunnlaget for fakturaen. Kopier, så ingen som leser
+            # data-dicten kan endre arkivet.
+            "previous_month_fastledd_metode": self._previous_month_fastledd_metode,
+            "previous_month_fastledd_grunnlag_kw": self._rundet(self._previous_month_fastledd_grunnlag_kw, 3),
+            "previous_month_toppgrunnlag": (
+                [dict(topp) for topp in self._previous_month_toppgrunnlag]
+                if self._previous_month_toppgrunnlag is not None
+                else None
+            ),
+            "previous_month_sikringstrinn": (
+                dict(self._previous_month_sikringstrinn) if self._previous_month_sikringstrinn else None
+            ),
+            "previous_month_satser": dict(self._previous_month_satser)
+            if self._previous_month_satser
+            else None,
+            "previous_month_datakvalitet": (
+                dict(self._previous_month_datakvalitet) if self._previous_month_datakvalitet else None
+            ),
             "stromstotte_tak_naadd": kw["stromstotte_max"] == 0
             or kw["monthly_total_kwh"] >= kw["stromstotte_max"],
             "norgespris_over_tak": kw["norgespris_over_tak"],
@@ -2848,6 +3156,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._previous_month_bokforte_kroner = not self._previous_month_name or all(
                         key in data for key in bokforte_komponenter
                     )
+                # Additive nøkler. En fil uten dem gir None, «ikke arkivert».
+                self._les_verifiseringsgrunnlag(data)
                 self._daily_cost = self._validate_float(data.get("daily_cost", 0.0))
                 self._daily_uten_norgespris_sats = self._validate_float(
                     data.get("daily_uten_norgespris_sats")
@@ -3218,6 +3528,23 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.warning("Uleselig historisk fastledd-grunnlag; bruker tilgjengelig eldre historikk")
             return None
 
+    def _les_verifiseringsgrunnlag(self, data: Mapping[str, Any]) -> None:
+        """Last metode, topper, sikringsrad, satser og datakvalitet for forrige måned.
+
+        Hvert felt valideres for seg. Et skadet felt blir None, ikke en
+        delvis verdi: et grunnlag med to av tre topper ser riktig ut og er
+        det ikke.
+        """
+        metode = data.get("previous_month_fastledd_metode")
+        self._previous_month_fastledd_metode = metode if metode in FASTLEDD_METODER else None
+        self._previous_month_fastledd_grunnlag_kw = _ikke_negativ(
+            data.get("previous_month_fastledd_grunnlag_kw")
+        )
+        self._previous_month_toppgrunnlag = _les_toppgrunnlag(data.get("previous_month_toppgrunnlag"))
+        self._previous_month_sikringstrinn = _les_sikringsrad(data.get("previous_month_sikringstrinn"))
+        self._previous_month_satser = _les_satser(data.get("previous_month_satser"))
+        self._previous_month_datakvalitet = _les_datakvalitet(data.get("previous_month_datakvalitet"))
+
     async def async_lagre(self) -> None:
         """Skriv boken til Store utenfor pollen, ved unload og ved stopp.
 
@@ -3274,6 +3601,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "previous_month_avgifter_kr": self._previous_month_avgifter_kr,
             "previous_month_stromstotte_kr": self._previous_month_stromstotte_kr,
             "previous_month_bokforte_kroner": self._previous_month_bokforte_kroner,
+            "previous_month_fastledd_metode": self._previous_month_fastledd_metode,
+            "previous_month_fastledd_grunnlag_kw": self._previous_month_fastledd_grunnlag_kw,
+            "previous_month_toppgrunnlag": self._previous_month_toppgrunnlag,
+            "previous_month_sikringstrinn": self._previous_month_sikringstrinn,
+            "previous_month_satser": self._previous_month_satser,
+            "previous_month_datakvalitet": self._previous_month_datakvalitet,
             "daily_cost": self._daily_cost,
             "daily_uten_norgespris_sats": self._daily_uten_norgespris_sats,
             "current_date": self._current_date,

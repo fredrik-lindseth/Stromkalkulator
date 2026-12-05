@@ -11,11 +11,12 @@ Hver sats for hvert kontrollerte år får én av tre tilstander:
     ført      året står i tabellen i const.py
     venter    året mangler, men står i VENTER_PAA_VEDTAK med hvor vedtaket
               skal leses og en utløpsdato
-    mangler   året mangler, og ingen har skrevet ned at det venter
+    mangler   året mangler, og ingen har skrevet ned at det venter, eller
+              oppføringen har løpt ut
 
 Året som går kontrolleres alltid. Fra 1. november kontrolleres også neste år.
-«Mangler» er en feil for begge. «Venter» er en feil fra året har begynt, eller
-når oppføringen har løpt ut. Exit 0 når ingenting er feil, 1 ellers.
+«Mangler» er en feil for begge. «Venter» er en feil fra året har begynt.
+Exit 0 når ingenting er feil, 1 ellers.
 
 Vakten lister i tillegg unntakene i drift-vakten mot fri-nettleie som løper ut
 innen 30 dager, og sier fra når en ordning nærmer seg sluttåret i forskriften.
@@ -159,7 +160,33 @@ class Venter:
 
 # Ingen oppføring her betyr at ingen har sjekket. Legg inn en oppføring først
 # når kilden er lest og satsen ikke står der ennå. Fjern den når satsen er ført.
-VENTER_PAA_VEDTAK: tuple[Venter, ...] = ()
+#
+# 2027, lest 5. desember 2026: forskrift om strømstønad § 5 har terskel til og
+# med 31. desember 2026, forskrift om Norgespris § 10 har referansepris til
+# 31. desember 2026, og Skatteetatens side for elektrisk kraft har ikke 2027.
+# Statsbudsjettet er til behandling i Stortinget. Forrige endring av § 5 er
+# datert 18. desember 2025, så oppføringene løper ut mandag 21. desember og
+# kildene må leses på nytt da.
+VENTER_PAA_VEDTAK: tuple[Venter, ...] = (
+    Venter(
+        sats="nasjonale_avgifter",
+        aar=2027,
+        vedtak="https://www.skatteetaten.no/satser/elektrisk-kraft/",
+        gyldig_til=date(2026, 12, 21),
+    ),
+    Venter(
+        sats="stromstotte_terskel",
+        aar=2027,
+        vedtak="https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791",
+        gyldig_til=date(2026, 12, 21),
+    ),
+    Venter(
+        sats="norgespris",
+        aar=2027,
+        vedtak="https://lovdata.no/dokument/SF/forskrift/2025-09-08-1790",
+        gyldig_til=date(2026, 12, 21),
+    ),
+)
 
 
 @dataclass(frozen=True)

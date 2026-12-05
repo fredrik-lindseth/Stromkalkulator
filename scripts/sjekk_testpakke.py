@@ -6,12 +6,13 @@ installert på HA. De har driftet fra hverandre før uten at noe fanget det,
 så dette scriptet sammenligner de to og slår opp hver entitetsreferanse i
 pakken mot faktiske states.
 
-Tre ting sjekkes:
+Først sjekkes at de årsbundne verdiene i pakken stemmer med const.py (se
+under). Deretter tre ting mot HA:
 
 1. Filen på HA er byte-identisk med repoets.
 2. Hver entitet pakken refererer til finnes i state-maskinen.
 3. Hver test-sensor pakken definerer står i en grei tilstand, altså ikke FEIL,
-   unavailable eller unknown.
+   SATS MANGLER, unavailable eller unknown.
 
 Exit 0 hvis alt er grønt, 1 ellers.
 
@@ -19,20 +20,31 @@ Bruk:
     python3 scripts/sjekk_testpakke.py
     python3 scripts/sjekk_testpakke.py --states states.json
     python3 scripts/sjekk_testpakke.py --hopp-over-fil
+    python3 scripts/sjekk_testpakke.py --oppdater-aar
 
 `--states` leser en JSON-dump i stedet for å spørre HA, og hopper da over
 filsammenligningen av seg selv. `--hopp-over-fil` gjør det samme mot en
 kjørende HA.
+
+Satsene og helligdagene i pakken skrives ikke for hånd. Hver av dem står på
+en egen `{% set navn = ... %}`-linje, og `--oppdater-aar` skriver dem om fra
+oppslagene i const.py og avslutter uten å kontakte HA. Kjør den når et nytt år
+er ført i const.py, og ved nyttår, så helligdagene dekker inneværende og neste
+år. tests/test_testpakke_aar.py feiler når pakken er ute av takt.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
+import importlib
 import json
 import re
 import subprocess
 import sys
+import types
 import unicodedata
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +55,23 @@ PAKKE = REPO_ROOT / "packages" / "stromkalkulator_test.yaml"
 FJERN_STI = "/config/packages/stromkalkulator_test.yaml"
 SSH_OPTS = ["-o", "IdentitiesOnly=yes"]
 
+# En template i HA ser ikke variabler fra en annen template, så hver template
+# som trenger en årsbundet verdi, setter den selv på en egen linje.
+SET_LINJE = re.compile(
+    r"^(?P<innrykk>[ \t]*)\{% set (?P<navn>[a-z_]+) = (?P<verdi>.+?) %\}[ \t]*$",
+    re.MULTILINE,
+)
+# Satsene er inkl. mva i standardsonen, som er sonen pakken regner i.
+SATSNAVN = ("terskel_per_aar", "forbruksavgift_per_aar", "enova_per_aar")
+FASTE_HELLIGDAGER = "faste_helligdager"
+BEVEGELIGE_HELLIGDAGER = "bevegelige_helligdager"
+AARSBUNDNE_NAVN = (*SATSNAVN, FASTE_HELLIGDAGER, BEVEGELIGE_HELLIGDAGER)
+# Oppslagene i const.py sier om et år er ført. Spennet må bare romme alle år
+# tabellene kan ha.
+SKANNEDE_AAR = range(2020, 2100)
+# Inneværende år og de tre neste, så pakken holder et par nyttår uten ny kjøring.
+HELLIGDAGSAAR = 4
+
 # states('x.y'), state_attr("x.y", ...), is_state('x.y', ...), expand(...)
 REF_MONSTER = re.compile(
     r"""(?:states|state_attr|is_state|is_state_attr|expand|device_id|area_id)\s*\(\s*"""
@@ -50,7 +79,7 @@ REF_MONSTER = re.compile(
 )
 
 # Tilstander som ikke er en bestått test.
-DARLIGE_TILSTANDER = {"FEIL", "unavailable", "unknown", "SENSOR MANGLER"}
+DARLIGE_TILSTANDER = {"FEIL", "unavailable", "unknown", "SENSOR MANGLER", "SATS MANGLER"}
 
 # Samlesensoren i pakken, som rapporterer "X/Y OK".
 SAMLESENSOR = "sensor.test_alle_tester_ok"
@@ -109,6 +138,138 @@ def _strenger(node: Any) -> list[str]:
 
 def refererte_entiteter(pakke: dict[str, Any]) -> set[str]:
     return {treff for tekst in _strenger(pakke) for treff in REF_MONSTER.findall(tekst)}
+
+
+def last_const() -> types.ModuleType:
+    """const.py som en syntetisk pakke, utenom __init__.py, som krever homeassistant."""
+    if "_sk_testpakke" not in sys.modules:
+        pakke = types.ModuleType("_sk_testpakke")
+        pakke.__path__ = [str(REPO_ROOT / "custom_components" / "stromkalkulator")]  # type: ignore[attr-defined]
+        sys.modules["_sk_testpakke"] = pakke
+    return importlib.import_module("_sk_testpakke.const")
+
+
+def sats_for_aar(const: Any, navn: str, aar: int) -> float | None:
+    """Satsen pakken skal ha for `aar`, eller None når året ikke er ført.
+
+    Verdien hentes fra de datostyrte oppslagene, ikke fra tabellene bak dem,
+    så den følger med uansett hvordan årstabellene er organisert.
+    """
+    dag = date(aar, 1, 1)
+    sone = const.AVGIFTSSONE_STANDARD
+    if navn == "terskel_per_aar":
+        if not const.stromstotte_terskel_kjent(dag):
+            return None
+        return round(const.get_stromstotte_terskel_ved(sone, dag), 6)
+    if not const.nasjonale_avgifter_kjent(dag):
+        return None
+    mva = const.get_mva_sats_ved(sone, dag)
+    if navn == "forbruksavgift_per_aar":
+        return round(const.get_forbruksavgift_ved(sone, dag) * (1 + mva), 6)
+    if navn == "enova_per_aar":
+        return round(const.get_enova_avgift_ved(dag) * (1 + mva), 6)
+    raise ValueError(f"ukjent sats: {navn}")
+
+
+def aarsbundne_verdier(const: Any, idag: date) -> dict[str, str]:
+    """Jinja-literalen hver årsbundne linje skal ha, skrevet fra const.py.
+
+    Satsene tar med førte år fra og med i år. Tidligere år brukes ikke av en
+    test som ser på dagens dato.
+    """
+    verdier: dict[str, str] = {}
+    for navn in SATSNAVN:
+        satser: dict[int, float] = {}
+        for aar in SKANNEDE_AAR:
+            sats = sats_for_aar(const, navn, aar) if aar >= idag.year else None
+            if sats is not None:
+                satser[aar] = sats
+        verdier[navn] = repr(satser)
+    verdier[FASTE_HELLIGDAGER] = repr(list(const.HELLIGDAGER_FASTE))
+    verdier[BEVEGELIGE_HELLIGDAGER] = repr(
+        [
+            dag
+            for aar in range(idag.year, idag.year + HELLIGDAGSAAR)
+            for dag in const._bevegelige_helligdager(aar)
+        ]
+    )
+    return verdier
+
+
+def oppdater_aarsbundne(tekst: str, const: Any, idag: date) -> str:
+    """Pakketeksten med hver årsbundne linje skrevet om fra const.py."""
+    verdier = aarsbundne_verdier(const, idag)
+
+    def bytt(treff: re.Match[str]) -> str:
+        navn = treff["navn"]
+        if navn not in verdier:
+            return treff[0]
+        return f"{treff['innrykk']}{{% set {navn} = {verdier[navn]} %}}"
+
+    return SET_LINJE.sub(bytt, tekst)
+
+
+def avvik_i_aarsbundne(tekst: str, const: Any, idag: date) -> list[str]:
+    """Hvor pakkens årsbundne linjer ikke stemmer med const.py.
+
+    Et år i pakken skal ha samme sats som oppslaget for året, og et år const.py
+    har ført fra og med i år, skal stå i pakken. Helligdagene skal være
+    påskeutledet riktig for hvert år de nevner, og dekke inneværende og neste år.
+    """
+    funnet: dict[str, list[str]] = {}
+    for treff in SET_LINJE.finditer(tekst):
+        funnet.setdefault(treff["navn"], []).append(treff["verdi"])
+
+    avvik = [f"{navn} står ikke i pakken" for navn in AARSBUNDNE_NAVN if navn not in funnet]
+
+    for navn in SATSNAVN:
+        for verdi in funnet.get(navn, []):
+            satser = _literal(verdi)
+            if not isinstance(satser, dict):
+                avvik.append(f"{navn} = {verdi} er ikke en tabell over år")
+                continue
+            for aar, sats in sorted(satser.items()):
+                ventet = sats_for_aar(const, navn, aar)
+                if ventet is None:
+                    avvik.append(f"{navn}: {aar} står i pakken, men const.py har ikke ført året")
+                elif abs(float(sats) - ventet) > 1e-9:
+                    avvik.append(f"{navn}: {aar} er {sats} i pakken, const.py gir {ventet}")
+            for aar in SKANNEDE_AAR:
+                if aar >= idag.year and aar not in satser and sats_for_aar(const, navn, aar) is not None:
+                    avvik.append(f"{navn}: {aar} er ført i const.py, men mangler i pakken")
+
+    for verdi in funnet.get(FASTE_HELLIGDAGER, []):
+        if _literal(verdi) != list(const.HELLIGDAGER_FASTE):
+            avvik.append(f"{FASTE_HELLIGDAGER} = {verdi}, const.py har {list(const.HELLIGDAGER_FASTE)}")
+
+    for verdi in funnet.get(BEVEGELIGE_HELLIGDAGER, []):
+        dager = _literal(verdi)
+        if not isinstance(dager, list):
+            avvik.append(f"{BEVEGELIGE_HELLIGDAGER} = {verdi} er ikke en liste")
+            continue
+        per_aar: dict[int, set[str]] = {}
+        for dag in dager:
+            try:
+                per_aar.setdefault(date.fromisoformat(dag).year, set()).add(dag)
+            except (TypeError, ValueError):
+                avvik.append(f"{BEVEGELIGE_HELLIGDAGER}: {dag!r} er ikke en dato")
+        for aar, datoer in sorted(per_aar.items()):
+            ventet = set(const._bevegelige_helligdager(aar))
+            if datoer != ventet:
+                avvik.append(f"{BEVEGELIGE_HELLIGDAGER}: {aar} har {sorted(datoer)}, ventet {sorted(ventet)}")
+        for aar in (idag.year, idag.year + 1):
+            if aar not in per_aar:
+                avvik.append(f"{BEVEGELIGE_HELLIGDAGER} mangler {aar}")
+
+    # Samme avvik i flere templates er ett avvik for den som skal rette det.
+    return list(dict.fromkeys(avvik))
+
+
+def _literal(verdi: str) -> Any:
+    try:
+        return ast.literal_eval(verdi)
+    except (ValueError, SyntaxError):
+        return None
 
 
 def hent_states_fra_ha(host: str) -> dict[str, str]:
@@ -171,7 +332,21 @@ def main() -> int:
         action="store_true",
         help="ikke sammenlign pakkefilen på HA med repoets",
     )
+    parser.add_argument(
+        "--oppdater-aar",
+        action="store_true",
+        help="skriv satsene og helligdagene i pakken fra const.py og avslutt",
+    )
     args = parser.parse_args()
+
+    const = last_const()
+    idag = date.today()
+    if args.oppdater_aar:
+        gammel = PAKKE.read_text(encoding="utf-8")
+        ny = oppdater_aarsbundne(gammel, const, idag)
+        PAKKE.write_text(ny, encoding="utf-8")
+        print("Årsbundne verdier: " + ("oppdatert" if ny != gammel else "uendret"))
+        return 0
 
     pakke = les_pakke(PAKKE)
     definert = definerte_entiteter(pakke)
@@ -183,6 +358,13 @@ def main() -> int:
         states = hent_states_fra_ha(args.host)
 
     problemer: list[str] = []
+
+    # Årsbundne verdier mot const.py, før noe sammenlignes med HA.
+    aarsavvik = avvik_i_aarsbundne(PAKKE.read_text(encoding="utf-8"), const, idag)
+    print(f"Årsbundne verdier: {len(aarsavvik)} avvik fra const.py")
+    for avvik in aarsavvik:
+        problemer.append(f"{avvik} (kjør med --oppdater-aar)")
+        print(f"  AVVIK    {avvik}")
 
     # 1. Filen på HA mot repoets.
     if args.states or args.hopp_over_fil:

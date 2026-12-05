@@ -16,6 +16,15 @@
 # FEILSØKING:
 # - Hvis tester viser "FEIL", sjekk attributtene for å se forventet vs faktisk
 # - Alle tester bruker koordinatorens data, så timing-issues er eliminert
+# - "SATS MANGLER" betyr at pakken ikke har satsen for i år. Integrasjonen
+#   regner da med fjorårets sats og merker det med *_sats_kjent: false.
+#
+# ÅRSBUNDNE VERDIER:
+# Linjene `{% set terskel_per_aar = ... %}`, `forbruksavgift_per_aar`,
+# `enova_per_aar`, `faste_helligdager` og `bevegelige_helligdager` skrives fra
+# const.py med `python3 scripts/sjekk_testpakke.py --oppdater-aar`, ikke for
+# hånd. Satsene er inkl. 25 % mva, altså standardsonen. Kjør scriptet når et
+# nytt år er ført i const.py, og legg pakken ut på nytt.
 #
 # =============================================================================
 
@@ -24,34 +33,40 @@ template:
       # =========================================================================
       # STRØMSTØTTE VALIDERING
       # =========================================================================
-      # Bruker spotpris fra strømstøtte-sensorens attributt for konsistens
-      # Terskel 2026: 77 øre eks. mva × 1.25 = 96.25 øre inkl. mva = 0.9625 NOK/kWh
-      # Historikk: 2024: 91.25 øre, 2025: 93.75 øre, 2026: 96.25 øre
+      # Bruker spotpris fra strømstøtte-sensorens attributt for konsistens.
+      # Terskelen slås opp på året, inkl. mva.
       - name: "Test: Strømstøtte beregning"
         unique_id: stromkalkulator_test_stromstotte
         icon: mdi:calculator-variant-outline
         state: >
+          {% set terskel_per_aar = {2026: 0.9625} %}
+          {% set terskel = terskel_per_aar.get(now().year) %}
+          {% if terskel is none %}SATS MANGLER{% else %}
           {% set spot = state_attr('sensor.stromstotte', 'spotpris') | float(0) %}
-          {% set terskel = 0.9625 %}
           {% set rate = 0.9 %}
           {% set forventet = ([0, (spot - terskel) * rate] | max) | round(4) %}
           {% set faktisk = states('sensor.stromstotte') | float(0) %}
           {% set diff = (forventet - faktisk) | abs %}
-          {% if diff < 0.001 %}OK{% else %}FEIL{% endif %}
+          {% if diff < 0.001 %}OK{% else %}FEIL{% endif %}{% endif %}
         attributes:
           spotpris: "{{ state_attr('sensor.stromstotte', 'spotpris') | float(0) | round(4) }}"
-          terskel: 0.9625
+          terskel: >
+            {% set terskel_per_aar = {2026: 0.9625} %}
+            {{ terskel_per_aar.get(now().year, 'ukjent') }}
           dekningsgrad: "90%"
           forventet_stromstotte: >
+            {% set terskel_per_aar = {2026: 0.9625} %}
+            {% set terskel = terskel_per_aar.get(now().year) %}
             {% set spot = state_attr('sensor.stromstotte', 'spotpris') | float(0) %}
-            {{ ([0, (spot - 0.9625) * 0.9] | max) | round(4) }}
+            {% if terskel is none %}ukjent{% else %}{{ ([0, (spot - terskel) * 0.9] | max) | round(4) }}{% endif %}
           faktisk_stromstotte: "{{ states('sensor.stromstotte') | float(0) | round(4) }}"
           differanse: >
+            {% set terskel_per_aar = {2026: 0.9625} %}
+            {% set terskel = terskel_per_aar.get(now().year) %}
             {% set spot = state_attr('sensor.stromstotte', 'spotpris') | float(0) %}
-            {% set forventet = ([0, (spot - 0.9625) * 0.9] | max) | round(4) %}
             {% set faktisk = states('sensor.stromstotte') | float(0) %}
-            {{ (forventet - faktisk) | abs | round(4) }}
-          formel: "max(0, (spotpris - 0.9625) × 0.90)"
+            {% if terskel is none %}ukjent{% else %}{{ (([0, (spot - terskel) * 0.9] | max) | round(4) - faktisk) | abs | round(4) }}{% endif %}
+          formel: "max(0, (spotpris - terskel) × 0.90)"
           kilde: "https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791"
 
       # =========================================================================
@@ -88,13 +103,10 @@ template:
           {% set weekday = now().weekday() %}
           {% set is_weekend = weekday >= 5 %}
           {% set is_night_hour = hour < 6 or hour >= 22 %}
-          {% set date_mmdd = now().strftime('%m-%d') %}
-          {% set holidays = ['01-01', '05-01', '05-17', '12-25', '12-26'] %}
-          {% set is_fixed_holiday = date_mmdd in holidays %}
-          {# Bevegelige helligdager 2026 #}
-          {% set date_full = now().strftime('%Y-%m-%d') %}
-          {% set moving_holidays_2026 = ['2026-04-02', '2026-04-03', '2026-04-05', '2026-04-06', '2026-05-14', '2026-05-24', '2026-05-25'] %}
-          {% set is_moving_holiday = date_full in moving_holidays_2026 %}
+          {% set faste_helligdager = ['01-01', '05-01', '05-17', '12-25', '12-26'] %}
+          {% set bevegelige_helligdager = ['2026-04-02', '2026-04-03', '2026-04-05', '2026-04-06', '2026-05-14', '2026-05-24', '2026-05-25', '2027-03-25', '2027-03-26', '2027-03-28', '2027-03-29', '2027-05-06', '2027-05-16', '2027-05-17', '2028-04-13', '2028-04-14', '2028-04-16', '2028-04-17', '2028-05-25', '2028-06-04', '2028-06-05', '2029-03-29', '2029-03-30', '2029-04-01', '2029-04-02', '2029-05-10', '2029-05-20', '2029-05-21'] %}
+          {% set is_fixed_holiday = now().strftime('%m-%d') in faste_helligdager %}
+          {% set is_moving_holiday = now().strftime('%Y-%m-%d') in bevegelige_helligdager %}
           {% set should_be_natt = is_weekend or is_night_hour or is_fixed_holiday or is_moving_holiday %}
           {% set forventet = 'natt' if should_be_natt else 'dag' %}
           {% set faktisk = states('sensor.tariff') %}
@@ -110,10 +122,11 @@ template:
             {% set weekday = now().weekday() %}
             {% set is_weekend = weekday >= 5 %}
             {% set is_night_hour = hour < 6 or hour >= 22 %}
-            {% set date_mmdd = now().strftime('%m-%d') %}
-            {% set holidays = ['01-01', '05-01', '05-17', '12-25', '12-26'] %}
-            {% set is_fixed_holiday = date_mmdd in holidays %}
-            {% set should_be_natt = is_weekend or is_night_hour or is_fixed_holiday %}
+            {% set faste_helligdager = ['01-01', '05-01', '05-17', '12-25', '12-26'] %}
+            {% set bevegelige_helligdager = ['2026-04-02', '2026-04-03', '2026-04-05', '2026-04-06', '2026-05-14', '2026-05-24', '2026-05-25', '2027-03-25', '2027-03-26', '2027-03-28', '2027-03-29', '2027-05-06', '2027-05-16', '2027-05-17', '2028-04-13', '2028-04-14', '2028-04-16', '2028-04-17', '2028-05-25', '2028-06-04', '2028-06-05', '2029-03-29', '2029-03-30', '2029-04-01', '2029-04-02', '2029-05-10', '2029-05-20', '2029-05-21'] %}
+            {% set is_fixed_holiday = now().strftime('%m-%d') in faste_helligdager %}
+            {% set is_moving_holiday = now().strftime('%Y-%m-%d') in bevegelige_helligdager %}
+            {% set should_be_natt = is_weekend or is_night_hour or is_fixed_holiday or is_moving_holiday %}
             {{ 'natt' if should_be_natt else 'dag' }}
           faktisk_tariff: "{{ states('sensor.tariff') }}"
 
@@ -189,27 +202,35 @@ template:
         unique_id: stromkalkulator_test_forbruksavgift
         icon: mdi:lightning-bolt
         state: >
-          {% set forventet = 0.0891 %}  {# 7.13 øre × 1.25 mva #}
+          {% set forbruksavgift_per_aar = {2026: 0.089125} %}
+          {% set forventet = forbruksavgift_per_aar.get(now().year) %}
+          {% if forventet is none %}SATS MANGLER{% else %}
           {% set faktisk = states('sensor.forbruksavgift') | float(0) %}
           {% set diff = (forventet - faktisk) | abs %}
-          {% if diff < 0.001 %}OK{% else %}FEIL{% endif %}
+          {% if diff < 0.001 %}OK{% else %}FEIL{% endif %}{% endif %}
         attributes:
-          forventet_inkl_mva: "0.0891 (7.13 øre × 1.25)"
+          forventet_inkl_mva: >
+            {% set forbruksavgift_per_aar = {2026: 0.089125} %}
+            {{ forbruksavgift_per_aar.get(now().year, 'ukjent') }}
           faktisk: "{{ states('sensor.forbruksavgift') | float(0) | round(4) }}"
-          note: "2026: Flat sats hele året (ingen sesongvariasjon)"
+          note: "Alminnelig sats for året, inkl. 25 % mva"
 
       - name: "Test: Enova-avgift"
         unique_id: stromkalkulator_test_enovaavgift
         icon: mdi:leaf
         state: >
-          {% set forventet = 0.0125 %}  {# 1.0 øre × 1.25 mva #}
+          {% set enova_per_aar = {2026: 0.0125} %}
+          {% set forventet = enova_per_aar.get(now().year) %}
+          {% if forventet is none %}SATS MANGLER{% else %}
           {% set faktisk = states('sensor.enovaavgift') | float(0) %}
           {% set diff = (forventet - faktisk) | abs %}
-          {% if diff < 0.001 %}OK{% else %}FEIL{% endif %}
+          {% if diff < 0.001 %}OK{% else %}FEIL{% endif %}{% endif %}
         attributes:
-          forventet_inkl_mva: "0.0125 (1.0 øre × 1.25)"
+          forventet_inkl_mva: >
+            {% set enova_per_aar = {2026: 0.0125} %}
+            {{ enova_per_aar.get(now().year, 'ukjent') }}
           faktisk: "{{ states('sensor.enovaavgift') | float(0) | round(4) }}"
-          note: "2026: 1.0 øre/kWh eks. mva"
+          note: "Sats for året, inkl. 25 % mva"
 
       # =========================================================================
       # NORGESPRIS VALIDERING

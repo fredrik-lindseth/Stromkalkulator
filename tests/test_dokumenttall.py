@@ -15,9 +15,13 @@ Tellemåten er den samme som [^antall] i docs/galskapen.md beskriver:
 - *nettselskap*: valgbare, der et selskap som er delt i flere prisområder
   (`delt_i`) teller som ett.
 
-Nederst voktes antall entiteter i docs/sensorer.md på samme vis, talt ut av
+Lenger ned voktes antall entiteter i docs/sensorer.md på samme vis, talt ut av
 plattformfilene. Overskriften der sa 53 sensorer mens HA registrerte 50, og
 det er samme slags drift.
+
+Nederst voktes satstabellene i docs/beregninger.md mot oppslagene i const.py
+for hvert år som er ført, og at lenkene til beregninger.md treffer en
+overskrift.
 """
 
 from __future__ import annotations
@@ -25,11 +29,28 @@ from __future__ import annotations
 import ast
 import re
 from collections import Counter
+from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote
 
 import pytest
-from stromkalkulator.const import compute_energiledd_inkl_mva, resolve_avgiftssone
+from stromkalkulator.const import (
+    AVGIFTSSONE_NORD_NORGE,
+    AVGIFTSSONE_STANDARD,
+    AVGIFTSSONE_TILTAKSSONE,
+    compute_energiledd_inkl_mva,
+    get_enova_avgift_ved,
+    get_forbruksavgift_ved,
+    get_mva_sats_ved,
+    get_norgespris_eks_mva_ved,
+    get_norgespris_inkl_mva_ved,
+    get_stromstotte_terskel_eks_mva_ved,
+    get_stromstotte_terskel_ved,
+    nasjonale_avgifter_kjent,
+    resolve_avgiftssone,
+    stromstotte_terskel_kjent,
+)
 from stromkalkulator.dso import (
     DSO_LIST,
     FASTLEDD_TRINNBASERTE,
@@ -37,6 +58,9 @@ from stromkalkulator.dso import (
     finn_kapasitetstrinn,
     hent_fastledd_metode,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ROT = Path(__file__).parent.parent
 
@@ -322,3 +346,197 @@ def test_overskriften_i_sensorer_md_teller_riktig() -> None:
 def test_device_tabellen_stemmer_med_sensor_py(gruppe: str, rad: str) -> None:
     """Hver rad i tabellen telles ut av `sensor.py`, ikke skrevet av for hånd."""
     assert _tall("docs/sensorer.md", rf"\| {rad} +\| (\d+) +\| (\d+) +\|") == PER_DEVICE[gruppe]
+
+
+# ---------------------------------------------------------------------------
+# Satstabellene i docs/beregninger.md
+#
+# Satsene for 2026 sto som håndskrevne tabeller og ville eldes ved nyttår uten
+# at noe sa fra. Her sammenlignes hver rad med de datostyrte oppslagene i
+# const.py for samme år, og årene i dokumentet med årene const.py har ført.
+# Oppslagene brukes, ikke tabellene bak dem, så vakten tåler at årstabellene
+# organiseres om.
+
+BEREGNINGER = "docs/beregninger.md"
+# Oppslagene sier om et år er ført. Spennet må bare romme alle år tabellene kan ha.
+SKANNEDE_AAR = range(2020, 2100)
+SONERAD = {
+    "Standard": AVGIFTSSONE_STANDARD,
+    "Nord-Norge": AVGIFTSSONE_NORD_NORGE,
+    "Tiltakssonen": AVGIFTSSONE_TILTAKSSONE,
+}
+
+
+def _seksjon(sti: str, overskrift: str) -> str:
+    """Teksten under overskriften, fram til neste overskrift på samme eller høyere nivå."""
+    linjer = (ROT / sti).read_text(encoding="utf-8").splitlines()
+    start = next(i for i, linje in enumerate(linjer) if linje.strip() == overskrift)
+    niva = len(overskrift) - len(overskrift.lstrip("#"))
+    slutt = len(linjer)
+    for i in range(start + 1, len(linjer)):
+        treff = re.match(r"^(#+) ", linjer[i])
+        if treff and len(treff.group(1)) <= niva:
+            slutt = i
+            break
+    return "\n".join(linjer[start + 1 : slutt])
+
+
+def _ore(celle: str) -> float:
+    """«7,13 øre» eller «96,25 øre/kWh» som NOK/kWh."""
+    treff = re.fullmatch(r"(\d+(?:,\d+)?) øre(?:/kWh)?", celle.strip())
+    assert treff, f"{celle!r} er ikke et beløp i øre"
+    return float(treff.group(1).replace(",", ".")) / 100
+
+
+def _prosent(celle: str) -> float:
+    treff = re.fullmatch(r"(\d+)%", celle.strip())
+    assert treff, f"{celle!r} er ikke en prosent"
+    return int(treff.group(1)) / 100
+
+
+def _rader(tekst: str) -> list[list[str]]:
+    """Tabellradene i teksten, uten overskriftsrad og skillelinje."""
+    rader = [
+        [celle.strip() for celle in linje.strip().strip("|").split("|")]
+        for linje in tekst.splitlines()
+        if linje.lstrip().startswith("|") and not re.fullmatch(r"\|[\s\-|:]+\|", linje.strip())
+    ]
+    return rader[1:]
+
+
+def _forte_aar(kjent: Callable[[int], bool]) -> set[int]:
+    return {aar for aar in SKANNEDE_AAR if kjent(aar)}
+
+
+def _avgiftsaar_i_dokumentet() -> set[int]:
+    return {
+        int(aar)
+        for aar in re.findall(
+            r"^### Offentlige avgifter (\d{4})$", (ROT / BEREGNINGER).read_text(encoding="utf-8"), re.M
+        )
+    }
+
+
+AVGIFTSAAR = sorted(_forte_aar(lambda aar: nasjonale_avgifter_kjent(date(aar, 1, 1))))
+STOTTEAAR = sorted(_forte_aar(lambda aar: stromstotte_terskel_kjent(date(aar, 1, 1))))
+# Norgespris startet 1. oktober 2025, så året regnes som ført når satsen
+# gjelder på årets siste dag.
+NORGESPRISAAR = sorted(_forte_aar(lambda aar: get_norgespris_eks_mva_ved(date(aar, 12, 31)) is not None))
+
+
+def test_avgiftsaarene_i_beregninger_md_er_de_forte() -> None:
+    """Et år const.py har ført, skal ha tabell, og en tabell skal ha et ført år."""
+    assert AVGIFTSAAR, "const.py har ingen førte avgiftsår"
+    assert _avgiftsaar_i_dokumentet() == set(AVGIFTSAAR)
+
+
+@pytest.mark.parametrize("aar", AVGIFTSAAR)
+def test_avgiftstabellen_i_beregninger_md_folger_const(aar: int) -> None:
+    dag = date(aar, 1, 1)
+    rader = _rader(_seksjon(BEREGNINGER, f"### Offentlige avgifter {aar}"))
+    assert {rad[0] for rad in rader} == set(SONERAD)
+    for sone_navn, forbruksavgift, enova, sum_eks_mva, mva in rader:
+        sone = SONERAD[sone_navn]
+        ventet_forbruksavgift = get_forbruksavgift_ved(sone, dag)
+        ventet_enova = get_enova_avgift_ved(dag)
+        assert _ore(forbruksavgift) == pytest.approx(ventet_forbruksavgift, abs=5e-5), sone_navn
+        assert _ore(enova) == pytest.approx(ventet_enova, abs=5e-5), sone_navn
+        assert _ore(sum_eks_mva) == pytest.approx(ventet_forbruksavgift + ventet_enova, abs=5e-5), sone_navn
+        assert _prosent(mva) == pytest.approx(get_mva_sats_ved(sone, dag)), sone_navn
+
+
+def test_stromstottetabellen_i_beregninger_md_folger_const() -> None:
+    rader = _rader(_seksjon(BEREGNINGER, "## Strømstøtte"))
+    assert sorted(int(rad[0]) for rad in rader) == STOTTEAAR
+    for aar, inkl_mva, eks_mva in rader:
+        dag = date(int(aar), 1, 1)
+        assert _ore(eks_mva) == pytest.approx(get_stromstotte_terskel_eks_mva_ved(dag), abs=5e-5), aar
+        assert _ore(inkl_mva) == pytest.approx(
+            get_stromstotte_terskel_ved(AVGIFTSSONE_STANDARD, dag), abs=5e-5
+        ), aar
+
+
+def test_norgesprisabellen_i_beregninger_md_folger_const() -> None:
+    rader = _rader(_seksjon(BEREGNINGER, "## Norgespris"))
+    assert sorted(int(rad[0]) for rad in rader) == NORGESPRISAAR
+    for aar, eks_mva, sor, nord in rader:
+        dag = date(int(aar), 12, 31)
+        assert _ore(eks_mva) == pytest.approx(get_norgespris_eks_mva_ved(dag), abs=5e-5), aar
+        assert _ore(sor) == pytest.approx(get_norgespris_inkl_mva_ved(AVGIFTSSONE_STANDARD, dag), abs=5e-5), (
+            aar
+        )
+        for sone in (AVGIFTSSONE_NORD_NORGE, AVGIFTSSONE_TILTAKSSONE):
+            assert _ore(nord) == pytest.approx(get_norgespris_inkl_mva_ved(sone, dag), abs=5e-5), (aar, sone)
+
+
+@pytest.mark.parametrize("sti", ["README.md", "README.en.md"])
+def test_readme_har_ingen_satser_som_eldes(sti: str) -> None:
+    """Satsene står i beregninger.md under vakten over. README-ene lenker dit."""
+    assert not re.findall(r"\d+(?:[,.]\d+)? ?(?:øre|ore|NOK/kWh|kr/kWh)\b", _flat(sti))
+
+
+# ---------------------------------------------------------------------------
+# Lenker til docs/beregninger.md
+#
+# Overskriftene der har fått nye navn når satsene ble delt per år. Ankrene andre
+# dokumenter og den publiserte endringsloggen lenker til, skal fortsatt treffe.
+
+
+def _github_anker(overskrift: str) -> str:
+    """Ankeret GitHub lager av en overskrift: små bokstaver, uten tegnsetting, bindestrek for mellomrom."""
+    tekst = re.sub(r"[^\w\- ]", "", overskrift.strip().lower())
+    return tekst.replace(" ", "-")
+
+
+def _ankre(sti: Path) -> set[str]:
+    ankre: set[str] = set()
+    for overskrift in re.findall(r"^#{1,6} (.+?)\s*$", sti.read_text(encoding="utf-8"), re.M):
+        anker = _github_anker(overskrift)
+        nummer = 0
+        kandidat = anker
+        while kandidat in ankre:
+            nummer += 1
+            kandidat = f"{anker}-{nummer}"
+        ankre.add(kandidat)
+    return ankre
+
+
+def _markdownfiler() -> list[Path]:
+    return [
+        sti
+        for sti in ROT.rglob("*.md")
+        if not any(
+            del_.startswith(".") or del_ in {"_private", "node_modules"}
+            for del_ in sti.relative_to(ROT).parts
+        )
+    ]
+
+
+def _lenker_til_beregninger() -> list[tuple[str, str]]:
+    mal = (ROT / BEREGNINGER).resolve()
+    lenker: list[tuple[str, str]] = []
+    for sti in _markdownfiler():
+        for adresse, anker in re.findall(
+            r"\]\(([^)\s#]*beregninger\.md)#([^)\s]+)\)", sti.read_text(encoding="utf-8")
+        ):
+            treffer_filen = (
+                adresse.endswith("/docs/beregninger.md")
+                if adresse.startswith("http")
+                else (sti.parent / adresse).resolve() == mal
+            )
+            if treffer_filen:
+                lenker.append((str(sti.relative_to(ROT)), unquote(anker)))
+    return lenker
+
+
+def test_lenkene_til_beregninger_md_treffer_en_overskrift() -> None:
+    lenker = _lenker_til_beregninger()
+    assert lenker, "fant ingen lenker til beregninger.md, regexen er antagelig ødelagt"
+    ankre = _ankre(ROT / BEREGNINGER)
+    brutte = sorted({(kilde, anker) for kilde, anker in lenker if anker not in ankre})
+    assert not brutte, f"lenker til beregninger.md uten overskrift: {brutte}"
+
+
+def test_ankeret_for_avgiftene_2026_finnes_fortsatt() -> None:
+    """docs/domain-rules.md lenker hit, og overskriften het før «Offentlige avgifter (2026)»."""
+    assert "offentlige-avgifter-2026" in _ankre(ROT / BEREGNINGER)

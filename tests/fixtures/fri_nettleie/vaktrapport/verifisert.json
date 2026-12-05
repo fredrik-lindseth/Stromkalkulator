@@ -1,0 +1,21 @@
+{
+  "dato": "2026-12-05",
+  "fullstendig": false,
+  "status": "verifisert",
+  "exit": 0,
+  "kontrollert": 1,
+  "verifisert": [
+    "bkk"
+  ],
+  "dempet_dsoer": [],
+  "avvik": [],
+  "ufullstendig": [],
+  "dempet": [],
+  "ubrukte_unntak": [
+    {
+      "dso": "bkk",
+      "felt": "natt"
+    }
+  ],
+  "utlopte_unntak": []
+}

@@ -1,0 +1,11 @@
+# Sammenligning mot fri-nettleie for 2026-12-05
+# Toleranse: 0.10 øre/kWh
+# Delvis kjøring: kun bkk
+
+# 6 DSO-er tilgjengelig i fri-nettleie
+
+[OK] bkk                  (bkk                      )
+
+# Sammendrag: 1 verifisert, 0 med avvik, 0 ufullstendig, 0 dempet av unntak
+# 1 unntak treffer ingenting og kan trolig fjernes:
+#   bkk [natt] (gyldig til 2099-01-01)

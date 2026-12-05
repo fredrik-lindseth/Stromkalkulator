@@ -1,0 +1,13 @@
+# Sammenligning mot fri-nettleie for 2027-01-15
+# Toleranse: 0.10 øre/kWh
+# Delvis kjøring: kun bkk
+
+# 6 DSO-er tilgjengelig i fri-nettleie
+
+[X] bkk                  (bkk                      )  dag  28.77 vs  39.68  natt  10.50 vs  15.68
+[K] bkk                  (bkk                      )  fastledd trinn 1: 155 vs 200 kr/mnd
+
+# Sammendrag: 0 verifisert, 1 med avvik, 0 ufullstendig, 0 dempet av unntak
+# Avvik (1): bkk
+# 1 unntak treffer ingenting og kan trolig fjernes:
+#   bkk [natt] (gyldig til 2099-01-01)

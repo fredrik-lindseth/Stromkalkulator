@@ -1,0 +1,35 @@
+# Kilde: kraftsystemet/fri-nettleie tariffer/alut.yml @ 42d18e8dc4bda4c38faf2ecff1ba6129c7712363, CC BY 4.0
+# Utsnitt: perioden(e) 1, 2 av 3 i tariffer, ellers ordrett.
+---
+gln:
+  - '7080010004383'
+kilder:
+  - https://alut.no/nettleie/
+netteier: Alut AS
+sist_oppdatert: '2026-03-07'
+tariffer:
+  - energiledd:
+      grunnpris: 12.1
+    fastledd:
+      metode: OV_TREFASE
+      terskel_inkludert: false
+      terskler:
+        - pris: 3500
+          terskel: 0
+        - pris: 4500
+          terskel: 125
+    gyldig_fra: '2025-07-01'
+    kundegrupper:
+      - husholdning
+      - fritid
+  - energiledd:
+      grunnpris: 12.1
+    fastledd:
+      metode: OV_TREFASE
+      terskel_inkludert: false
+      terskler:
+        - terskel: 0
+          pris: 7000
+    gyldig_fra: '2025-07-01'
+    kundegrupper:
+      - liten_næring

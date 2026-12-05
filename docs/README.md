@@ -12,6 +12,7 @@
 ## Utvikling
 
 - [Bidra med kode eller satser](contributing.md) · [Arkitektur](development.md) · [Tester](testing.md)
+- [Årsskiftet for nasjonale satser](aarsskifte.md)
 - [Domeneregler](domain-rules.md) · [Avregningskontrakt](kontrakter/avregning.md) · [Input og konfigurasjon](kontrakter/input-og-konfig.md)
 - [Verifiserte fakturaer](fakturaer/referanse.md) · [Test beregningsendringer](fakturaer/utviklerkontroll.md) · [Legg til en fakturamåned](fakturaer/neste-maaned-prosedyre.md)
 

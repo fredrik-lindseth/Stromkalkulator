@@ -70,6 +70,8 @@ kapasitetstrinn) krever offisiell kilde og bestått testsuite. Kjør
 å fange pris-drift mot fri-nettleie før du endrer eller committer satser. Den
 sjekker både energiledd og fastledd; avvik i begge feller exit-koden.
 
+Neste års nasjonale satser føres inn etter [årsskifterutinen](docs/aarsskifte.md).
+
 ### Endringslogg og release
 
 Før du skriver eller endrer CHANGELOG/release-noter, endrer versjon eller releaseflyt, eller pusher til main: les og følg [docs/release-notes.md](docs/release-notes.md). Der står skrivereglene, kontrollkommandoene og publiseringsporten. Slupne seksjoner er historikk; push til main kan publisere en release.

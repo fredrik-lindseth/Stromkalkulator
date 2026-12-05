@@ -89,7 +89,7 @@ Endring av enhet med `state_class` utløser et reparasjonsvarsel for statistikke
 
 Se [bidragsveiledningen](contributing.md#oppdatere-priser-pr) for tariffdata og [fakturakontrollen](fakturaer/utviklerkontroll.md) for beregningsendringer.
 
-Nasjonale satser legges inn som en ny linje per år i `const.py`: `_NASJONALE_AVGIFTER_PER_AAR` (forbruksavgift, Enova og mva), `_STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR` og `_NORGESPRIS_EKS_MVA_PER_AAR`. Oppslaget skjer på forbruksdatoen, så en release med neste års satser kan legges ut før nyttår. Legg inn et år først når satsene er vedtatt.
+Nasjonale satser legges inn som en ny linje per år i `const.py`: `_NASJONALE_AVGIFTER_PER_AAR` (forbruksavgift, Enova og mva), `_STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR` og `_NORGESPRIS_EKS_MVA_PER_AAR`. Oppslaget skjer på forbruksdatoen, så en release med neste års satser kan legges ut før nyttår. Legg inn et år først når satsene er vedtatt. Rutinen, kilden for hver sats og kalendervakten som sier fra om et glemt år, står i [årsskiftet for nasjonale satser](aarsskifte.md).
 
 ## Offisielle kilder
 

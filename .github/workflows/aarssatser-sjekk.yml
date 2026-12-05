@@ -1,0 +1,142 @@
+name: Sjekk årssatser
+
+# Kalendervakt for de nasjonale satsene i const.py: forbruksavgift, Enova-påslag,
+# mva, strømstøtteterskel og Norgespris. Fra 1. november sier den fra om neste
+# års satser som mangler, slik at et glemt år fanges før nyttår og ikke av
+# brukerne i januar. Rutinen står i docs/aarsskifte.md.
+#
+# Scriptets exit-kode er signalet:
+#
+#   0  alle satser for de kontrollerte årene er ført, eller venter på vedtak
+#      med en gyldig oppføring før året har begynt
+#   1  minst én sats mangler, eller venter etter at året har begynt
+#
+# Én åpen sak med etiketten «aarssatser» holdes oppdatert med det som mangler,
+# og lukkes av første kjøring der alt er ført. Kjøringer med egen dato er for å
+# prøve vakten og rører ikke saken.
+on:
+  schedule:
+    - cron: "30 6 * * 1" # mandag 06:30 UTC, etter fri-nettleie-vakten
+  workflow_dispatch:
+    inputs:
+      dato:
+        description: "Kontrolldato ÅÅÅÅ-MM-DD (tomt = i dag)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  ETIKETT: aarssatser
+
+jobs:
+  sjekk-aarssatser:
+    name: Sjekk neste års satser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # Bare standardbiblioteket, og ingen nettverkstilgang under kjøringen.
+      - name: Kjør kalendervakten
+        id: sjekk
+        shell: bash
+        env:
+          DATO: ${{ inputs.dato }}
+        run: |
+          ARGS=(--json-ut resultat.json)
+          if [ -n "$DATO" ]; then
+            ARGS+=(--dato "$DATO")
+          fi
+          set +e
+          python scripts/sjekk_aarssatser.py "${ARGS[@]}" 2>&1 | tee rapport.txt
+          KODE="${PIPESTATUS[0]}"
+          set -e
+          echo "kode=$KODE" >> "$GITHUB_OUTPUT"
+          if [ -n "$DATO" ]; then
+            echo "egen_dato=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "egen_dato=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ ! -f resultat.json ]; then
+            echo "::error::Kalendervakten skrev ikke resultat.json (exit $KODE)."
+            exit 1
+          fi
+
+      - name: Skriv sammendrag i kjøringen
+        shell: bash
+        run: |
+          {
+            echo "## Kalendervakten for årssatser: $(jq -r '.status' resultat.json)"
+            echo
+            echo '```'
+            cat rapport.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sørg for at etiketten finnes
+        if: steps.sjekk.outputs.kode != '0' && steps.sjekk.outputs.egen_dato == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create "$ETIKETT" \
+            --color "d93f0b" \
+            --description "Neste års nasjonale satser mangler i const.py" \
+            --force
+
+      # Én sak for alt som mangler. Teksten byttes hver uke, så saken alltid viser
+      # dagens stand, og en kommentar bumper varselet.
+      - name: Opprett eller oppdater saken
+        if: steps.sjekk.outputs.kode != '0' && steps.sjekk.outputs.egen_dato == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          AAR=$(jq -r '[.satser[] | select(.feil) | .aar] | unique | map(tostring) | join(" og ")' resultat.json)
+          TITTEL="Satser for $AAR mangler i const.py"
+          {
+            echo "Kalendervakten fant nasjonale satser som ikke er ført. Rutinen står i [docs/aarsskifte.md]($REPO_URL/blob/main/docs/aarsskifte.md)."
+            echo
+            jq -r '.satser[] | select(.feil) | "- **\(.tittel) \(.aar)**: \(.tilstand). Kilde: \(.kilder | join(", "))\(if .vedtak then ". Vedtaket leses i: \(.vedtak)" else "" end)"' resultat.json
+            echo
+            echo "Før satsen inn med kilde-URL når den er fastsatt i kilden. Er den ikke vedtatt ennå, kan den stå i \`VENTER_PAA_VEDTAK\` i \`scripts/sjekk_aarssatser.py\` med hvor vedtaket skal leses og en utløpsdato. Fra 1. januar demper ventelisten ingenting."
+            echo
+            echo "Kjøring: $RUN_URL"
+            echo
+            echo '```'
+            cat rapport.txt
+            echo '```'
+          } > sak.md
+
+          NR=$(gh issue list --state open --label "$ETIKETT" --json number --jq '.[0].number // empty')
+          if [ -n "$NR" ]; then
+            gh issue edit "$NR" --title "$TITTEL" --body-file sak.md
+            gh issue comment "$NR" --body "Fortsatt ikke ført per $(jq -r '.dato' resultat.json). Kjøring: $RUN_URL"
+          else
+            gh issue create --title "$TITTEL" --label "$ETIKETT" --body-file sak.md
+          fi
+
+      - name: Lukk saken når alt er ført
+        if: steps.sjekk.outputs.kode == '0' && steps.sjekk.outputs.egen_dato == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for NR in $(gh issue list --state open --label "$ETIKETT" --json number --jq '.[].number'); do
+            gh issue comment "$NR" --body "Alle satser for de kontrollerte årene er ført, eller venter på vedtak før året har begynt. Lukker automatisk."
+            gh issue close "$NR"
+          done
+
+      - name: Feil jobben når satser mangler
+        if: steps.sjekk.outputs.kode != '0'
+        run: |
+          echo "::error::Kalendervakten fant satser som mangler. Se saken med etiketten '$ETIKETT'."
+          exit 1

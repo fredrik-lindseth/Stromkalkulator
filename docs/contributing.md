@@ -32,6 +32,23 @@ Energiledd oppgis i NOK/kWh uten mva og avgifter. Kapasitetstrinn oppgis i kr/mn
 },
 ```
 
+### Tariff som gjelder fra en dato
+
+Toppnivået er nettselskapets grunntariff. En tariff som gjelder fra en bestemt dato, kan legges til i den valgfrie listen `tariffversjoner`, med nye versjoner nederst og eldre linjer urørt. En versjon er en hel tariff med de samme tariffeltene som toppnivået, pluss `gyldig_fra` (lokal dato, fra og med) og `kilde`. Felt du utelater, får standardverdien og arves ikke fra versjonen før. Navn, prisområde, URL og avgiftssone dateres ikke. Foreløpig leser beregningen bare toppnivået; versjonene valideres av testene og slås opp i `tariff.py`.
+
+```python
+    "tariffversjoner": [
+        {
+            "gyldig_fra": "ÅÅÅÅ-MM-DD",
+            "kilde": "https://www.eksempelnett.no/nettleiepriser",
+            "kontrollert": "ÅÅÅÅ-MM-DD",  # valgfri: datoen satsene ble kontrollert mot kilden
+            "energiledd_dag_eks_mva": 0.0,
+            "energiledd_natt_eks_mva": 0.0,
+            "kapasitetstrinn": [(0, 0), (float("inf"), 0)],
+        },
+    ],
+```
+
 ## Sesongpriser
 
 Bruk `energiledd_perioder` med `fra` og `til` som `MM-DD` (inklusive) og satsene `dag_eks_mva` og `natt_eks_mva`. Periodene skal følge prislisten og dekke året uten overlapp. En periode fra `11-01` til `04-30` krysser nyttår. Grunnsatsene brukes på datoer uten en aktiv periode.

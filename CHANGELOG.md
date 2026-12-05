@@ -11,10 +11,13 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - Små fall i tellerstanden gir ikke lenger reparasjonsvarsel. Varselet kommer når måleren teller videre fra den lave standen, som ved målerbytte. <!--kort-->
 - En omstart midt i timen endrer ikke lenger timeprisen. Med en måler som bare melder på hel time kunne timen få prisen fra siste kvarter i stedet for snittet av alle fire. Kvarterprisene lagres nå med en gang, og alt lagres når Home Assistant stopper eller integrasjonen lastes på nytt. <!--kort-->
 - Estimert månedskostnad regnes fra tiden som er gått, ikke fra datoen. Før ble den variable delen halvert like etter midnatt den 2. De første seks timene av måneden regnes som seks timer, så én times forbruk ikke ganges opp til en hel måned. [Se beregningen](docs/beregninger.md#månedlige-kostnadssensorer). <!--kort-->
+- Testpakken i `packages/stromkalkulator_test.yaml` slår opp terskel, avgifter og helligdager på året. Før viste den FEIL på bevegelige helligdager etter 2026 og når en ny årssats ble ført. Et år uten vedtatt sats vises som SATS MANGLER. Kopier pakken til Home Assistant på nytt.
 
 ### Lagt til
 
 - Attributtene `stromstotte_sats_kjent` og `avgifter_sats_kjent` er `false` når strømstøtten eller avgiftene er regnet med fjorårets sats fordi årets ikke er lagt inn ennå. [Se sensorene](docs/sensorer.md#strømstøtte). <!--kort-->
+- Nettselskapslisten kan ha tariffversjoner som gjelder fra en dato, og tariffen som gjelder på en dato slås opp i ett felles oppslag. Beregningen bruker fortsatt grunntariffen. [Slik legges en tariff fra en dato inn](docs/contributing.md#tariff-som-gjelder-fra-en-dato).
+- Forrige måned arkiverer nå grunnlaget en fakturakontroll trenger: fastledd-metoden og effektgrunnlaget, toppene metoden bruker med dato og time, valgt sikringsrad, satsene uten mva og avgifter og om en av dem byttet i måneden, og datakvaliteten da måneden ble lukket. Feltene står i diagnostikken. Måneder lukket før oppgraderingen har ikke grunnlaget. [Se avregningskontrakten](docs/kontrakter/avregning.md#forrige-måneds-verifiseringsgrunnlag).
 
 ### Endret
 
@@ -28,6 +31,8 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 - Margin til neste trinn er beskrevet som avstanden fra snittet av månedens tre høyeste døgnmakser til neste trinngrense, ikke hva inneværende time tåler. <!--kort-->
 - Laststyring mot kapasitetstrinn er Effektvakts område. Valg av kjøretidspunkt og prisoptimalisering hører til egne automasjoner. [Se begrensningene](docs/begrensninger.md#strømavtale-og-laststyring).
+- Rutinen for neste års avgifter, strømstøtteterskel og Norgespris står i [årsskiftet for nasjonale satser](docs/aarsskifte.md), med kilde per sats. En ukentlig kalendervakt sier fra fra 1. november om satser som mangler for neste år.
+- Satstabellene for avgifter, strømstøtte og Norgespris har én tabell eller rad per år, og en test holder dem i takt med satsene integrasjonen regner med. [Se avgiftene](docs/beregninger.md#offentlige-avgifter).
 
 ## [1.19.0]
 

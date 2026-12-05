@@ -1168,7 +1168,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Én akkumulator, ikke to. `monthly_cost_kr` og
         `monthly_accumulated_cost_kr` var to veier til samme tall og kunne
-        svare ulikt; nå er de det samme tallet (33f81xu).
+        svare ulikt; nå er de det samme tallet.
         """
         return (
             self._monthly_accumulated_cost_strom
@@ -1646,7 +1646,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         gang, i stedet for et stille hull for de nitten dagene før (K3, funn 5).
 
         Andelen måles i absolutt tid, så mars og oktober er ikke
-        spesialtilfeller (3jebp9g). `belop` er None når fastleddet er ukjent.
+        spesialtilfeller. `belop` er None når fastleddet er ukjent.
         """
         self._monthly_accumulated_cost_kapasitetsledd = fastledd_belop(
             belop, forlopt_andel_av_maaned(_aware(now))
@@ -2149,7 +2149,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Tid siden forrige oppdatering (felles for forbruk og eksport). Målt i
         # absolutt tid: en rett subtraksjon av to tidspunkt med samme
         # tzinfo-objekt måler veggklokke, og da blir ett ekte minutt til seks
-        # ved vår-DST og til null ved høst-DST (3jebp9g).
+        # ved vår-DST og til null ved høst-DST.
         elapsed_hours = 0.0
         if self._last_update is not None:
             elapsed_hours = sekunder_mellom(self._last_update, now) / 3600
@@ -2244,7 +2244,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # i måneden boken lukket, og den aktive boken når den står i den
             # nye. En gren som alltid leste arkivet la forrige måneds total inn
             # som den nye månedens åpning når rulleringen hadde skjedd i en
-            # tidligere poll, uten avlesning (5kfmqty).
+            # tidligere poll, uten avlesning.
             self._monthly_consumption = self._forbruk_fra_boken(aapningsbalanse)
             berorte |= set(bokforing.fordeling)
             dirty |= self._akkumuler_kroner(now, bokforing.fordeling)
@@ -2282,7 +2282,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Månedsskifte: boken har alt bokført den gamle måneden ferdig over, så
         # arkiveringen skjer her, før noe av nåtidssnapshotet regnes. Uten det
         # kunne første juli-snapshot kombinere null kilowattimer med junis trinn
-        # og tak-flagg (2ferkiq).
+        # og tak-flagg.
         current_month_str = now.strftime("%Y-%m")
         if current_month_str != self._current_month:
             await self._handle_month_rollover(now)
@@ -3169,8 +3169,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._validate_float(data.get("monthly_export_revenue", 0.0)),
                 )
                 # `monthly_cost` og `monthly_accumulated_cost` leses ikke: de er
-                # summer av feltene under, og en lagret sum som kan avvike fra
-                # delene sine er nettopp den motstriden 33f81xu handler om.
+                # summer av feltene under, og en lagret sum kunne avvike fra
+                # delene sine.
                 self._monthly_accumulated_cost_strom = self._validate_float(
                     data.get("monthly_accumulated_cost_strom", 0.0)
                 )

@@ -339,7 +339,7 @@ class TestPersonvern:
 
 
 class TestLekkasjeprober:
-    """De fire veiene dommeren fikk plantet data ut gjennom (2j5drs9-c2).
+    """De fire veiene dommeren fikk plantet data ut gjennom.
 
     Ingen av dem går gjennom noe brukeren kan sette i UI-et, men dumpen limes
     inn i en offentlig issue, og da er angrepsflaten alt som havner i JSON-en.

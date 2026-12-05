@@ -848,7 +848,7 @@ class TestDailyCostCorrectness:
         Regresjonstest i to retninger. Den gamle var at avgifter ble telt to
         ganger og strømstøtte trukket fra to ganger. Den nye er at fastleddet
         ikke lenger ganges inn som en kr/kWh-sats: det er et periodebeløp, og
-        dagens andel av det legges til som kroner (33f81xu).
+        dagens andel av det legges til som kroner.
         """
         now = _real_datetime(2026, 4, 9, 12, 0)  # Thursday noon
         later = now + timedelta(minutes=1)

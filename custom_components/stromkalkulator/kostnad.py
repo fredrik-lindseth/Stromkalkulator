@@ -19,7 +19,7 @@ To regler styrer resten:
 Alle beløp er inkl. mva, samme enhet som `spot_price` og
 `NORGESPRIS_INKL_MVA` bruker ellers i integrasjonen (incident 004).
 
-Tak-splitten er kontraktens 234odp5: krysser et intervall taket for
+Tak-splitten: krysser et intervall taket for
 strømstøtte eller Norgespris, deles kilowattimene i én del under og én over
 taket *før* prisen legges på. Det gjelder også det store deltaet som kommer
 inn etter et sensorutfall, der hele timer kan lande i ett intervall.
@@ -255,7 +255,7 @@ def forlopt_andel_av_maaned(naa: datetime) -> float:
     """Hvor stor del av fakturamåneden som er gått, mellom 0 og 1.
 
     Regnet i absolutt tid, så mars (743 timer) og oktober (745 timer) er ikke
-    spesialtilfeller: nevneren er sekundene måneden faktisk har (3jebp9g).
+    spesialtilfeller: nevneren er sekundene måneden faktisk har.
     """
     start, slutt = maanedsvindu(naa)
     lengde = varighet_sekunder(start, slutt)

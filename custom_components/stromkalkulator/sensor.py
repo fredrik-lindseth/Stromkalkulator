@@ -1697,7 +1697,7 @@ class ForrigeMaanedBaseSensor(NettleieBaseSensor):
     nullstilling: uten last_reset bokføres forskjellen mellom to måneders
     snapshot som et delta, og en måned som var lavere enn forrige gir et
     negativt delta i Energy-dashboardet. `last_reset` er derfor starten på
-    *inneværende* måned, som er øyeblikket snapshotet ble byttet (4qba).
+    *inneværende* måned, som er øyeblikket snapshotet ble byttet.
     """
 
     _device_group: str = DEVICE_FORRIGE_MAANED

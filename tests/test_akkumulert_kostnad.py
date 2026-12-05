@@ -159,7 +159,7 @@ class TestMonthReset:
 
         # Juni bokføres ferdig først, så arkiveres den, og deretter bygges
         # juli-snapshotet. Det som står igjen er julis eget første minutt, ikke
-        # junis tall og ikke null (2ferkiq).
+        # junis tall og ikke null.
         assert 0 < c._monthly_accumulated_cost_kapasitetsledd < juni_kap / 100
         # Vinduet 23:59 til 00:01 deles ved månedsgrensen: ett minutt til juni,
         # ett til juli. Juli står derfor på like mye strøm som juni gjorde etter
@@ -296,8 +296,8 @@ class TestStoragePersistence:
             saved_data["monthly_accumulated_cost_energiledd"], abs=1e-10
         )
         # Fastleddet lastes ikke: det regnes av klokken ved hver poll, og en
-        # lagret verdi som kan drifte fra trinnet er nettopp det 33f81xu
-        # handler om. Før første poll står det derfor på null.
+        # lagret verdi kunne drifte fra trinnet. Før første poll står det
+        # derfor på null.
         assert c2._monthly_accumulated_cost_kapasitetsledd == 0.0
         assert c2._monthly_accumulated_cost == pytest.approx(
             saved_data["monthly_accumulated_cost_strom"] + saved_data["monthly_accumulated_cost_energiledd"],

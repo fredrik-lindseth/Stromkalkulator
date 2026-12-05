@@ -10,7 +10,7 @@ spot, ikke til Norgespris.
 Første fiks var å slå av akkumuleringen når `norgespris_over_tak` var sann.
 Den lot fortsatt hele poll-deltaet bli enten helt med eller helt utenfor, etter
 hvor i minuttet grensen falt. Kostnadskjernen deler i stedet kilowattimene i én
-del under og én over taket før prisen legges på (234odp5), så grensen treffer
+del under og én over taket før prisen legges på, så grensen treffer
 på kilowattimen framfor på pollen.
 """
 
@@ -141,7 +141,7 @@ class TestNorgesprisCompensationOverTak:
         # Krysser taket mellom syklus 10 og 11.
         result = _run_minutes(coord_module, coordinator, start, 20)
 
-        # Taket deler kilowattimene, det slår ikke av en bryter (234odp5).
+        # Taket deler kilowattimene, det slår ikke av en bryter.
         # Start 4990 kWh, 20 kWh forbrukt: nøyaktig 10 av dem ligger under
         # 5000-taket og får kompensasjon, de ti andre får ingen.
         # 10 kWh * (0.50 - 2.00) = -15.0 kr.
@@ -189,7 +189,7 @@ class TestNorgesprisCompensationBoundaryCrossing:
         """Den kilowattimen som tar totalen til nøyaktig 5000 ligger under taket.
 
         Taket er en mengde kilowattimer, ikke et tidspunkt. Deltaet deles i én
-        del under og én over taket før prisen legges på (234odp5), så et
+        del under og én over taket før prisen legges på, så et
         pollvindu som krysser grensen blir ikke lenger enten helt med eller helt
         utenfor etter hvor i minuttet grensen falt.
         """

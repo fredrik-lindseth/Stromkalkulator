@@ -55,8 +55,8 @@ class TestMaanedsskifte:
     def test_akkumulert_kostnad_nullstilles_og_flytter_last_reset(self, coord_module, lokal_midnatt):
         """Verdien faller til julis eget minutt og last_reset flytter i samme data-dict.
 
-        Ikke helt til null: rulleringen skjer nå før nåtidssnapshotet bygges
-        (2ferkiq), så juli-dicten viser juli, og det første minuttet av juli har
+        Ikke helt til null: rulleringen skjer nå før nåtidssnapshotet bygges,
+        så juli-dicten viser juli, og det første minuttet av juli har
         både forbruk og sin andel av fastleddet. Poenget for last_reset er det
         samme: tallet er en ny måneds tall, ikke junis.
         """
@@ -207,7 +207,7 @@ class TestPeriodestart:
 
 
 class TestForrigeMaanedSnapshot:
-    """Snapshotet av en avsluttet måned byttes ved månedsskiftet (4qba).
+    """Snapshotet av en avsluttet måned byttes ved månedsskiftet.
 
     For statistikk-kompilatoren er byttet en nullstilling: uten last_reset
     bokføres forskjellen mellom to måneders snapshot som et delta, og en måned

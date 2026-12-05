@@ -311,8 +311,8 @@ stien, og det er nettopp den som ikke er polltidsuavhengig (C2.6).
   `avregning_avvist_kwh`.
 
 Fastledd (kapasitetsledd) er ikke energi og hører ikke hjemme i et avregnet
-intervall. Det akkumuleres over tid mot en egen NOK-per-periode-flate og
-avstemmes i sak 33f81xu.
+intervall. Det akkumuleres over tid mot en egen NOK-per-periode-flate, se
+[Fastledd](#fastledd).
 
 ## C. Invarianter og fordelingsregel
 

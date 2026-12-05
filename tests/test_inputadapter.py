@@ -129,7 +129,7 @@ class TestEnhetsoppslag:
         assert _les(1.2, EFFEKT, enhet="NOK/kWh").grunn == "feil_dimensjon"
 
     def test_bare_kroner_i_prisfeltet_er_feil_dimensjon(self):
-        """Den ekte feilen fra 34qzbh: en kr-totalsensor pekt inn som spotpris."""
+        """Den ekte feilen: en kr-totalsensor pekt inn som spotpris."""
         assert _les(877.5, SPOTPRIS, enhet="kr").grunn == "feil_dimensjon"
 
     def test_kroner_per_maaned_er_feil_dimensjon(self):

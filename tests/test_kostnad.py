@@ -91,7 +91,7 @@ def _intervall(kwh, *, pris_eks_mva=1.00, tariff=Tariff.DAG, start=None):
 
 
 class TestTakgrense:
-    """Taket deler kilowattimene, det slår ikke av en bryter (234odp5)."""
+    """Taket deler kilowattimene, det slår ikke av en bryter."""
 
     def test_eksakt_takgrense_deler_intervallet(self):
         """Et intervall som krysser taket prises halvt under og halvt over."""
@@ -256,7 +256,7 @@ class TestFastleddErPeriodebelop:
 
 
 class TestSommertid:
-    """Absolutt tid, ikke veggklokke (3jebp9g)."""
+    """Absolutt tid, ikke veggklokke."""
 
     def test_mars_har_743_timer(self):
         start, slutt = maanedsvindu(datetime(2026, 3, 15, tzinfo=OSLO))
@@ -299,7 +299,7 @@ class TestSommertid:
 #: Navn som bærer et fastledd fordelt ut per kilowattime. Tallene finnes for
 #: visning: de forteller hva timen koster akkurat nå. Ganges et av dem med noe
 #: som helst, er resultatet kroner regnet fra et per-kWh-fastledd, og det er
-#: nettopp dimensjonsfeilen 33f81xu handler om. `total_price`-familien er med
+#: en dimensjonsfeil. `total_price`-familien er med
 #: fordi summene har `fastledd_per_kwh` i seg.
 FASTLEDD_PER_KWH_NAVN = (
     "fastledd_per_kwh",
@@ -383,7 +383,7 @@ class TestMinuttpoll:
         """`monthly_cost_kr` og `monthly_accumulated_cost_kr` er samme tall.
 
         De var to veier til samme beløp og kunne svare ulikt. Nå er det én
-        bok, og begge feltene leser den (33f81xu).
+        bok, og begge feltene leser den.
         """
         coord, _ = _coordinator(coord_module)
         start = _real_datetime(2026, 6, 15, 12, 0)
@@ -515,7 +515,7 @@ class TestTrinnskifte:
 
 
 class TestForstePollEtterManedsskifte:
-    """Alle månedsfelt skal peke på samme måned (2ferkiq)."""
+    """Alle månedsfelt skal peke på samme måned."""
 
     def test_alle_maanedsfelt_peker_paa_juli(self, coord_module):
         coord, _ = _coordinator(coord_module)
@@ -1080,7 +1080,7 @@ class TestGjennomCoordinator:
 
 
 class TestSommertidGjennomCoordinator:
-    """`elapsed_hours` måler absolutt tid over begge skiftene (3jebp9g).
+    """`elapsed_hours` måler absolutt tid over begge skiftene.
 
     De rene funksjonene over er prøvd for seg. Denne går gjennom
     coordinatoren, for det var der veggklokkesubtraksjonen sto: med den gir

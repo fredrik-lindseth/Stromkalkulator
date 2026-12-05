@@ -572,11 +572,11 @@ class TestForkastetDelta:
         assert plassholdere["sensor"] == "sensor.tpi"
         assert "15.06.2026" in plassholdere["forrige"]
 
-    def test_plassholderen_peker_paa_forrige_avlesning(self, coord_module):
-        """O3: hovedtilfellet er comebacket etter et langt utfall, ikke ett minutt.
+    def test_comeback_etter_langt_utfall_bokfores_uten_varsel(self, coord_module):
+        """08.08.2026 sto telleren vår på samme tall i 237 timer mens måleren gikk videre.
 
-        08.08.2026 sto telleren vår på samme tall i 237 timer mens måleren gikk
-        videre. Varselet skal si hva spranget måles fra.
+        145,4 kWh på ti døgn er 0,6 kW i snitt. Det er forbruket fra utfallet,
+        og det skal inn i månedstallene framfor å forkastes.
         """
         benk = Sensorbenk()
         coord = _lag_coordinator(coord_module, benk)
@@ -587,7 +587,30 @@ class TestForkastetDelta:
         _poll(coord_module, coord, start + timedelta(hours=100))
 
         benk.sett("sensor.tpi", 1145.4)
-        _poll(coord_module, coord, datetime(2026, 8, 8, 8, 0))
+        resultat = _poll(coord_module, coord, datetime(2026, 8, 8, 8, 0))
+
+        assert f"energi_delta_forkastet_{coord.entry.entry_id}" not in _issue_ids(coord_module.ir)
+        assert coord._bok.avvist_kwh == 0.0
+        assert coord._bok.sist_observert.value_kwh == 1145.4
+        # Vinduet krysser månedsskiftet, og begge månedene får sin del: 62 av
+        # 238 timer ligger i juli.
+        juli = resultat["previous_month_consumption_total_kwh"]
+        august = resultat["monthly_consumption_total_kwh"]
+        assert juli == pytest.approx(145.4 * 62 / 238, abs=0.01)
+        assert juli + august == pytest.approx(145.4, abs=0.01)
+
+    def test_plassholderen_peker_paa_forrige_avlesning(self, coord_module):
+        """Varselet skal si hva spranget måles fra, også når det er timer siden."""
+        benk = Sensorbenk()
+        coord = _lag_coordinator(coord_module, benk)
+        start = datetime(2026, 7, 29, 10, 0)
+        _poll(coord_module, coord, start)
+
+        benk.sett("sensor.tpi", "unavailable")
+        _poll(coord_module, coord, start + timedelta(minutes=30))
+
+        benk.sett("sensor.tpi", 2500.0)
+        _poll(coord_module, coord, start + timedelta(hours=2))
 
         kall = next(
             k
@@ -597,16 +620,60 @@ class TestForkastetDelta:
         plassholdere = kall.kwargs["translation_placeholders"]
         assert plassholdere["forrige"] == "29.07.2026 kl. 10:00"
 
-    def test_negativt_sprang_gir_issue(self, coord_module):
+    def test_fall_alene_gir_ikke_issue(self, coord_module):
+        """Et fall kan være et hikk som retter seg. Da er det ingenting å kvittere for."""
+        benk = Sensorbenk()
+        coord = _lag_coordinator(coord_module, benk)
+        start = datetime(2026, 6, 15, 12, 0)
+        _poll(coord_module, coord, start)
+        for_fallet = coord._bok.sist_observert.value_kwh
+
+        benk.sett("sensor.tpi", 12.0)
+        _poll(coord_module, coord, start + timedelta(minutes=1))
+        benk.sett("sensor.tpi", for_fallet + 0.02)
+        _poll(coord_module, coord, start + timedelta(minutes=2))
+
+        assert f"energi_delta_forkastet_{coord.entry.entry_id}" not in _issue_ids(coord_module.ir)
+
+    def test_hikk_forgifter_ikke_dognmaks_og_kapasitetstrinn(self, coord_module):
+        """1000,05 til 950 og tilbake: 50 kWh i ett minutt ville gitt 50 kW døgnmaks.
+
+        Døgnmaksen er den høyeste timen, og kapasitetstrinnet følger snittet av
+        de tre høyeste døgnene. Ett slikt minutt setter trinnet for hele måneden.
+        """
         benk = Sensorbenk()
         coord = _lag_coordinator(coord_module, benk)
         start = datetime(2026, 6, 15, 12, 0)
         _poll(coord_module, coord, start)
 
+        for minutt, stand in ((1, 1000.05), (2, 950.0), (3, 1000.07)):
+            benk.sett("sensor.tpi", stand)
+            resultat = _poll(coord_module, coord, start + timedelta(minutes=minutt))
+
+        assert resultat["monthly_consumption_total_kwh"] == pytest.approx(0.07, abs=1e-6)
+        assert resultat["avg_top_3_kw"] < 1.0
+        assert resultat["kapasitetstrinn_nummer"] == 1
+        assert coord._bok.avvist_kwh == 0.0
+
+    def test_bekreftet_maalerreset_gir_issue_med_fallet(self, coord_module):
+        """Teller måleren videre fra den lave standen, mangler forbruket rundt fallet."""
+        benk = Sensorbenk()
+        coord = _lag_coordinator(coord_module, benk)
+        start = datetime(2026, 6, 15, 12, 0)
+        _poll(coord_module, coord, start)
+        for_fallet = coord._bok.sist_observert.value_kwh
+
         benk.sett("sensor.tpi", 12.0)
         _poll(coord_module, coord, start + timedelta(minutes=1))
+        benk.sett("sensor.tpi", 12.3)
+        _poll(coord_module, coord, start + timedelta(minutes=2))
 
-        assert f"energi_delta_forkastet_{coord.entry.entry_id}" in _issue_ids(coord_module.ir)
+        kall = next(
+            k
+            for k in coord_module.ir.async_create_issue.call_args_list
+            if k.args[2] == f"energi_delta_forkastet_{coord.entry.entry_id}"
+        )
+        assert kall.kwargs["translation_placeholders"]["kwh"] == f"{12.0 - for_fallet:.1f}"
 
     def test_forkastet_delta_stopper_ikke_frossen_klokken(self, coord_module):
         """Et kastet sprang er ikke forbruk, så det skal ikke telle som økning."""

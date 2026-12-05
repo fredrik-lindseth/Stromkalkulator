@@ -56,6 +56,8 @@ Toppforbruk #1-3 har attributtene `dato` (YYYY-MM-DD) og `time` (0-23).
 
 **Kapasitetsvarsel** slår inn ved valgt margin til neste trinn. Standard er 2,0 kW, justerbart under **Configure**.
 
+**Margin til neste trinn** er avstanden fra snittet av månedens tre høyeste døgnmakser til neste trinngrense, ikke hvor mye mer inneværende time tåler.
+
 Kapasitetstrinn bærer `fastledd_metode` (nettselskapets modell) og `fastledd_grunnlag_kw` (kW-verdien den modellen faktisk slår opp med). For de 69 oppføringene som bruker NVE-modellen er `fastledd_grunnlag_kw` det samme som `gjennomsnitt_kw`. To attributter dukker opp bare når de gjelder:
 
 | Attributt                   | Når                                                         |
@@ -83,6 +85,8 @@ For Alut og Netera velger du hovedsikring i oppsettet. Fjellnett har et løpende
 | _(valgfri)_ Forbruksavgift       | NOK/kWh | Elavgift inkl. mva                        |
 | _(valgfri)_ Enovaavgift          | NOK/kWh | Enova-avgift inkl. mva                    |
 
+Forbruksavgift, Enova-avgift og mva slås opp på datoen forbruket gjelder, så desemberforbruket regnes med årets satser også etter at neste års er lagt inn. Står ikke årets satser i integrasjonen ennå, regnes det videre med siste verifiserte år, og attributtet `avgifter_sats_kjent` er `false`. Det står på avgiftssensorene over, på «Månedlig avgifter», «Månedlig nettleie total», «Totalpris inkl. avgifter», «Total strømpris etter støtte» og «Strømpris per kWh (etter støtte)».
+
 ## Strømstøtte
 
 | Sensor                                       | Enhet   | Beskrivelse                                                                                                                                                             |
@@ -94,6 +98,8 @@ For Alut og Netera velger du hovedsikring i oppsettet. Fjellnett har et løpende
 | Strømstøtte aktiv nå (binary_sensor)         | on/off  | På når spotpris er over terskel                                                                                                                                         |
 | Strømstøtte gjenstående kWh                  | kWh     | Hvor mye av månedens støtte-tak som er igjen (bolig=5000, fritidsbolig=0)                                                                                               |
 | _(valgfri)_ Strømpris per kWh (etter støtte) | NOK/kWh | Som "Strømpris per kWh", men med støtte trukket fra                                                                                                                     |
+
+Terskelen slås opp på datoen forbruket gjelder. For et år der terskelen ikke er lagt inn ennå, regnes støtten med siste verifiserte terskel, og attributtet `stromstotte_sats_kjent` er `false`. Det står på strømstøttesensorene over, unntatt «Strømstøtte aktiv nå» og «Strømstøtte gjenstående kWh», og på «Månedlig strømstøtte» og «Månedlig nettleie total». «Forrige måned nettleie» har begge flaggene for måneden den viser. Norgespris har ingen slik reserve: uten vedtatt sats er Norgespris-beløpene ukjente, med `norgespris_sats_kjent` satt til `false`.
 
 ## Norgespris
 
@@ -126,7 +132,7 @@ Attributter på "Månedlig forbruk totalt": `dag_kwh`, `natt_kwh`, `dag_pct`, `n
 | ----------------------------------- | ----- | ------------------------------------------------------- |
 | Månedlig nettleie total             | NOK   | Bokført nettleie med avgifter, fratrukket strømstøtte                |
 | Dagens kostnad                      | NOK   | Akkumulert kostnad siden midnatt                        |
-| Estimert månedskostnad              | NOK   | Prognose for hele måneden, basert på forbruket hittil   |
+| Estimert månedskostnad              | NOK   | Prognose for hele måneden: bokført hittil delt på forløpt andel av måneden, pluss fastleddet |
 | Norgespris besparelse               | NOK   | Akkumulert besparelse/tap vs alternativ avtale          |
 | Norgespris-kompensasjon             | NOK   | Akkumulert (norgespris - spotpris) × kWh denne måneden  |
 | _(valgfri)_ Månedlig nettleie       | NOK   | Bokført energiledd, avgifter og fastledd hittil          |

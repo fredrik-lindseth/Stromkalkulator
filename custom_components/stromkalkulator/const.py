@@ -1,6 +1,7 @@
 """Constants for Strømkalkulator integration."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Final, cast
 
@@ -185,14 +186,27 @@ def get_stromstotte_terskel(avgiftssone: str) -> float:
 
 
 def get_stromstotte_terskel_eks_mva_ved(lokal_dato: date) -> float:
-    """Returnerer siste verifiserte terskel på datoen i Europe/Oslo."""
-    aar = max((aar for aar in _STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR if aar <= lokal_dato.year), default=2025)
-    return _STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR[aar]
+    """Terskelen på datoen i Europe/Oslo, med siste verifiserte år som reserve.
+
+    For et år uten oppføring regnes støtten videre med siste verifiserte
+    terskel, og `stromstotte_terskel_kjent` sier at den ikke er bekreftet for
+    året. Støtten kan da fortsatt følges, med et synlig forbehold, i ukene
+    før neste års terskel er lagt inn. Norgespris er annerledes: uten vedtatt
+    sats finnes det ingen pris å regne med, så den blir ukjent.
+    """
+    return _STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR[
+        _naermeste_aar(_STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR, lokal_dato.year)
+    ]
+
+
+def stromstotte_terskel_kjent(lokal_dato: date) -> bool:
+    """Om terskelen for forbruksdatoens år står i tabellen."""
+    return lokal_dato.year in _STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR
 
 
 def get_stromstotte_terskel_ved(avgiftssone: str, lokal_dato: date) -> float:
     """Returnerer datostyrt terskel i NOK/kWh inkl. avgiftssonens mva."""
-    return get_stromstotte_terskel_eks_mva_ved(lokal_dato) * (1 + get_mva_sats(avgiftssone))
+    return get_stromstotte_terskel_eks_mva_ved(lokal_dato) * (1 + get_mva_sats_ved(avgiftssone, lokal_dato))
 
 
 # === NORGESPRIS ===
@@ -264,7 +278,7 @@ def get_norgespris_eks_mva_ved(lokal_dato: date) -> float | None:
 def get_norgespris_inkl_mva_ved(avgiftssone: str, lokal_dato: date) -> float | None:
     """Returnerer vedtatt Norgespris med avgiftssonens mva."""
     sats = get_norgespris_eks_mva_ved(lokal_dato)
-    return None if sats is None else sats * (1 + get_mva_sats(avgiftssone))
+    return None if sats is None else sats * (1 + get_mva_sats_ved(avgiftssone, lokal_dato))
 
 
 def get_norgespris_max_kwh(boligtype: str) -> int:
@@ -317,15 +331,108 @@ ENOVA_AVGIFT: Final[float] = 0.01  # 1,0 øre/kWh eks. mva (fast, alle regioner 
 MVA_SATS: Final[float] = 0.25  # 25% mva
 
 
-def get_forbruksavgift(avgiftssone: str) -> float:
-    """Forbruksavgift i NOK/kWh eks. mva. Tiltakssonen har fritak."""
+@dataclass(frozen=True, slots=True)
+class NasjonaleAvgifter:
+    """Avgiftssatsene for ett kalenderår, eks. mva der det gjelder.
+
+    `forbruksavgift` er den alminnelige satsen for husholdninger. Fritaket i
+    tiltakssonen og mva-fritaket i Nord-Norge ligger i oppslagene under, ikke
+    her, for de følger avgiftssonen og ikke året.
+    """
+
+    forbruksavgift: float
+    enova: float
+    mva: float
+
+
+# Satsene slås opp på forbruksdatoen i Europe/Oslo, ikke på klokken pollen står
+# på. Da kan en release med neste års satser installeres i desember uten at
+# desemberforbruket regnes med dem. Et år føres opp først når satsene er
+# vedtatt. 2025 står ikke her: forbruksavgiften det året hadde egen
+# vintersats januar-mars, og en sats per år ville gitt feil tall for de
+# månedene.
+_NASJONALE_AVGIFTER_PER_AAR: Final[dict[int, NasjonaleAvgifter]] = {
+    2026: NasjonaleAvgifter(forbruksavgift=FORBRUKSAVGIFT_ALMINNELIG, enova=ENOVA_AVGIFT, mva=MVA_SATS),
+}
+
+
+def _naermeste_aar(tabell: Mapping[int, object], aar: int) -> int:
+    """Året i tabellen som gjelder for `aar`, eller nærmeste kjente.
+
+    Et år etter tabellens siste får siste verifiserte år, et år før tabellens
+    første får det første. Om året faktisk står i tabellen, sier
+    `_sats_kjent`; reserven er der for at beløpene skal kunne regnes, ikke
+    for å late som satsen er bekreftet.
+    """
+    tidligere = [kjent for kjent in tabell if kjent <= aar]
+    return max(tidligere) if tidligere else min(tabell)
+
+
+def nasjonale_avgifter_ved(lokal_dato: date) -> NasjonaleAvgifter:
+    """Avgiftene for forbruksdatoen, med siste verifiserte år som reserve."""
+    return _NASJONALE_AVGIFTER_PER_AAR[_naermeste_aar(_NASJONALE_AVGIFTER_PER_AAR, lokal_dato.year)]
+
+
+def nasjonale_avgifter_kjent(lokal_dato: date) -> bool:
+    """Om avgiftene for forbruksdatoens år står i tabellen."""
+    return lokal_dato.year in _NASJONALE_AVGIFTER_PER_AAR
+
+
+def _katalogdato() -> date:
+    """Datoen de udaterte oppslagene under regner med.
+
+    Oppsett og reparasjoner viser nettselskapets katalogsats med avgifter, og
+    katalogen er verifisert for `SATSER_GJELDER_AAR`. Avregningen bruker aldri
+    disse, den slår opp på intervallets egen dato.
+    """
+    return date(SATSER_GJELDER_AAR, 1, 1)
+
+
+def get_forbruksavgift_ved(avgiftssone: str, lokal_dato: date) -> float:
+    """Forbruksavgift i NOK/kWh eks. mva på datoen. Tiltakssonen har fritak."""
     if avgiftssone == AVGIFTSSONE_TILTAKSSONE:
         return 0.0
-    return FORBRUKSAVGIFT_ALMINNELIG
+    return nasjonale_avgifter_ved(lokal_dato).forbruksavgift
+
+
+def get_enova_avgift_ved(lokal_dato: date) -> float:
+    """Enova-avgift i NOK/kWh eks. mva på datoen. Lik i alle avgiftssoner."""
+    return nasjonale_avgifter_ved(lokal_dato).enova
+
+
+def get_mva_sats_ved(avgiftssone: str, lokal_dato: date) -> float:
+    """Mva-satsen på datoen. Nord-Norge og tiltakssonen har fritak for husholdninger."""
+    if avgiftssone in (AVGIFTSSONE_NORD_NORGE, AVGIFTSSONE_TILTAKSSONE):
+        return 0.0
+    return nasjonale_avgifter_ved(lokal_dato).mva
+
+
+def get_avgifter_inkl_mva_ved(avgiftssone: str, lokal_dato: date) -> float:
+    """Forbruksavgift og Enova inkl. mva på datoen, i NOK/kWh."""
+    return (get_forbruksavgift_ved(avgiftssone, lokal_dato) + get_enova_avgift_ved(lokal_dato)) * (
+        1 + get_mva_sats_ved(avgiftssone, lokal_dato)
+    )
+
+
+def compute_energiledd_inkl_mva_ved(energiledd_eks_mva: float, avgiftssone: str, lokal_dato: date) -> float:
+    """Energiledd inkl. forbruksavgift, Enova og mva på datoen.
+
+    DSO-tariffer lagres som ren nettleie. Avgiftene og mva legges på her, med
+    satsene for datoen, uten avrunding fra visningen.
+    """
+    forbruksavgift = get_forbruksavgift_ved(avgiftssone, lokal_dato)
+    enova = get_enova_avgift_ved(lokal_dato)
+    mva_sats = get_mva_sats_ved(avgiftssone, lokal_dato)
+    return (energiledd_eks_mva + forbruksavgift + enova) * (1 + mva_sats)
+
+
+def get_forbruksavgift(avgiftssone: str) -> float:
+    """Forbruksavgift i katalogåret, se `_katalogdato`."""
+    return get_forbruksavgift_ved(avgiftssone, _katalogdato())
 
 
 def get_mva_sats(avgiftssone: str) -> float:
-    """Get MVA rate based on avgiftssone.
+    """Mva-satsen i katalogåret, se `_katalogdato`.
 
     Args:
         avgiftssone: One of 'standard', 'nord_norge', 'tiltakssone'
@@ -333,21 +440,12 @@ def get_mva_sats(avgiftssone: str) -> float:
     Returns:
         MVA rate (0.0 or 0.25)
     """
-    # Nord-Norge og tiltakssonen har mva-fritak for husholdninger
-    if avgiftssone in (AVGIFTSSONE_NORD_NORGE, AVGIFTSSONE_TILTAKSSONE):
-        return 0.0
-    return MVA_SATS
+    return get_mva_sats_ved(avgiftssone, _katalogdato())
 
 
 def compute_energiledd_inkl_mva(energiledd_eks_mva: float, avgiftssone: str) -> float:
-    """Energiledd inkl. forbruksavgift, Enova og mva fra eks-mva-base.
-
-    DSO-tariffer lagres som ren nettleie. Vi legger på avgifter og mva her for å
-    få inkl-mva-pris uten avrunding fra display-summering.
-    """
-    forbruksavgift = get_forbruksavgift(avgiftssone)
-    mva_sats = get_mva_sats(avgiftssone)
-    return (energiledd_eks_mva + forbruksavgift + ENOVA_AVGIFT) * (1 + mva_sats)
+    """Energiledd inkl. avgifter og mva i katalogåret, se `_katalogdato`."""
+    return compute_energiledd_inkl_mva_ved(energiledd_eks_mva, avgiftssone, _katalogdato())
 
 
 def les_tariffmodus(data: Mapping[str, Any]) -> str:
@@ -495,12 +593,18 @@ HELLIGDAGER_BEVEGELIGE: Final[list[str]] = (
 UPDATE_INTERVAL_MINUTES: Final[int] = 1
 MAX_POWER_CLAMP_W: Final[int] = 500_000  # 500 kW - reject obviously bad readings
 MAX_ELAPSED_HOURS: Final[float] = 0.1  # 6 min - reject clock jumps in Riemann sum
-# Maks delta per poll på kumulativ energi-sensor (kWh). Større = sannsynligvis
-# meter-bytte eller bug; ignoreres for å unngå hopp i månedsforbruk.
+# Et delta på den kumulative energitelleren er et sprang når det både er større
+# enn MAX_ENERGY_DELTA_KWH og krever høyere snitteffekt enn MAX_SNITTEFFEKT_KW,
+# målt over tiden siden telleren sist økte. Mindre delta bokføres uansett
+# vindu. Snitteffekten er med fordi en ren kWh-grense avviste ekte forbruk etter
+# lang nedetid: 150 kWh etter tre uker uten kontakt er forbruk, 150 kWh på ett
+# minutt er målerbytte eller sensorhikk. Effektgrensen er den effektsensoren
+# har, så energistien avviser ikke noe effektstien slipper gjennom.
 MAX_ENERGY_DELTA_KWH: Final[float] = 100.0
+MAX_SNITTEFFEKT_KW: Final[float] = MAX_POWER_CLAMP_W / 1000
 # Aldersgrensen på baselinen er borte. Den forkastet baselinen til en hytte som
 # sto avslått i en uke, uten å si fra, og gjorde at forbruket i mellomtiden
-# forsvant. Vernet mot det gigantiske spranget er MAX_ENERGY_DELTA_KWH og
+# forsvant. Vernet mot det gigantiske spranget er spranggrensen over og
 # energi_delta_forkastet-varselet, som viser brukeren tallet framfor å kaste det
 # i stillhet. Se docs/kontrakter/input-og-konfig.md §5.
 

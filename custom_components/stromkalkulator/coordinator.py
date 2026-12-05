@@ -55,7 +55,6 @@ from .const import (
     DOMAIN,
     DSO_EGENDEFINERT,
     DSO_LIST,
-    ENOVA_AVGIFT,
     INPUT_ROLLE_EFFEKT,
     INPUT_ROLLE_EKSPORT,
     INPUT_ROLLE_ENERGI,
@@ -64,8 +63,8 @@ from .const import (
     INPUT_UTFALL_GRACE_MINUTTER,
     MAX_ELAPSED_HOURS,
     MAX_ENERGI_FROSSEN_TIMER,
-    MAX_ENERGY_DELTA_KWH,
     MAX_POWER_CLAMP_W,
+    MAX_SNITTEFFEKT_KW,
     MIN_ENERGI_FROSSEN_TIMER,
     STROMSTOTTE_LEVEL,
     STROMSTOTTE_RATE,
@@ -76,8 +75,12 @@ from .const import (
     VAKTHOLD_SPOT_UTLOPT,
     VAKTHOLD_UTFALL,
     compute_energiledd_inkl_mva,
-    get_forbruksavgift,
+    compute_energiledd_inkl_mva_ved,
+    get_avgifter_inkl_mva_ved,
+    get_enova_avgift_ved,
+    get_forbruksavgift_ved,
     get_mva_sats,
+    get_mva_sats_ved,
     get_norgespris_eks_mva_ved,
     get_norgespris_inkl_mva_ved,
     get_norgespris_max_kwh,
@@ -85,6 +88,8 @@ from .const import (
     get_stromstotte_terskel_eks_mva_ved,
     get_stromstotte_terskel_ved,
     les_tariffmodus,
+    nasjonale_avgifter_kjent,
+    stromstotte_terskel_kjent,
 )
 from .dso import (
     FASTLEDD_FEM_VEKTET_AR,
@@ -382,10 +387,11 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     boligtype: str
     energiledd_dag_eks_mva: float
     energiledd_natt_eks_mva: float
-    energiledd_dag: float  # inkl. forbruksavgift, Enova og mva (aktiv sats, oppdateres ved sesongbytte)
+    energiledd_dag: float  # inkl. forbruksavgift, Enova og mva med katalogårets avgifter
     energiledd_natt: float
-    _energiledd_perioder_inkl: list[tuple[str, str, float, float]]  # (fra, til, dag_inkl, natt_inkl)
-    _energiledd_perioder_eks: list[tuple[str, str, float, float]]  # samme, uten avgifter og mva
+    _energiledd_perioder_eks: list[
+        tuple[str, str, float, float]
+    ]  # (fra, til, dag, natt) uten avgifter og mva
     kapasitetstrinn: list[tuple[float, float]]
     fastledd_metode: str
     fastledd_lineaer: FastleddLineaer | None
@@ -432,9 +438,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the coordinator."""
+        # Entryet sendes eksplisitt, slik HA ber om. Det er også det som får
+        # HA til å kalle `async_shutdown` når entryet lastes ut.
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=DOMAIN,
             update_interval=timedelta(minutes=UPDATE_INTERVAL_MINUTES),
         )
@@ -496,15 +505,6 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.energiledd_natt = compute_energiledd_inkl_mva(self.energiledd_natt_eks_mva, self.avgiftssone)
         self._energiledd_perioder_eks = [
             (p["fra"], p["til"], float(p["dag_eks_mva"]), float(p["natt_eks_mva"])) for p in raw_perioder
-        ]
-        self._energiledd_perioder_inkl = [
-            (
-                fra,
-                til,
-                compute_energiledd_inkl_mva(dag, self.avgiftssone),
-                compute_energiledd_inkl_mva(natt, self.avgiftssone),
-            )
-            for fra, til, dag, natt in self._energiledd_perioder_eks
         ]
 
         # Get kapasitetstrinn from DSO
@@ -847,10 +847,10 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return 0.0
         return self._bokfor(avlesning, tidspunkt).bokfort_kwh
 
-    def _bokfor(self, avlesning: Avlesning, now: datetime) -> Bokforing:
+    def _bokfor(self, avlesning: Avlesning, now: datetime, *, sprangsjekket: bool = False) -> Bokforing:
         """Send avlesningen til boken og følg opp utfallet mot brukeren."""
         forrige = self._bok.sist_observert
-        bokforing = self._bok.bokfor(avlesning)
+        bokforing = self._bok.bokfor(avlesning, sprangsjekket=sprangsjekket)
         utfall = bokforing.utfall
 
         if utfall is Utfall.BASELINE and forrige is not None:
@@ -865,22 +865,21 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 avlesning.entity_id,
                 avlesning.value_kwh,
             )
-        elif utfall is Utfall.AVVIST_NEGATIV:
-            _LOGGER.warning(
-                "%s gikk nedover (%.3f -> %.3f). Counter reset? Ignorerer delta.",
+        elif utfall is Utfall.FALL_AVVENTER:
+            # Ikke noe varsel ennå. Retter standen seg ved neste avlesning, var
+            # det et sensorhikk, og da er det ingenting å kvittere for.
+            _LOGGER.info(
+                "%s gikk nedover (%.3f -> %.3f). Venter på neste avlesning før baselinen flyttes.",
                 avlesning.entity_id,
                 forrige.value_kwh if forrige else 0.0,
                 avlesning.value_kwh,
             )
-            self._meld_forkastet_delta(
-                now, avlesning.value_kwh - (forrige.value_kwh if forrige else 0.0), forrige
-            )
         elif utfall is Utfall.AVVIST_SPRANG:
             _LOGGER.warning(
-                "%s delta %.1f kWh > %.0f kWh. Ignorerer som outlier.",
+                "%s delta %.1f kWh krever over %.0f kW i snitt. Ignorerer som sprang.",
                 avlesning.entity_id,
                 bokforing.avvist_kwh,
-                MAX_ENERGY_DELTA_KWH,
+                MAX_SNITTEFFEKT_KW,
             )
             self._meld_forkastet_delta(now, bokforing.avvist_kwh, forrige)
         elif utfall is Utfall.AVVIST_FOR_LANGT_VINDU:
@@ -888,6 +887,16 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "Pollvinduet var lengre enn %s timer. Estimert energi forkastet.",
                 MAX_ELAPSED_HOURS,
             )
+
+        if bokforing.tellerfall_kwh and utfall is not Utfall.AVVIST_SPRANG:
+            # Telleren falt og teller videre fra den lave standen. Forbruket
+            # mellom siste avlesning før fallet og første etter kan ikke måles.
+            _LOGGER.warning(
+                "%s falt %.3f kWh og teller videre derfra. Målerreset eller målerbytte.",
+                avlesning.entity_id,
+                bokforing.tellerfall_kwh,
+            )
+            self._meld_forkastet_delta(now, -bokforing.tellerfall_kwh, forrige)
 
         if bokforing.bokfort_kwh > 0 and not avlesning.er_estimert:
             # Klokken vaktholdet måler frossen teller med. Den syntetiske stien
@@ -952,17 +961,14 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if avlesning is None:
             return []
-        forrige = self._bok.sist_observert
-        if forrige is None or forrige.source_identity != avlesning.source_identity:
+        grunnlag = self._bok.fordelingsgrunnlag(avlesning)
+        if grunnlag is None:
+            # Ny kilde, et fall i tellerstanden eller et sprang. Boken avgjør
+            # det på avlesningen slik måleren ga den, ikke på en del av den.
             return [avlesning]
+        forrige, delta = grunnlag
         fra, til = forrige.observed_at, avlesning.observed_at
         if til <= fra or lokal_maned(fra) == lokal_maned(til):
-            return [avlesning]
-        delta = avlesning.value_kwh if avlesning.er_estimert else avlesning.value_kwh - forrige.value_kwh
-        if delta < 0 or delta > MAX_ENERGY_DELTA_KWH:
-            # Et sprang eller et målerbytte avvises i sin helhet. Delt i to
-            # kunne hver halvdel sluppet under grensen, og da ville avvisningen
-            # avhengt av hvor i måneden spranget lå.
             return [avlesning]
 
         deler: list[Avlesning] = []
@@ -1040,10 +1046,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         lokal = intervall.start_utc.astimezone(OSLO)
         dag_sats, natt_sats = self._get_aktive_energileddsatser(lokal)
-        mva = get_mva_sats(self.avgiftssone)
+        # Avgiftene og mva følger også intervallets dato. Desemberforbruket
+        # regnes med årets satser selv om neste års alt er lagt inn.
+        mva = get_mva_sats_ved(self.avgiftssone, lokal.date())
         return Satser(
             energiledd_inkl_mva=dag_sats if intervall.tariff is Tariff.DAG else natt_sats,
-            avgifter_inkl_mva=(get_forbruksavgift(self.avgiftssone) + ENOVA_AVGIFT) * (1 + mva),
+            avgifter_inkl_mva=get_avgifter_inkl_mva_ved(self.avgiftssone, lokal.date()),
             mva_sats=mva,
             norgespris_inkl_mva=get_norgespris_inkl_mva_ved(self.avgiftssone, lokal.date()),
             stromstotte_terskel=get_stromstotte_terskel_ved(self.avgiftssone, lokal.date()),
@@ -1870,16 +1878,21 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # kan være inntil to timer gammel, mens boken bare får prøver som
         # faktisk kom inn denne pollen. En time uten prøve blir `uten_pris` og
         # telles i `kwh_uten_pris`, den får ikke naboens pris (C2.5, C4).
-        mva_sats_for_spot = get_mva_sats(self.avgiftssone)
+        mva_sats_for_spot = get_mva_sats_ved(self.avgiftssone, _aware(now).date())
         raw_spot = self._read_price_sensor(INPUT_ROLLE_SPOTPRIS)
         eksportpris_endret = False
+        ny_prisrute = False
         if raw_spot is not None:
             prove_eks_mva = (
                 raw_spot / (1 + mva_sats_for_spot)
                 if self.spotpris_inkl_mva and mva_sats_for_spot > 0
                 else raw_spot
             )
-            self._bok.registrer_prisprove(_aware(now), prove_eks_mva)
+            # En prisrute som får sin første prøve lagres med en gang. Med en
+            # teller som bare melder på hel time er rutene det eneste som
+            # skjer i boken mellom timeskiftene, og en omstart før neste
+            # avlesning ville ellers gitt timen bare prisen fra siste kvarter.
+            ny_prisrute = self._bok.registrer_prisprove(_aware(now), prove_eks_mva)
             # Eksportboken lagres når en rute får ny pris, ikke ved hver
             # prøve: samme pris hvert minutt ville skrevet hele filen 1440
             # ganger i døgnet.
@@ -1921,13 +1934,16 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Avlesningen går i boken, som fordeler den over avregningsintervallene
         # etter observasjonstid (C1). Tariffen kommer fra intervallets egen
         # start, ikke fra klokken pollen står på.
-        dirty = eksportpris_endret or korrigert_januar
+        dirty = eksportpris_endret or korrigert_januar or ny_prisrute
         energy_kwh = 0.0
         berorte: set[datetime] = set()
         aapningsbalanse = self._aapningsbalanse()
         avlesning = self._les_avlesning(now, current_power_kw, elapsed_hours)
-        for del_avlesning in self._del_ved_maanedsskifte(avlesning):
-            bokforing = self._bokfor(del_avlesning, now)
+        deler = self._del_ved_maanedsskifte(avlesning)
+        for del_avlesning in deler:
+            # En delt avlesning er alt godkjent som helhet. Spranggrensen kan
+            # ikke måles på delene hver for seg.
+            bokforing = self._bokfor(del_avlesning, now, sprangsjekket=len(deler) > 1)
             energy_kwh += bokforing.bokfort_kwh
             if bokforing.bokfort_kwh > 0 or bokforing.avvist_kwh:
                 dirty = True
@@ -2077,11 +2093,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else strompris_per_kwh_etter_stotte + fastledd_per_kwh
         )
 
-        # Offentlige avgifter (for Energy Dashboard)
-        mva_sats = get_mva_sats(self.avgiftssone)
-        forbruksavgift = get_forbruksavgift(self.avgiftssone)
+        # Offentlige avgifter (for Energy Dashboard), med satsene for i dag
+        idag = _aware(now).date()
+        mva_sats = get_mva_sats_ved(self.avgiftssone, idag)
+        forbruksavgift = get_forbruksavgift_ved(self.avgiftssone, idag)
         forbruksavgift_inkl_mva = forbruksavgift * (1 + mva_sats)
-        enova_inkl_mva = ENOVA_AVGIFT * (1 + mva_sats)
+        enova_inkl_mva = get_enova_avgift_ved(idag) * (1 + mva_sats)
         offentlige_avgifter = forbruksavgift_inkl_mva + enova_inkl_mva
 
         # NB: energiledd fra dso.py inkluderer allerede forbruksavgift + enova
@@ -2185,7 +2202,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ec_total = kw["electricity_company_total"]
         now = kw["now"]
         aktiv_dag, aktiv_natt = self._get_aktive_energileddsatser(now)
-        perioder_meta = self._serialize_perioder()
+        perioder_meta = self._serialize_perioder(now)
         aktiv_periode = self._aktiv_periode_label(now)
         eksportsum: Eksportsum = kw["eksportsum"]
         forrige_eksportsum: Eksportsum = kw["forrige_eksportsum"]
@@ -2194,6 +2211,10 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         forrige_sats_kjent = get_norgespris_inkl_mva_ved(self.avgiftssone, forrige_slutt.date()) is not None
         sats_kjent = kw["norgespris"] is not None
+        # Strømstøtten og avgiftene regnes med siste verifiserte år når året
+        # mangler i tabellen. Flaggene gjør det synlig. En måned ligger alltid
+        # i ett år, så datoen for månedens siste øyeblikk dekker hele måneden.
+        idag = _aware(now).date()
         januar_maned = januar(_aware(now))
 
         return {
@@ -2246,6 +2267,10 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ),
             "norgespris_sats_kjent": sats_kjent,
             "previous_month_norgespris_sats_kjent": forrige_sats_kjent,
+            "stromstotte_sats_kjent": stromstotte_terskel_kjent(idag),
+            "previous_month_stromstotte_sats_kjent": stromstotte_terskel_kjent(forrige_slutt.date()),
+            "avgifter_sats_kjent": nasjonale_avgifter_kjent(idag),
+            "previous_month_avgifter_sats_kjent": nasjonale_avgifter_kjent(forrige_slutt.date()),
             "kwh_uten_norgespris_sats": round(max(0.0, self._monthly_uten_norgespris_sats), 6),
             "previous_month_kwh_uten_norgespris_sats": round(
                 max(0.0, self._previous_month_uten_norgespris_sats), 6
@@ -2458,25 +2483,30 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Fastledd i kr/mnd for et effektgrunnlag: (pris, trinnummer, beskrivelse)."""
         return fastledd_for_grunnlag(self._fastleddtariff(), grunnlag_kw)
 
-    def _serialize_perioder(self) -> list[dict[str, Any]] | None:
+    def _serialize_perioder(self, now: datetime) -> list[dict[str, Any]] | None:
         """Returner energiledd-periodene som dict-liste for sensor-attributter.
 
         Returnerer None hvis DSO ikke har sesongprising. Satser er inkl.
-        avgifter og mva.
+        avgifter og mva, med avgiftene som gjelder i dag.
         """
-        if not self._energiledd_perioder_inkl:
+        if not self._energiledd_perioder_eks:
             return None
+        dato = _aware(now).astimezone(OSLO).date()
+
+        def inkl(eks: float) -> float:
+            return round(compute_energiledd_inkl_mva_ved(eks, self.avgiftssone, dato), 4)
+
         return [
-            {"fra": fra, "til": til, "dag": round(dag, 4), "natt": round(natt, 4)}
-            for fra, til, dag, natt in self._energiledd_perioder_inkl
+            {"fra": fra, "til": til, "dag": inkl(dag), "natt": inkl(natt)}
+            for fra, til, dag, natt in self._energiledd_perioder_eks
         ]
 
     def _aktiv_periode_label(self, now: datetime) -> str | None:
         """Returner "fra-til" for aktiv periode, eller None ved ikke-sesong DSO."""
-        if not self._energiledd_perioder_inkl:
+        if not self._energiledd_perioder_eks:
             return None
         mm_dd = now.strftime("%m-%d")
-        for fra, til, _dag, _natt in self._energiledd_perioder_inkl:
+        for fra, til, _dag, _natt in self._energiledd_perioder_eks:
             if fra <= til:
                 if fra <= mm_dd <= til:
                     return f"{fra} til {til}"
@@ -2530,15 +2560,22 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return fallback
 
     def _get_aktive_energileddsatser(self, now: datetime) -> tuple[float, float]:
-        """Returner (dag, natt) energileddsatser inkl. avgifter for nåværende dato.
+        """Returner (dag, natt) energileddsatser inkl. avgifter for datoen.
 
         For DSO-er med sesongprising slås det opp i `energiledd_perioder`.
-        Faller tilbake til `self.energiledd_dag/natt` hvis ingen periode
-        treffer (skal ikke skje hvis periodene dekker hele året, men er en
-        trygg fallback).
+        Faller tilbake til hovedsatsene hvis ingen periode treffer (skal ikke
+        skje hvis periodene dekker hele året, men er en trygg fallback).
+        Forbruksavgift, Enova og mva legges på med satsene for datoen.
         """
-        return self._slaa_opp_periode(
-            now, self._energiledd_perioder_inkl, (self.energiledd_dag, self.energiledd_natt)
+        dag_eks, natt_eks = self._slaa_opp_periode(
+            now,
+            self._energiledd_perioder_eks,
+            (self.energiledd_dag_eks_mva, self.energiledd_natt_eks_mva),
+        )
+        dato = _aware(now).astimezone(OSLO).date()
+        return (
+            compute_energiledd_inkl_mva_ved(dag_eks, self.avgiftssone, dato),
+            compute_energiledd_inkl_mva_ved(natt_eks, self.avgiftssone, dato),
         )
 
     def _get_energiledd(self, now: datetime) -> float:
@@ -2926,7 +2963,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # Energibaselinen (kontrakt §5). Samme kilde gjenopptar uansett
                 # alder: en hytte som sto avslått i en uke skal få forbruket
                 # sitt fordelt, ikke slettet. Vernet mot det gigantiske spranget
-                # er MAX_ENERGY_DELTA_KWH, som viser brukeren tallet.
+                # er spranggrensen (MAX_ENERGY_DELTA_KWH og MAX_SNITTEFFEKT_KW), som viser
+                # brukeren tallet.
                 #
                 # Alt som ligger lagret fra før 1.17 er en rå sensorverdi uten
                 # kilde og uten enhet. Den forkastes én gang, og neste avlesning
@@ -3179,6 +3217,25 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
             _LOGGER.warning("Uleselig historisk fastledd-grunnlag; bruker tilgjengelig eldre historikk")
             return None
+
+    async def async_lagre(self) -> None:
+        """Skriv boken til Store utenfor pollen, ved unload og ved stopp.
+
+        Pollen lagrer bare når noe er endret som ikke kan regnes ut igjen, og
+        en ny prøve i en prisrute som alt har en, er ikke det. Ved en ordnet
+        avslutning skal også den siste verdien med.
+
+        Har lagret bok ennå ikke blitt lest, er det ingenting å skrive: den
+        tomme tilstanden ville overskrevet boken som ligger på disk.
+        """
+        if not self._store_loaded:
+            return
+        await self._save_stored_data()
+
+    async def async_shutdown(self) -> None:
+        """Stopp pollingen og lagre. HA kaller denne når entryet lastes ut."""
+        await super().async_shutdown()
+        await self.async_lagre()
 
     async def _save_stored_data(self) -> None:
         """Save data to disk."""

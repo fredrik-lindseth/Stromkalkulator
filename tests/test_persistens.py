@@ -308,7 +308,7 @@ class TestEnergiBaselinePersistens:
 
     Aldersgrensen er borte med vilje (kontrakt §5). En hytte som sto avslått i
     en uke skal få forbruket sitt fordelt, ikke slettet; vernet mot det
-    gigantiske spranget er MAX_ENERGY_DELTA_KWH, som viser brukeren tallet.
+    gigantiske spranget er spranggrensen i C1, som viser brukeren tallet.
     """
 
     @staticmethod

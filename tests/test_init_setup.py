@@ -124,6 +124,39 @@ class TestAsyncUnloadEntry:
         hass.config_entries.async_unload_platforms.assert_called_once()
 
 
+class TestLagringVedStopp:
+    """HA laster ikke ut entries ved stopp, så setup lytter selv etter stoppen."""
+
+    def _lytter(self, init_module, hass):
+        kall = [
+            c
+            for c in hass.bus.async_listen_once.call_args_list
+            if c.args[0] is init_module.EVENT_HOMEASSISTANT_STOP
+        ]
+        assert len(kall) == 1, "setup skal lytte én gang etter EVENT_HOMEASSISTANT_STOP"
+        return kall[0].args[1]
+
+    def test_stopp_lagrer_boken(self, init_module):
+        hass = _make_hass()
+        entry = _make_entry()
+        asyncio.run(init_module.async_setup_entry(hass, entry))
+        coordinator = entry.runtime_data
+        coordinator._store_loaded = True
+
+        asyncio.run(self._lytter(init_module, hass)(MagicMock()))
+
+        coordinator._store.async_save.assert_awaited_once()
+
+    def test_lytteren_meldes_av_ved_unload(self, init_module):
+        hass = _make_hass()
+        entry = _make_entry()
+        avmeld = MagicMock()
+        hass.bus.async_listen_once.return_value = avmeld
+        asyncio.run(init_module.async_setup_entry(hass, entry))
+
+        assert any(c.args == (avmeld,) for c in entry.async_on_unload.call_args_list)
+
+
 class TestDSOMigrationInSetup:
     """DSO migration triggers during setup for old DSO keys."""
 

@@ -8,7 +8,7 @@ BKK (NO5), verifisert mot 13 fakturaer, er foreløpig eneste nettselskap med fak
 
 ## Forbruk ved lang nedetid
 
-En kumulativ energiteller kan bevare totalforbruket gjennom et målehull. Fordelingen på timer og tariffer i hullet blir et anslag. Sprang over 100 kWh forkastes, og uten energiteller kan lange målehull gi manglende forbruk. Elhub kan bruke estimerte verdier der dine lokale målinger viser noe annet. [Sammenlign med Elhub.](fakturaer/verifiser-din-faktura.md#sammenlign-med-elhub)
+En kumulativ energiteller kan bevare totalforbruket gjennom et målehull. Fordelingen på timer og tariffer i hullet blir et anslag. Et hopp på mer enn 100 kWh som telleren ikke kan ha levert på den tiden, over 500 kW i snitt, forkastes. Uten energiteller kan lange målehull gi manglende forbruk. Elhub kan bruke estimerte verdier der dine lokale målinger viser noe annet. [Sammenlign med Elhub.](fakturaer/verifiser-din-faktura.md#sammenlign-med-elhub)
 
 ## Prisdekning og historiske kostnader
 
@@ -46,4 +46,4 @@ For plusskunder viser eksportinntekt spotverdien. Avregningen hos leverandøren 
 
 ## Strømavtale og laststyring
 
-Kostnadssensorene beregner kraftkostnad med spotpris, strømstøtte eller Norgespris. Påslag, abonnement og leverandørens avtalehistorikk ligger i strømavtalen. Se [Effektvakt](https://github.com/fredrik-lindseth/hacs-effektvakt) for laststyring.
+Kostnadssensorene beregner kraftkostnad med spotpris, strømstøtte eller Norgespris. Påslag, abonnement og leverandørens avtalehistorikk ligger i strømavtalen. Se [Effektvakt](https://github.com/fredrik-lindseth/hacs-effektvakt) for laststyring mot kapasitetstrinn. Valg av kjøretidspunkt og prisoptimalisering hører til dine egne automasjoner.

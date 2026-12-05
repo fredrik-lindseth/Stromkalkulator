@@ -217,10 +217,14 @@ def _patch_update_coordinator():
         def __class_getitem__(cls, item):
             return cls
 
-        def __init__(self, hass, logger, *, name, update_interval):
+        def __init__(self, hass, logger, *, config_entry=None, name, update_interval):
             self.hass = hass
+            self.config_entry = config_entry
 
         async def async_config_entry_first_refresh(self):
+            pass
+
+        async def async_shutdown(self):
             pass
 
     mod = sys.modules["homeassistant.helpers.update_coordinator"]

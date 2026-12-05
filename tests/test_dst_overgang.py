@@ -458,7 +458,8 @@ class TestLagretTidspunktVisesLokalt:
         na = _real_datetime(*VAR_SONDAG, 3, 30, tzinfo=OSLO)
         coord = self._coord_etter_omstart(coord_module, benk, na, "2026-03-29T00:30:00+00:00")
 
-        benk.sett("sensor.tpi", 1200.0)
+        # Én time siden avlesningen: over 500 kWh for at det skal være et sprang.
+        benk.sett("sensor.tpi", 2000.0)
         _poll(coord_module, coord, na)
 
         plassholdere = self._plassholdere(coord_module, coord)

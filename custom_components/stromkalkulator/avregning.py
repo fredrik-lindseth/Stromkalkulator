@@ -40,6 +40,7 @@ from .const import (
     HELLIGDAGER_FASTE,
     MAX_ELAPSED_HOURS,
     MAX_ENERGY_DELTA_KWH,
+    MAX_SNITTEFFEKT_KW,
     WEEKEND_WEEKDAY_START,
     _bevegelige_helligdager,
 )
@@ -136,6 +137,7 @@ class Utfall(StrEnum):
     FORSINKET = "forsinket"
     AVVIST_NULLVINDU = "avvist_nullvindu"
     AVVIST_NEGATIV = "avvist_negativ"
+    FALL_AVVENTER = "fall_avventer"
     AVVIST_SPRANG = "avvist_sprang"
     AVVIST_FOR_LANGT_VINDU = "avvist_for_langt_vindu"
     AVVIST_ARKIVERT = "avvist_arkivert"
@@ -477,6 +479,8 @@ class Bokforing:
     avvist_kwh: float = 0.0
     fordeling: Mapping[datetime, float] = field(default_factory=dict)
     arkiverte_maneder: tuple[str, ...] = ()
+    #: Hvor langt telleren falt da en målerreset ble bekreftet (C1). 0 ellers.
+    tellerfall_kwh: float = 0.0
 
     @property
     def ble_bokfort(self) -> bool:
@@ -547,6 +551,10 @@ class Prisadapter:
         if staaende is None or (staaende.polltid, staaende.verdi) < (polltid, verdi):
             self._ruter[start] = _Ruteprove(polltid, verdi)
         return start
+
+    def har_prove(self, rutestart: datetime) -> bool:
+        """Om prisruten som starter her alt har en godkjent prøve."""
+        return krev_aware(rutestart, "rutestart") in self._ruter
 
     def ruter_i(self, start_utc: datetime) -> dict[datetime, float]:
         """Rutene med godkjent prøve i avregningsintervallet som starter her.
@@ -672,6 +680,7 @@ class Avregningsbok:
         dso_id: str = "",
         prisadapter: Prisadapter | None = None,
         maks_delta_kwh: float = MAX_ENERGY_DELTA_KWH,
+        maks_snitteffekt_kw: float = MAX_SNITTEFFEKT_KW,
         maks_estimert_vindu_timer: float = MAX_ELAPSED_HOURS,
         ufullstendig: bool = False,
     ) -> None:
@@ -680,6 +689,7 @@ class Avregningsbok:
         self.dso_id = dso_id
         self.pris = prisadapter or Prisadapter()
         self.maks_delta_kwh = maks_delta_kwh
+        self.maks_snitteffekt_kw = maks_snitteffekt_kw
         self.maks_estimert_vindu_timer = maks_estimert_vindu_timer
         self.ufullstendig = ufullstendig
         self._poster: dict[datetime, _Post] = {}
@@ -704,6 +714,15 @@ class Avregningsbok:
         self._sum_delvis = 0.0
         self._ferdige_intervaller = 0
         self._sist_observert: Avlesning | None = None
+        #: En tellerstand under baselinen som venter på bekreftelse (C1).
+        #: Lagres ikke: baselinen står urørt mens fallet venter, så en omstart
+        #: ser bare det samme fallet én gang til.
+        self._fall: Avlesning | None = None
+        #: Sist telleren faktisk økte. Spranggrensen måler snitteffekten herfra,
+        #: ikke fra forrige observasjon: en gjenopprettet tilstand etter omstart
+        #: har ny observasjonstid og uendret stand, og forbruket fra nedetiden
+        #: kommer sekunder senere. Målt over de sekundene er det et sprang.
+        self._sist_okning: datetime | None = None
         self._aktiv_maned: str | None = None
         self._arkiv: dict[str, Manedssum] = {}
         self._avvist_kwh: float = 0.0
@@ -736,27 +755,46 @@ class Avregningsbok:
         utenfor boken. Det er en flytting av utgangspunktet for neste delta,
         ikke en avlesning, så ingen intervaller får energi.
         """
+        self._flytt_baseline(avlesning)
+
+    def _flytt_baseline(self, avlesning: Avlesning | None) -> None:
+        """Start på nytt fra en stand det ikke måles noe delta fram til."""
         self._sist_observert = avlesning
+        self._fall = None
+        self._sist_okning = None
 
     # -- pris --------------------------------------------------------------
 
-    def registrer_prisprove(self, avlest_kl: datetime, verdi: float) -> datetime | None:
-        """Send en prisprøve videre til adapteren (A2.1)."""
+    def registrer_prisprove(self, avlest_kl: datetime, verdi: float) -> bool:
+        """Send en prisprøve videre til adapteren (A2.1).
+
+        Svarer True når prøven ga en prisrute sin første godkjente prøve. Det
+        er da boken har fått noe nytt som må overleve en omstart. En senere
+        prøve i samme rute bytter bare verdien, og adapteren gjør det ved hver
+        poll, så å svare True da ville betydd en skriving i minuttet.
+        """
+        rute = prisrutestart(krev_aware(avlest_kl, "avlest_kl"), self.pris.opplosning_minutter)
+        ny_rute = not self.pris.har_prove(rute)
         rutestart = self.pris.registrer(avlest_kl, verdi)
-        if rutestart is not None:
-            berort = intervallstart(rutestart)
-            self._bygget.pop(berort, None)
-            if berort in self._poster:
-                self._skitne.add(berort)
-        return rutestart
+        if rutestart is None:
+            return False
+        berort = intervallstart(rutestart)
+        self._bygget.pop(berort, None)
+        if berort in self._poster:
+            self._skitne.add(berort)
+        return ny_rute
 
     # -- energi ------------------------------------------------------------
 
-    def bokfor(self, avlesning: Avlesning) -> Bokforing:
+    def bokfor(self, avlesning: Avlesning, *, sprangsjekket: bool = False) -> Bokforing:
         """Bokfør en avlesning etter C1, C2 og C6.
 
         Rekkefølgen på sjekkene er kontraktens: duplikat og forsinket først
         (C2.2 og C2.3), så randtilfellene i C1, så fordelingen.
+
+        `sprangsjekket` settes av den som har delt en godkjent avlesning i
+        flere og legger fram delene. Spranggrensen gjelder avlesningen slik
+        måleren ga den, og en del av den kan ikke måles alene.
         """
         if avlesning.kvalitet is Energikvalitet.AVVIST:
             return Bokforing(Utfall.AVVIST_NULLVINDU)
@@ -764,14 +802,17 @@ class Avregningsbok:
         forrige = self._sist_observert
         if forrige is None or forrige.source_identity != avlesning.source_identity:
             # Ny bok eller ny kilde: deltaet er 0 og baselinen flyttes (C5, K1).
-            self._sist_observert = avlesning
+            self._flytt_baseline(avlesning)
             return Bokforing(Utfall.BASELINE)
 
-        if avlesning.er_samme_som(forrige):
+        # Et fall som venter er den nyeste observasjonen, selv om baselinen
+        # står på standen fra før fallet.
+        nyeste = self._fall or forrige
+        if avlesning.er_samme_som(forrige) or avlesning.er_samme_som(self._fall):
             return Bokforing(Utfall.DUPLIKAT)
-        if avlesning.observed_at < forrige.observed_at:
+        if avlesning.observed_at < nyeste.observed_at:
             return Bokforing(Utfall.FORSINKET)
-        if avlesning.observed_at == forrige.observed_at:
+        if avlesning.observed_at == nyeste.observed_at:
             # Samme observasjonstid, ulik verdi: vinduet har lengde null og kan
             # ikke fordeles (C1). Baselinen står, så neste avlesning måles fra
             # den samme kjente standen.
@@ -779,39 +820,107 @@ class Avregningsbok:
 
         if avlesning.er_estimert:
             return self._bokfor_estimert(forrige, avlesning)
-        return self._bokfor_teller(forrige, avlesning)
+        return self._bokfor_teller(forrige, avlesning, sprangsjekket)
 
-    def _bokfor_teller(self, forrige: Avlesning, avlesning: Avlesning) -> Bokforing:
-        delta = avlesning.value_kwh - forrige.value_kwh
-        if delta < 0:
-            # Målerreset eller kildebytte: ikke bokført, baselinen flyttes (C1).
-            self._sist_observert = avlesning
-            return Bokforing(Utfall.AVVIST_NEGATIV)
-        if delta > self.maks_delta_kwh:
+    def fordelingsgrunnlag(self, avlesning: Avlesning) -> tuple[Avlesning, float] | None:
+        """Avlesningen deltaet måles fra og deltaet selv, eller `None`.
+
+        `None` betyr at avlesningen ikke blir fordelt over intervaller: ny
+        kilde, et fall som venter, eller et sprang. Den som vil dele et vindu
+        før bokføringen spør her, så delingen følger samme regler som boken.
+        """
+        forrige = self._sist_observert
+        if forrige is None or forrige.source_identity != avlesning.source_identity:
+            return None
+        if avlesning.er_estimert:
+            return (forrige, avlesning.value_kwh) if avlesning.value_kwh >= 0 else None
+        vindu_fra = self._sist_okning or forrige.observed_at
+        if self._er_fall(forrige, avlesning):
+            if not self._bekrefter_reset(avlesning):
+                return None
+            assert self._fall is not None
+            forrige = self._fall
+            vindu_fra = forrige.observed_at
+        delta = max(0.0, avlesning.value_kwh - forrige.value_kwh)
+        if self._er_sprang(vindu_fra, avlesning.observed_at, delta):
+            return None
+        return forrige, delta
+
+    @staticmethod
+    def _er_fall(forrige: Avlesning, avlesning: Avlesning) -> bool:
+        """Om standen ligger under baselinen med mer enn flyttallsslakken (C1).
+
+        En stand som er regnet ut på nytt kan lande en avrunding under den
+        lagrede. Det er samme stand, altså et delta på 0, og ikke et fall.
+        """
+        return avlesning.value_kwh < forrige.value_kwh - BEVARING_SLAKK_KWH
+
+    def _bekrefter_reset(self, avlesning: Avlesning) -> bool:
+        """Om telleren har begynt å stige fra standen den falt til (C1)."""
+        return self._fall is not None and avlesning.value_kwh > self._fall.value_kwh
+
+    def _er_sprang(self, fra: datetime, til: datetime, delta: float) -> bool:
+        """Om deltaet er for stort til å være forbruk i vinduet (C1).
+
+        Et lite delta er aldri et sprang. Et stort er det bare når det krever
+        høyere snitteffekt enn en måler kan levere: 120 kWh fordelt på 30 timer
+        er forbruk fra en nedetid, 120 kWh på ett minutt er det ikke.
+        """
+        if delta <= self.maks_delta_kwh:
+            return False
+        timer = varighet_sekunder(fra, til) / 3600
+        return delta > self.maks_snitteffekt_kw * timer
+
+    def _bokfor_teller(
+        self, forrige: Avlesning, avlesning: Avlesning, sprangsjekket: bool = False
+    ) -> Bokforing:
+        if self._er_fall(forrige, avlesning):
+            if not self._bekrefter_reset(avlesning):
+                # Første avlesning under baselinen, eller enda en som ikke har
+                # steget. Det kan være et sensorhikk som retter seg, og flyttes
+                # baselinen nå, blir rettingen bokført som forbruk. Baselinen
+                # står til neste avlesning viser hva det var (C1).
+                self._fall = avlesning
+                return Bokforing(Utfall.FALL_AVVENTER)
+            # Telleren teller videre fra den lave standen. Det er en målerreset
+            # eller et målerbytte, og avregningen går videre derfra.
+            fall = self._fall
+            assert fall is not None
+            falt = forrige.value_kwh - fall.value_kwh
+            self._flytt_baseline(fall)
+            return replace(self._bokfor_teller(fall, avlesning, sprangsjekket), tellerfall_kwh=falt)
+
+        # Standen er tilbake på eller over baselinen: et ventende fall var et
+        # hikk, og deltaet måles fra baselinen som om det aldri hadde skjedd.
+        self._fall = None
+        delta = max(0.0, avlesning.value_kwh - forrige.value_kwh)
+        vindu_fra = self._sist_okning or forrige.observed_at
+        if not sprangsjekket and self._er_sprang(vindu_fra, avlesning.observed_at, delta):
             # Baselinen flyttes her også. Uten det ville hver senere avlesning
             # også ligget over grensen, og boken stått stille for godt (C1).
-            self._sist_observert = avlesning
+            self._flytt_baseline(avlesning)
             self._avvist_kwh += delta
             return Bokforing(Utfall.AVVIST_SPRANG, avvist_kwh=delta)
+        self._sist_okning = avlesning.observed_at if delta > 0 else vindu_fra
         return self._fordel(forrige.observed_at, avlesning, delta)
 
     def _bokfor_estimert(self, forrige: Avlesning, avlesning: Avlesning) -> Bokforing:
-        """Den syntetiske stien: `value_kwh` er energien i vinduet, ikke en stand (B1)."""
+        """Den syntetiske stien: `value_kwh` er energien i vinduet, ikke en stand (B1).
+
+        Spranggrensen gjelder ikke her. Energien er effekt ganger vindu, og
+        både effekten og vinduet er alt begrenset før de kommer hit.
+        """
         timer = varighet_sekunder(forrige.observed_at, avlesning.observed_at) / 3600
         if timer > self.maks_estimert_vindu_timer:
             # Antakelsen om konstant effekt gjennom vinduet holder ikke. Energien
             # forkastes framfor å gjettes, og intervallene i gapet får ingen
             # energi: de er «uten data», ikke null forbruk (B1, C4).
-            self._sist_observert = avlesning
+            self._flytt_baseline(avlesning)
             return Bokforing(Utfall.AVVIST_FOR_LANGT_VINDU)
         delta = avlesning.value_kwh
         if delta < 0:
-            self._sist_observert = avlesning
+            self._flytt_baseline(avlesning)
             return Bokforing(Utfall.AVVIST_NEGATIV)
-        if delta > self.maks_delta_kwh:
-            self._sist_observert = avlesning
-            self._avvist_kwh += delta
-            return Bokforing(Utfall.AVVIST_SPRANG, avvist_kwh=delta)
         return self._fordel(forrige.observed_at, avlesning, delta)
 
     def _fordel(self, fra: datetime, avlesning: Avlesning, delta: float) -> Bokforing:

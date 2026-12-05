@@ -64,6 +64,8 @@ Vanlig dagsats er 06–22 på hverdager. Mange nettselskap bruker nattsats også
 
 Fra 2026 er forbruksavgiften flat hele året, lik for Standard og Nord-Norge. Forskjellen er kun mva. Tiltakssonen har fritak for begge.
 
+Satsene slås opp på datoen forbruket gjelder, på samme måte som strømstøtteterskelen og Norgespris. Desemberforbruket regnes derfor med årets avgifter også når neste års alt er lagt inn. Mangler et år, regnes det med siste verifiserte år, og `avgifter_sats_kjent` er `false` på sensorene. [Se attributtene.](sensorer.md#diagnostikk-avgifter)
+
 Kilde: [Skatteetaten](https://www.skatteetaten.no/satser/elektrisk-kraft/).
 
 ## Strømstøtte
@@ -125,7 +127,7 @@ Med energimåler brukes endringen i målerstanden. Uten energimåler beregnes et
 
 ## Månedlige kostnadssensorer
 
-Beløp bokføres med satsene som gjelder for hvert intervall. Fastleddet vises med forløpt andel av måneden. **Estimert månedskostnad** projiserer energiledd med avgifter og fratrukket strømstøtte til en hel måned. Hele fastleddet legges til.
+Beløp bokføres med satsene som gjelder for hvert intervall. Fastleddet vises med forløpt andel av måneden. **Estimert månedskostnad** projiserer energiledd med avgifter og fratrukket strømstøtte til en hel måned: bokført beløp delt på forløpt andel av måneden, målt i timer og ikke i dager. Kl. 06 den 2. er 30 av 720 timer i april gått, og beløpet ganges med 24. De første seks timene av måneden regnes andelen som seks timer, slik at én times forbruk etter midnatt ikke ganges opp til en hel måned. Hele fastleddet legges til.
 
 ## Månedsskifte
 

@@ -1238,6 +1238,8 @@ SKJEMA_FINGERAVTRYKK: dict[int, str] = {
     8: "a5444fe1fc1606af",
     # 9: Norgespris-dekning, vedtatt sats og status for forrige måned.
     9: "19f474f52b652baf",
+    # 10: om strømstøtteterskelen og de nasjonale avgiftene er bekreftet for året.
+    10: "a3d5addbf510a54d",
 }
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import Platform
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import event as ha_event
 from homeassistant.helpers import issue_registry as ir
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from homeassistant.config_entries import ConfigEntry
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import Event, HomeAssistant
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
@@ -452,6 +452,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     entry.async_on_unload(entry.add_update_listener(_async_update_options))
+
+    # HA laster ikke ut entries når den stopper, så `async_shutdown` blir ikke
+    # kalt da. Lagringen ved stopp må ha sin egen lytter. Kommer den mens HA
+    # stopper, utsetter Store skrivingen til den siste skriverunden.
+    async def _lagre_ved_stopp(_event: Event) -> None:
+        await coordinator.async_lagre()
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _lagre_ved_stopp))
 
     _sjekk_satsvakt(hass)
     _start_satsvakt(hass)

@@ -95,7 +95,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-DIAGNOSTICS_SCHEMA_VERSION: int = 9
+DIAGNOSTICS_SCHEMA_VERSION: int = 10
 
 # Valgene brukeren har tatt, uten entity-id-ene. Disse er trygge å vise rått:
 # de sier hva integrasjonen regnet med, ikke hvem som regnet.
@@ -203,6 +203,10 @@ BEREGNING_ALLOWLIST: tuple[str, ...] = (
     "previous_month_har_norgespris",
     "norgespris_sats_kjent",
     "previous_month_norgespris_sats_kjent",
+    "stromstotte_sats_kjent",
+    "previous_month_stromstotte_sats_kjent",
+    "avgifter_sats_kjent",
+    "previous_month_avgifter_sats_kjent",
     "kwh_uten_norgespris_sats",
     "previous_month_kwh_uten_norgespris_sats",
     "stromstotte_tak_naadd",

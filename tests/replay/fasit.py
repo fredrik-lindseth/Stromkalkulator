@@ -44,6 +44,7 @@ PRIS_SETTLE_SEKUNDER = 60
 
 # Grensene fra const.py, gjentatt her fordi fasiten ikke importerer den.
 MAX_ENERGY_DELTA_KWH = 100.0
+MAX_SNITTEFFEKT_KW = 500.0
 
 BEVARING_SLAKK_KWH = 1e-9
 
@@ -69,7 +70,7 @@ class Utfall(StrEnum):
     DUPLIKAT = "duplikat"
     FORSINKET = "forsinket"
     NULLVINDU = "nullvindu"
-    NEGATIVT = "negativt"
+    FALL_VENTER = "fall_venter"
     FOR_STORT = "for_stort"
 
 
@@ -276,13 +277,20 @@ class Fasit:
         *,
         opplosning_minutter: int = PRISRUTE_MINUTTER,
         maks_delta_kwh: float = MAX_ENERGY_DELTA_KWH,
+        maks_snitteffekt_kw: float = MAX_SNITTEFFEKT_KW,
     ) -> None:
         self.satser = satser or Satser()
         self.opplosning_minutter = opplosning_minutter
         self.maks_delta_kwh = maks_delta_kwh
+        self.maks_snitteffekt_kw = maks_snitteffekt_kw
         self._poster: dict[datetime, _Bokfort] = {}
         self._ruter: dict[datetime, float] = {}
         self._sist: tuple[datetime, float] | None = None
+        # C1: et fall i standen venter på neste avlesning, og spranget måles
+        # fra telleren sist økte.
+        self._fall: tuple[datetime, float] | None = None
+        self._okte: datetime | None = None
+        self.tellerfall_kwh: list[float] = []
         self._avvist_kwh = 0.0
         self.utfall: list[Utfall] = []
 
@@ -325,27 +333,42 @@ class Fasit:
             self._sist = (observed_at, teller_kwh)
             return self._noter(Utfall.BASELINE)
 
-        forrige_tid, forrige_verdi = self._sist
-        if observed_at == forrige_tid and teller_kwh == forrige_verdi:
+        ny = (observed_at, teller_kwh)
+        nyeste_tid = (self._fall or self._sist)[0]
+        if ny in (self._sist, self._fall):
             return self._noter(Utfall.DUPLIKAT)
-        if observed_at < forrige_tid:
+        if observed_at < nyeste_tid:
             return self._noter(Utfall.FORSINKET)
-        if observed_at == forrige_tid:
+        if observed_at == nyeste_tid:
             # Samme observasjonstid, ulik teller: vinduet har lengde null (C1).
             return self._noter(Utfall.NULLVINDU)
 
-        delta = teller_kwh - forrige_verdi
-        if delta < 0:
-            self._sist = (observed_at, teller_kwh)
-            return self._noter(Utfall.NEGATIVT)
-        if delta >= self.maks_delta_kwh:
+        forrige_tid, forrige_verdi = self._sist
+        vindu_fra = self._okte or forrige_tid
+        if teller_kwh < forrige_verdi - BEVARING_SLAKK_KWH:
+            if self._fall is None or teller_kwh <= self._fall[1]:
+                self._fall = ny
+                return self._noter(Utfall.FALL_VENTER)
+            # Telleren stiger fra den lave standen: målerreset. Avregningen
+            # går videre derfra, og vinduet starter ved fallet.
+            self.tellerfall_kwh.append(forrige_verdi - self._fall[1])
+            forrige_tid, forrige_verdi = self._fall
+            vindu_fra = forrige_tid
+        self._fall = None
+
+        # En stand innenfor flyttallsslakken under baselinen er samme stand.
+        delta = max(0.0, teller_kwh - forrige_verdi)
+        timer = (observed_at.timestamp() - vindu_fra.timestamp()) / 3600
+        if delta > self.maks_delta_kwh and delta > self.maks_snitteffekt_kw * timer:
             self._avvist_kwh += delta
-            self._sist = (observed_at, teller_kwh)
+            self._sist = ny
+            self._okte = None
             return self._noter(Utfall.FOR_STORT)
 
         for start, kwh in fordel_delta(forrige_tid, observed_at, delta).items():
             self._poster.setdefault(start, _Bokfort()).kwh += kwh
-        self._sist = (observed_at, teller_kwh)
+        self._sist = ny
+        self._okte = observed_at if delta > 0 else vindu_fra
         return self._noter(Utfall.BOKFORT)
 
     def bokfor_intervall(self, start_utc: datetime, kwh: float) -> None:

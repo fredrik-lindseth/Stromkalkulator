@@ -1,0 +1,168 @@
+"""Prisprøvene skal overleve en omstart midt i timen (C5, C2.7).
+
+Kontrakten sier at prisrutene som alt er godkjent i et åpent intervall ligger i
+boken og leses tilbake ved omstart. Det holder bare hvis de faktisk er skrevet
+til Store før Home Assistant går ned.
+
+Oppsettet her er en HAN-måler som bare rapporterer på hel time. Da kommer det
+ingen energi mellom timegrensene, og prisprøvene for kvarterene i timen er det
+eneste som skjer i boken. Omstarten er et strømbrudd eller en krasj:
+coordinatoren bygges på nytt mot det som ligger i Store, uten at den gamle får
+lagre en siste gang. Da er det pollens egen lagringsregel som må holde.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from tests.replay.fasit import OSLO
+from tests.replay.harness import Replay, logg_fra_timesenergi, pollplan
+
+START = datetime(2026, 6, 15, 10, tzinfo=OSLO)
+TIME_12 = datetime(2026, 6, 15, 12, tzinfo=OSLO)
+OMSTART = datetime(2026, 6, 15, 12, 50, tzinfo=OSLO)
+SLUTT = datetime(2026, 6, 15, 14, 5, tzinfo=OSLO)
+
+#: Kvarterprisene i timen 12-13, eks. mva. Snittet er 3,0.
+KVARTERPRISER_12 = [1.0, 2.0, 3.0, 6.0]
+SNITT_12 = sum(KVARTERPRISER_12) / len(KVARTERPRISER_12)
+
+
+def _logg():
+    """Fire timer med 4 kWh hver, målt på hel time, og flat pris utenom time 12."""
+    timer = [(START + timedelta(hours=n), 4.0) for n in range(4)]
+    priser = {start: [1.0] * 4 for start, _ in timer}
+    priser[TIME_12] = list(KVARTERPRISER_12)
+    return logg_fra_timesenergi(timer, priser, maler_sekunder=3600)
+
+
+def _lagrede_ruter(replay: Replay) -> set[datetime]:
+    """Rutestartene som ligger i Store akkurat nå."""
+    (data,) = replay.disk.values()
+    return {datetime.fromisoformat(rad["rutestart"]).astimezone(UTC) for rad in data["pris"]["ruter"]}
+
+
+@pytest.fixture
+def uten_omstart(coord_module):
+    replay = Replay(coord_module, _logg(), entry_kwargs={"har_norgespris": True})
+    replay.start(START)
+    replay.kjor(pollplan(START, SLUTT))
+    yield replay
+    replay.lukk()
+
+
+@pytest.fixture
+def med_omstart(coord_module):
+    replay = Replay(coord_module, _logg(), entry_kwargs={"har_norgespris": True})
+    replay.start(START)
+    replay.kjor(pollplan(START, OMSTART))
+    yield replay
+    replay.lukk()
+
+
+def test_uten_omstart_faar_timen_snittet_av_kvarterprisene(uten_omstart):
+    """Kontrollen: uforstyrret drift gir fire ruter og snittprisen."""
+    intervall = uten_omstart.coord._bok.intervall(TIME_12.astimezone(UTC))
+
+    assert intervall is not None
+    assert intervall.pris.pris_prover == 4
+    assert intervall.nok_per_kwh_eks_mva == pytest.approx(SNITT_12)
+
+
+def test_godkjente_prisruter_ligger_i_store_foer_omstart(med_omstart):
+    """Rutene 12:00, 12:15 og 12:30 er godkjent kl. 12:49 og skal være lagret."""
+    ventet = {(TIME_12 + timedelta(minutes=15 * n)).astimezone(UTC) for n in range(3)}
+
+    mangler = ventet - _lagrede_ruter(med_omstart)
+
+    assert not mangler, f"Godkjente prisruter som ikke er skrevet til Store: {sorted(mangler)}"
+
+
+def test_omstart_midt_i_timen_endrer_ikke_timeprisen(med_omstart):
+    """Omstart 12:50 med timesmåler: timen 12-13 skal fortsatt prises til snittet."""
+    med_omstart.omstart_uten_lagring(OMSTART)
+    med_omstart.kjor(pollplan(OMSTART, SLUTT))
+
+    intervall = med_omstart.coord._bok.intervall(TIME_12.astimezone(UTC))
+
+    assert intervall is not None
+    assert intervall.kwh == pytest.approx(4.0)
+    assert intervall.nok_per_kwh_eks_mva == pytest.approx(SNITT_12)
+    assert intervall.pris.pris_prover == 4
+
+
+def test_omstart_midt_i_timen_endrer_ikke_norgespriskompensasjonen(uten_omstart, coord_module):
+    """C2.7: samme hendelser med og uten omstart gir samme kroner."""
+    med = Replay(coord_module, _logg(), entry_kwargs={"har_norgespris": True})
+    med.start(START)
+    try:
+        med.kjor(pollplan(START, OMSTART))
+        med.omstart_uten_lagring(OMSTART)
+        med.kjor(pollplan(OMSTART, SLUTT))
+
+        assert med.data["monthly_norgespris_compensation_kr"] == pytest.approx(
+            uten_omstart.data["monthly_norgespris_compensation_kr"], abs=0.005
+        )
+    finally:
+        med.lukk()
+
+
+def _tell_lagringer(replay: Replay) -> list[datetime]:
+    """Polltidene der coordinatoren skrev til Store, fra nå av."""
+    lagringer: list[datetime] = []
+    store = replay.coord._store
+    skriv = store.async_save
+
+    async def tellende(data):
+        lagringer.append(datetime.fromisoformat(data["last_update"]))
+        await skriv(data)
+
+    store.async_save = tellende
+    return lagringer
+
+
+def test_ny_prove_i_en_rute_med_prove_skriver_ikke_til_store(coord_module):
+    """Bare første godkjente prøve i en rute lagres, ikke hver poll etter.
+
+    Mellom 12:02 og 12:15 kommer det ingen energi og ingen ny rute, bare en ny
+    prøve i ruten 12:00 hvert minutt. Første poll i ruten 12:15 som er godkjent
+    (12:16, etter innsvingingstiden) gir én skriving.
+    """
+    replay = Replay(coord_module, _logg(), entry_kwargs={"har_norgespris": True})
+    replay.start(START)
+    try:
+        replay.kjor(pollplan(START, TIME_12 + timedelta(minutes=2)))
+        lagringer = _tell_lagringer(replay)
+
+        replay.kjor(pollplan(TIME_12 + timedelta(minutes=2), TIME_12 + timedelta(minutes=17)))
+
+        assert lagringer == [TIME_12 + timedelta(minutes=16)]
+    finally:
+        replay.lukk()
+
+
+def test_unload_lagrer_det_pollen_ikke_skrev(med_omstart):
+    """`async_shutdown`, som HA kaller ved unload, skriver siste poll til Store."""
+    (foer,) = med_omstart.disk.values()
+    assert datetime.fromisoformat(foer["last_update"]) < OMSTART - timedelta(minutes=1)
+
+    med_omstart.unload()
+
+    (etter,) = med_omstart.disk.values()
+    assert datetime.fromisoformat(etter["last_update"]) == OMSTART - timedelta(minutes=1)
+
+
+def test_lagring_utenfor_pollen_venter_til_boken_er_lest(coord_module):
+    """Før første poll har lest Store, ville en lagring skrevet over boken med tomhet."""
+    replay = Replay(coord_module, _logg(), entry_kwargs={"har_norgespris": True})
+    replay.start(START)
+    try:
+        replay.disk["stromkalkulator_test_entry"] = {"lagret": "fra før"}
+
+        replay.unload()
+
+        assert replay.disk["stromkalkulator_test_entry"] == {"lagret": "fra før"}
+    finally:
+        replay.lukk()

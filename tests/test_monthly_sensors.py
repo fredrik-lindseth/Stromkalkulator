@@ -11,6 +11,7 @@ from __future__ import annotations
 import sys
 from datetime import datetime
 from unittest.mock import MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -75,6 +76,8 @@ from stromkalkulator.sensor import (  # noqa: E402
     MaanedligNettleieSensor,
     MaanedligTotalSensor,
 )
+
+OSLO = ZoneInfo("Europe/Oslo")
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -531,26 +534,25 @@ class TestEstimertMaanedskostnadSensor:
 
     @patch("stromkalkulator.sensor.dt_util")
     def test_basic_projection_mid_month(self, mock_dt):
-        """Dag 15 av 30-dagers måned: estimat ~2x nåværende variable + kapasitet."""
-        # April has 30 days, mock day 15
-        mock_dt.now.return_value = datetime(2026, 4, 15, 12, 0, 0)
+        """15. april kl. 12 er 14,5 av 30 døgn gått: variabel del ganges med 30/14,5."""
+        mock_dt.now.return_value = datetime(2026, 4, 15, 12, 0, 0, tzinfo=OSLO)
         data = self._base_data()
         sensor = EstimertMaanedskostnadSensor(_make_coordinator(data), _make_entry("standard"))
 
-        # Den variable delen er bokført energiledd minus bokført støtte, skalert
-        # fra 15 til 30 dager. Fastleddet legges på som helt månedsbeløp.
+        # Den variable delen er bokført energiledd minus bokført støtte, delt på
+        # forløpt andel av måneden. Fastleddet legges på som helt månedsbeløp.
         bokfort = 69.20 + 11.65 + 35.70
-        assert sensor.native_value == round((bokfort / 15) * 30 + 415, 0)
+        assert sensor.native_value == round(bokfort / (14.5 / 30) + 415, 0)
 
     @patch("stromkalkulator.sensor.dt_util")
     def test_stotte_trekkes_fra_for_projisering(self, mock_dt):
         """Støtten reduserer den variable delen, og skaleres derfor med den."""
-        mock_dt.now.return_value = datetime(2026, 4, 15, 12, 0, 0)
+        mock_dt.now.return_value = datetime(2026, 4, 15, 12, 0, 0, tzinfo=OSLO)
         data = self._base_data()
         data["monthly_stromstotte_kr"] = 16.55
         sensor = EstimertMaanedskostnadSensor(_make_coordinator(data), _make_entry("standard"))
         bokfort = 69.20 + 11.65 + 35.70 - 16.55
-        assert sensor.native_value == round((bokfort / 15) * 30 + 415, 0)
+        assert sensor.native_value == round(bokfort / (14.5 / 30) + 415, 0)
 
     @patch("stromkalkulator.sensor.dt_util")
     def test_first_day_returns_value(self, mock_dt):

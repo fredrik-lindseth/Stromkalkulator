@@ -349,21 +349,37 @@ Randtilfeller:
 
 - To avlesninger med samme `observed_at` og ulik teller: vinduet har lengde
   null og kan ikke fordeles. Avlesningen er `avvist`, ikke bokført.
-- Negativt delta (målerreset eller kildebytte): ikke bokført, deltaet settes
-  til 0 og baseline flyttes. Kilde og hendelse føres i diagnostikken.
-- Delta over `MAX_ENERGY_DELTA_KWH`: avvist, ført som
-  `avregning_avvist_kwh`, og **baselinen flyttes til den nye tellerstanden**,
-  akkurat som ved negativt delta. Uten den flyttingen ville hver senere
-  avlesning også ligget over grensen, og boken ville stått stille for godt etter
-  ett sprang. En hytte som har stått tom i tre uker og kommer tilbake med 150
-  kWh på telleren, får altså de 150 avvist og synlige, og regner videre fra den
-  nye standen. Det som går tapt er forbruket i vinduet, og det er tallet som
-  står i `avregning_avvist_kwh`.
+- Negativt delta, altså en tellerstand under baselinen med mer enn
+  flyttallsslakken i C2.1: ikke bokført, og avlesningen venter. Innenfor
+  slakken er det samme stand, et delta på 0. Baselinen står på standen fra før fallet til neste
+  avlesning viser hva det var. Er standen da tilbake på eller over baselinen,
+  var fallet et sensorhikk, og deltaet måles fra baselinen som om fallet aldri
+  hadde skjedd. Har telleren steget fra den lave standen uten å nå baselinen,
+  er det en målerreset eller et målerbytte: baselinen flyttes til den lave
+  standen, deltaet derfra bokføres over vinduet etter fallet, og fallet meldes
+  til brukeren. En ny avlesning som ikke har steget, venter videre. Flyttes
+  baselinen allerede ved fallet, blir veien tilbake fra et hikk bokført som
+  forbruk i ett pollvindu. Fallet som venter lagres ikke: baselinen står urørt,
+  så en omstart ser det samme fallet én gang til.
+- Sprang, altså et delta over `MAX_ENERGY_DELTA_KWH` som også krever høyere
+  snitteffekt enn `MAX_SNITTEFFEKT_KW`: avvist, ført som
+  `avregning_avvist_kwh`, og **baselinen flyttes til den nye tellerstanden**.
+  Uten den flyttingen ville hver senere avlesning også ligget over grensen, og
+  boken ville stått stille for godt etter ett sprang. Snitteffekten måles over
+  tiden siden telleren sist økte, ikke siden forrige observasjon: en avlesning
+  med uendret stand forkorter ikke vinduet. Et delta som er delt ved et
+  månedsskifte, måles som helhet og ikke del for del.
 
-  «Over» er strengt: et delta på nøyaktig `MAX_ENERGY_DELTA_KWH` bokføres. Den
-  gamle koden hadde `0 < delta < MAX` og avviste grensen selv. Forskjellen er
-  ett enkelt delta på nøyaktig 100,000 kWh og har ingen praktisk betydning,
-  men den skal stå her framfor å være en stille uenighet mellom kontrakt og
+  Begge grensene må være brutt. En hytte som har stått tom i tre uker og
+  kommer tilbake med 150 kWh på telleren, har brukt 0,3 kW i snitt og får de
+  150 fordelt over gapet. De samme 150 kWh på ett minutt kan ingen måler ha
+  levert, og de avvises og vises. Delta til og med `MAX_ENERGY_DELTA_KWH`
+  bokføres uansett vindu.
+
+  «Over» er strengt for begge grensene: et delta på nøyaktig
+  `MAX_ENERGY_DELTA_KWH` bokføres, og det gjør også et større delta som
+  krever nøyaktig `MAX_SNITTEFFEKT_KW`. Det skal stå her framfor å være en
+  stille uenighet mellom kontrakt og
   kode.
 
 ### C2 Invariantene
@@ -464,25 +480,35 @@ Ved omstart gjenopptas avregningen fra den persisterte boken, ikke fra null:
   lagrede, er deltaet 0 og baseline flyttes.
 - Åpne intervaller leses tilbake med sin bokførte kWh og lukkes når tiden
   passerer `slutt_utc`, ikke ved første poll. Det er de åpne og de nærmeste
-  timene bak dem som lagres, ikke hele måneden: lagringen skjer ved hver poll,
-  og en måned med prisruter er et par hundre kilobyte å skrive hvert minutt.
-  Vinduet er tre timer (`LAGRINGSVINDU`). Det som faller utenfor er ferdig
-  avregnet, og summen av det ligger i månedsfeltene coordinatoren bærer.
+  timene bak dem som lagres, ikke hele måneden: lagringen kan skje så ofte som
+  hvert minutt, og en måned med prisruter er et par hundre kilobyte å skrive
+  hver gang. Vinduet er tre timer (`LAGRINGSVINDU`). Det som faller utenfor er
+  ferdig avregnet, og summen av det ligger i månedsfeltene coordinatoren bærer.
+- En poll lagrer når boken har fått noe den ikke kan regne ut igjen, som
+  bokført eller avvist energi, en ny døgnmaks, en eksportpris, en rullering, eller en
+  prisrute som får sin første godkjente prøve. En ny prøve i en rute som alt
+  har en, lagres ikke av pollen, for adapteren bytter prøve ved hver poll og
+  det ville gitt en skriving i minuttet. Den lagres ved neste lagring, og
+  senest når entryet lastes ut eller Home Assistant stopper. Etter et
+  strømbrudd kan ruten derfor ha en eldre prøve fra samme rute, aldri ingen.
 - Prisrutene som alt er godkjent i et åpent intervall ligger i boken og leses
   tilbake med det. Uten det ville en omstart midt i timen gjort et `komplett`
-  intervall til `delvis_pris`, og C2.7 ville brutt.
+  intervall til `delvis_pris`, og C2.7 ville brutt. Det gjelder også med en
+  teller som bare melder på hel time, der rutene er det eneste som skjer i
+  boken mellom timeskiftene.
 - Første poll etter omstart er en helt vanlig avlesning. Den utløser ingen
   varsling i seg selv, og deltaet den bærer fordeles over intervallene det
   faktisk tilhører, ikke inn i timen HA kom opp igjen.
 - Den lagrede observasjonen har ingen aldersgrense. Er kilden den samme,
   gjenopptas avregningen fra den uansett hvor lenge det er siden, og vernet mot
-  det gigantiske spranget er `MAX_ENERGY_DELTA_KWH`. Regelen eies av
+  det gigantiske spranget er spranggrensen i C1. Regelen eies av
   [input-og-konfig.md §5](input-og-konfig.md#5-energibaseline) og står bare der.
 - Et strømbrudd er ikke et eget tilfelle. Det er en omstart med et gap foran
   seg, og den første avlesningen etter bruddet bærer et delta som fordeles jevnt
   over intervallene i gapet (C1). De fleste av dem har ingen prisprøve og blir
-  `uten_pris`, som er synlig i `kwh_uten_pris`. Er deltaet større enn
-  `MAX_ENERGY_DELTA_KWH`, avvises det og føres i `avregning_avvist_kwh` (C1).
+  `uten_pris`, som er synlig i `kwh_uten_pris`. Lengden på bruddet avgjør
+  ikke om deltaet godtas. Det avvises bare når det er et sprang etter C1, og
+  føres da i `avregning_avvist_kwh`.
 - Kort omstart og omstart etter et døgn er samme regel. Forskjellen er bare hvor
   mange intervaller vinduet dekker og hvor mange av dem som mangler pris.
 

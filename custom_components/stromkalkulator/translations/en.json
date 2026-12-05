@@ -384,7 +384,7 @@
         "step": {
           "confirm": {
             "title": "A jump in the energy meter was discarded",
-            "description": "{sensor} jumped {kwh} kWh since the previous reading on {forrige}. The jump was kept out of monthly consumption, since it could just as well be a meter swap or a sensor glitch as real usage. If it was real, those kWh are now missing from the monthly figure and the invoice will exceed the estimate. Confirm to close the warning."
+            "description": "{sensor} jumped {kwh} kWh since the previous reading on {forrige}. The jump was kept out of monthly consumption. If the figure is negative, the meter reading dropped and the counter has continued from the lower value, as after a meter swap or a reset. If it is positive, it is more than the meter can have delivered in that time, above 500 kW on average. Usage between the two readings may be missing from the monthly figure, in which case the invoice will exceed the estimate. Confirm to close the warning."
           }
         }
       }

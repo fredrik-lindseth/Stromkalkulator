@@ -384,7 +384,7 @@
         "step": {
           "confirm": {
             "title": "Et sprang i energimåleren ble forkastet",
-            "description": "{sensor} hoppet {kwh} kWh siden forrige avlesning {forrige}. Spranget er holdt utenfor månedsforbruket, fordi det like gjerne kan være en målerbytte eller et sensorhikk som ekte forbruk. Var det ekte, mangler de kWh-ene nå i månedstallet, og fakturaen blir høyere enn estimatet. Bekreft for å lukke varselet."
+            "description": "{sensor} hoppet {kwh} kWh siden forrige avlesning {forrige}. Spranget er holdt utenfor månedsforbruket. Er tallet negativt, falt tellerstanden, og telleren har telt videre fra den lave standen, som ved målerbytte eller nullstilling. Er det positivt, er det mer enn måleren kan ha levert på den tiden, over 500 kW i snitt. Forbruket mellom de to avlesningene kan mangle i månedstallet, og da blir fakturaen høyere enn estimatet. Bekreft for å lukke varselet."
           }
         }
       }

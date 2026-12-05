@@ -65,7 +65,7 @@ async def test_gammel_store_bevarer_maaned_og_migrerer_en_gang(hass, freezer, ga
         assert await old_store.async_load() is None
 
     # The next scheduled observation saves through the integration's real
-    # dirty-cycle path; unloading itself does not perform a Store write.
+    # dirty-cycle path. Unloading saves too, see test_lagring_ved_avslutning.
     first_poll = datetime.fromisoformat("2026-06-15T10:01:00+00:00")
     freezer.move_to(first_poll)
     hass.states.async_set("sensor.migrering_energi", "9000.1", energy_attrs)

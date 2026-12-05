@@ -38,8 +38,10 @@ if TYPE_CHECKING:
     from .avregning import AvregnetIntervall
 
 __all__ = [
+    "ESTIMAT_GULV_TIMER",
     "Kroner",
     "Satser",
+    "andel_for_maanedsestimat",
     "fastledd_belop",
     "forlopt_andel_av_maaned",
     "kroner_for_intervall",
@@ -261,6 +263,25 @@ def forlopt_andel_av_maaned(naa: datetime) -> float:
         return 0.0
     gatt = varighet_sekunder(start, krev_aware(naa, "naa"))
     return min(1.0, max(0.0, gatt / lengde))
+
+
+#: Gulvet for månedsestimatet. Den variable delen deles på forløpt andel av
+#: måneden, og den andelen er nær null de første timene. Uten gulv ville én
+#: times forbruk etter midnatt den 1., for eksempel en elbil som lader, blitt
+#: ganget opp til hele måneden. Med seks timer teller én time høyst en sjettedel
+#: av grunnlaget, og estimatet stiger mot riktig nivå i stedet for å starte med
+#: en topp. Fra kl. 06 den 1. er det den faktiske andelen som gjelder.
+ESTIMAT_GULV_TIMER: Final[float] = 6.0
+
+
+def andel_for_maanedsestimat(naa: datetime) -> float:
+    """Andelen av måneden den variable kostnaden så langt skal skaleres fra.
+
+    Forløpt andel av måneden i absolutt tid, men aldri mindre enn
+    `ESTIMAT_GULV_TIMER` av måneden.
+    """
+    gulv = ESTIMAT_GULV_TIMER * 3600 / sekunder_i_maaned(naa)
+    return max(forlopt_andel_av_maaned(naa), gulv)
 
 
 def sekunder_forlopt_i_dogn(naa: datetime) -> float:

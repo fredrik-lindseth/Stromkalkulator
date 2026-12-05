@@ -55,7 +55,7 @@ def _load_coordinator_module():
             def __class_getitem__(cls, item):
                 return cls
 
-            def __init__(self, hass, logger, *, name, update_interval):
+            def __init__(self, hass, logger, *, config_entry=None, name, update_interval):
                 self.hass = hass
 
             async def async_config_entry_first_refresh(self):

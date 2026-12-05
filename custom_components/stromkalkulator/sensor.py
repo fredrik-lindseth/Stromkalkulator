@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from homeassistant.components.sensor import (
@@ -15,6 +15,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
+from .avregning import OSLO
 from .const import (
     AVGIFTSSONE_STANDARD,
     CONF_AVGIFTSSONE,
@@ -23,16 +24,17 @@ from .const import (
     DEFAULT_NAME,
     DOMAIN,
     DSO_LIST,
-    ENOVA_AVGIFT,
     MANUFACTURER,
     STROMSTOTTE_LEVEL,
     STROMSTOTTE_RATE,
-    get_forbruksavgift,
-    get_mva_sats,
+    get_enova_avgift_ved,
+    get_forbruksavgift_ved,
+    get_mva_sats_ved,
     get_norgespris_max_kwh,
+    nasjonale_avgifter_kjent,
 )
-from .coordinator import days_in_month
 from .dso import FASTLEDD_UKJENT
+from .kostnad import andel_for_maanedsestimat
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -327,28 +329,53 @@ class NettleieBaseSensor(CoordinatorEntity, SensorEntity):
             attrs["norgespris_januargrunnlag"] = grunnlag
         return attrs
 
+    def _satsdekning(self, *nokler: str, forrige_maaned: bool = False) -> dict[str, Any]:
+        """Flaggene som sier om satsene bak tallet er bekreftet for året.
+
+        Mangler året i satstabellen, regnes tallet med siste verifiserte sats,
+        og flagget er False. Samme mønster som `norgespris_sats_kjent`.
+        """
+        data = self.coordinator.data or {}
+        prefiks = "previous_month_" if forrige_maaned else ""
+        return {nokkel: data[f"{prefiks}{nokkel}"] for nokkel in nokler if f"{prefiks}{nokkel}" in data}
+
+    def _idag(self) -> date:
+        """Dagens dato i Europe/Oslo, som avgiftene på visningssensorene slås opp på."""
+        naa: datetime = dt_util.now()
+        return naa.date() if naa.tzinfo is None else naa.astimezone(OSLO).date()
+
+    def _sone(self) -> str:
+        return cast("str", self._entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD))
+
     def _get_forbruksavgift(self) -> float:
-        avgiftssone = self._entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
-        return get_forbruksavgift(avgiftssone)
+        """Forbruksavgiften i dag, eks. mva."""
+        return get_forbruksavgift_ved(self._sone(), self._idag())
+
+    def _get_enova_avgift(self) -> float:
+        """Enova-avgiften i dag, eks. mva."""
+        return get_enova_avgift_ved(self._idag())
 
     def _get_mva_sats(self) -> float:
-        """Get MVA rate based on avgiftssone."""
-        avgiftssone = self._entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
-        return get_mva_sats(avgiftssone)
+        """Mva-satsen i dag for avgiftssonen."""
+        return get_mva_sats_ved(self._sone(), self._idag())
+
+    def _avgifter_sats_kjent(self) -> dict[str, bool]:
+        """`avgifter_sats_kjent` for dagens dato, se `_satsdekning`."""
+        return {"avgifter_sats_kjent": nasjonale_avgifter_kjent(self._idag())}
 
     def _energiledd_eks_avgifter_attributes(self, data_key: str) -> dict[str, Any] | None:
         """Return energiledd attributes with eks-avgifter breakdown for invoice comparison."""
         if not self.coordinator.data:
             return None
-        avgiftssone = self._entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
-        mva_sats = get_mva_sats(avgiftssone)
+        mva_sats = self._get_mva_sats()
         energiledd = self.coordinator.data.get(data_key, 0)
-        forbruksavgift = get_forbruksavgift(avgiftssone)
-        energiledd_eks_avgifter = energiledd / (1 + mva_sats) - forbruksavgift - ENOVA_AVGIFT
+        forbruksavgift = self._get_forbruksavgift()
+        energiledd_eks_avgifter = energiledd / (1 + mva_sats) - forbruksavgift - self._get_enova_avgift()
         return {
             "inkl_avgifter_mva": energiledd,
             "eks_avgifter_mva": round(energiledd_eks_avgifter, 4),
             "note": "Fakturaen viser pris eks. avgifter. Sammenlign med eks_avgifter_mva.",
+            **self._avgifter_sats_kjent(),
         }
 
 
@@ -641,7 +668,7 @@ class OffentligeAvgifterSensor(NettleieBaseSensor):
         """Return total avgifter inkl. mva."""
         forbruksavgift = self._get_forbruksavgift()
         mva_sats = self._get_mva_sats()
-        total_eks_mva = forbruksavgift + ENOVA_AVGIFT
+        total_eks_mva = forbruksavgift + self._get_enova_avgift()
         return round(total_eks_mva * (1 + mva_sats), 2)
 
     @property
@@ -649,18 +676,20 @@ class OffentligeAvgifterSensor(NettleieBaseSensor):
         """Return breakdown of fees."""
         forbruksavgift = self._get_forbruksavgift()
         mva_sats = self._get_mva_sats()
+        enova = self._get_enova_avgift()
         avgiftssone = self._entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
 
         forbruksavgift_inkl_mva = round(forbruksavgift * (1 + mva_sats), 4)
-        enova_inkl_mva = round(ENOVA_AVGIFT * (1 + mva_sats), 4)
+        enova_inkl_mva = round(enova * (1 + mva_sats), 4)
         return {
             "avgiftssone": avgiftssone,
             "forbruksavgift_eks_mva": forbruksavgift,
             "forbruksavgift_inkl_mva": forbruksavgift_inkl_mva,
-            "enova_avgift_eks_mva": ENOVA_AVGIFT,
+            "enova_avgift_eks_mva": enova,
             "enova_avgift_inkl_mva": enova_inkl_mva,
             "mva_sats": f"{int(mva_sats * 100)}%",
             "note": "Disse avgiftene er inkludert i energileddet fra nettselskapet",
+            **self._avgifter_sats_kjent(),
         }
 
 
@@ -758,6 +787,7 @@ class StromstotteSensor(NettleieBaseSensor):
                 "dekningsgrad": f"{int(STROMSTOTTE_RATE * 100)}%",
                 "tak_naadd": self.coordinator.data.get("stromstotte_tak_naadd", False),
                 "boligtype": self.coordinator.data.get("boligtype", "bolig"),
+                **self._satsdekning("stromstotte_sats_kjent"),
             }
         return None
 
@@ -786,6 +816,7 @@ class SpotprisEtterStotteSensor(NettleieBaseSensor):
             return {
                 "spotpris": self.coordinator.data.get("spot_price"),
                 "stromstotte": self.coordinator.data.get("stromstotte"),
+                **self._satsdekning("stromstotte_sats_kjent"),
             }
         return None
 
@@ -821,6 +852,7 @@ class TotalPrisEtterStotteSensor(NettleieBaseSensor):
                     "spotpris_etter_stotte": self.coordinator.data.get("spotpris_etter_stotte"),
                     "energiledd": self.coordinator.data.get("energiledd"),
                     "kapasitetsledd_per_kwh": self.coordinator.data.get("kapasitetsledd_per_kwh"),
+                    **self._satsdekning("stromstotte_sats_kjent", "avgifter_sats_kjent"),
                 }
             )
         return None
@@ -861,6 +893,7 @@ class TotalPrisInklAvgifterSensor(NettleieBaseSensor):
                     "enova_inkl_mva": self.coordinator.data.get("enova_inkl_mva"),
                     "offentlige_avgifter": self.coordinator.data.get("offentlige_avgifter"),
                     "bruk": "Marginalkostnad per kWh for Energy Dashboard. Månedlig sum avviker fra faktura pga. kapasitetsledd-fordeling.",
+                    **self._satsdekning("stromstotte_sats_kjent", "avgifter_sats_kjent"),
                 }
             )
         return None
@@ -1076,6 +1109,7 @@ class ForbruksavgiftSensor(NettleieBaseSensor):
             "avgiftssone": avgiftssone,
             "ore_per_kwh_eks_mva": round(forbruksavgift * 100, 2),
             "note": "Fakturaen viser forbruksavgift eks. mva",
+            **self._avgifter_sats_kjent(),
         }
 
 
@@ -1096,20 +1130,22 @@ class EnovaavgiftSensor(NettleieBaseSensor):
     def native_value(self) -> float:
         """Return Enova-avgift inkl. mva."""
         mva_sats = self._get_mva_sats()
-        return round(ENOVA_AVGIFT * (1 + mva_sats), 4)
+        return round(self._get_enova_avgift() * (1 + mva_sats), 4)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return breakdown."""
         mva_sats = self._get_mva_sats()
+        enova = self._get_enova_avgift()
         avgiftssone = self._entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
         return {
-            "eks_mva": ENOVA_AVGIFT,
-            "inkl_mva": round(ENOVA_AVGIFT * (1 + mva_sats), 4),
+            "eks_mva": enova,
+            "inkl_mva": round(enova * (1 + mva_sats), 4),
             "mva_sats": f"{int(mva_sats * 100)}%",
             "avgiftssone": avgiftssone,
-            "ore_per_kwh_eks_mva": round(ENOVA_AVGIFT * 100, 2),
-            "note": "Fakturaen viser Enova-avgift eks. mva (1,0 øre/kWh)",
+            "ore_per_kwh_eks_mva": round(enova * 100, 2),
+            "note": "Fakturaen viser Enova-avgift eks. mva",
+            **self._avgifter_sats_kjent(),
         }
 
 
@@ -1165,6 +1201,7 @@ class StromprisPerKwhEtterStotteSensor(NettleieBaseSensor):
                 "spotpris": self.coordinator.data.get("spot_price"),
                 "stromstotte": self.coordinator.data.get("stromstotte"),
                 "energiledd": self.coordinator.data.get("energiledd"),
+                **self._satsdekning("stromstotte_sats_kjent", "avgifter_sats_kjent"),
             }
         return None
 
@@ -1387,6 +1424,7 @@ class MaanedligAvgifterSensor(MaanedligBaseSensor):
             "forbruksavgift_kr": forbruksavgift_kr,
             "enovaavgift_kr": round(avgifter_kr - forbruksavgift_kr, 2),
             "avgiftssone": self._avgiftssone,
+            **self._satsdekning("avgifter_sats_kjent"),
         }
 
 
@@ -1419,6 +1457,7 @@ class MaanedligStromstotteSensor(MaanedligBaseSensor):
                 "merknad": "Bokført time for time med timens egen spotpris, og stanset ved månedstaket.",
                 "stromstotte_per_kwh": self.coordinator.data.get("stromstotte"),
                 "har_norgespris": self.coordinator.data.get("har_norgespris"),
+                **self._satsdekning("stromstotte_sats_kjent"),
             }
         return None
 
@@ -1477,6 +1516,7 @@ class MaanedligTotalSensor(MaanedligBaseSensor):
                 "forbruk_natt_kwh": round(natt_kwh, 1),
                 "forbruk_total_kwh": round(total_kwh, 1),
                 "vektet_snittpris_kr_per_kwh": round(total_kostnad / total_kwh, 4) if total_kwh > 0 else None,
+                **self._satsdekning("stromstotte_sats_kjent", "avgifter_sats_kjent"),
             }
         )
 
@@ -1622,23 +1662,25 @@ class EstimertMaanedskostnadSensor(MaanedligBaseSensor):
     def native_value(self) -> float | None:
         """Estimert total for måneden (Ukjent uten kjent fastledd).
 
-        Den variable delen er det bokføringen har ført så langt, skalert fra
-        dagene som er gått til hele måneden. Fastleddet legges på som helt
-        månedsbeløp, for det faktureres uansett hvor langt måneden er kommet.
+        Den variable delen er det bokføringen har ført så langt, delt på hvor
+        stor del av måneden som faktisk er gått. Å dele på dagnummeret, som før,
+        regnet en påbegynt dag som hel: like etter midnatt den 2. ble den
+        variable delen halvert. Fastleddet legges på som helt månedsbeløp, for
+        det faktureres uansett hvor langt måneden er kommet.
         """
         data = self.coordinator.data
         if not data or self._fastledd_ukjent():
             return None
 
         now = dt_util.now()
-        day_of_month: int = now.day
-        dim: int = days_in_month(now)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=OSLO)
 
         # Energileddet i bokføringen inkluderer allerede forbruksavgift + enova.
         variabel_kr = _tall(data, "monthly_accumulated_cost_energiledd_kr") - _tall(
             data, "monthly_stromstotte_kr"
         )
-        estimert_variabel = (variabel_kr / day_of_month) * dim
+        estimert_variabel = variabel_kr / andel_for_maanedsestimat(now)
         return round(estimert_variabel + _tall(data, "kapasitetsledd"), 0)
 
 
@@ -1818,6 +1860,7 @@ class ForrigeMaanedNettleieSensor(ForrigeMaanedBaseSensor):
             "bokforte_kroner": True,
             "fastledd_grunnlag_bekreftet": True,
             **self._norgespris_datadekning(forrige_maaned=True),
+            **self._satsdekning("stromstotte_sats_kjent", "avgifter_sats_kjent", forrige_maaned=True),
         }
 
 

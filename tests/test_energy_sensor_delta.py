@@ -122,16 +122,38 @@ class TestComputeEnergyDelta:
         assert _delta(coordinator_with_energy_sensor) == pytest.approx(0.5)
         assert _baseline_kwh(coordinator_with_energy_sensor) == 1000.5
 
-    def test_counter_reset_returns_zero_resyncs_baseline(self, coordinator_with_energy_sensor):
-        """Negativt delta: returner 0, flytt baselinen til den nye standen."""
+    def test_fall_returns_zero_og_baselinen_staar(self, coordinator_with_energy_sensor):
+        """Et fall i standen bokfører ingenting og flytter ikke baselinen ennå."""
         _sett_baseline(coordinator_with_energy_sensor, 1000.0)
         coordinator_with_energy_sensor.hass = _hass_with_energy(0.5)
 
         assert _delta(coordinator_with_energy_sensor) == 0.0
-        assert _baseline_kwh(coordinator_with_energy_sensor) == 0.5
+        assert _baseline_kwh(coordinator_with_energy_sensor) == 1000.0
+
+    def test_counter_reset_resyncs_baseline_naar_telleren_stiger(self, coordinator_with_energy_sensor):
+        """Teller den videre fra den lave standen, er det en reset, og baselinen følger."""
+        coord = coordinator_with_energy_sensor
+        _sett_baseline(coord, 1000.0)
+        coord.hass = _hass_with_energy(0.5)
+        _delta(coord)
+        coord.hass = _hass_with_energy(0.7)
+
+        assert _delta(coord, NAA + timedelta(minutes=1)) == pytest.approx(0.2)
+        assert _baseline_kwh(coord) == 0.7
+
+    def test_hikk_som_retter_seg_gir_bare_den_ekte_okningen(self, coordinator_with_energy_sensor):
+        """1000,5 til 950 og tilbake til 1000,52 er 0,02 kWh, ikke 50,52."""
+        coord = coordinator_with_energy_sensor
+        _sett_baseline(coord, 1000.5)
+        coord.hass = _hass_with_energy(950.0)
+        assert _delta(coord) == 0.0
+        coord.hass = _hass_with_energy(1000.52)
+
+        assert _delta(coord, NAA + timedelta(minutes=1)) == pytest.approx(0.02)
+        assert _baseline_kwh(coord) == 1000.52
 
     def test_outlier_over_max_returns_zero(self, coordinator_with_energy_sensor):
-        """Delta over MAX_ENERGY_DELTA_KWH forkastes, men baselinen flyttes."""
+        """Et sprang over begge grensene forkastes, men baselinen flyttes."""
         _sett_baseline(coordinator_with_energy_sensor, 1000.0)
         coordinator_with_energy_sensor.hass = _hass_with_energy(1101.0)
 
@@ -141,9 +163,8 @@ class TestComputeEnergyDelta:
     def test_outlier_boundary_at_max(self, coord_module):
         """Delta lik 100 kWh er akkurat innenfor.
 
-        Kontrakten (C1) avviser delta **over** `MAX_ENERGY_DELTA_KWH`, og
-        grensen selv er dermed godkjent. Den gamle koden her hadde `raw_delta <
-        MAX` og avviste den; avregningskjernen følger kontrakten.
+        Kontrakten (C1) regner bare delta **over** `MAX_ENERGY_DELTA_KWH` som
+        mulige sprang, og grensen selv er dermed godkjent uansett vindu.
         """
         from custom_components.stromkalkulator.const import MAX_ENERGY_DELTA_KWH
 

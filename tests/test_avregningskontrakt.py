@@ -35,7 +35,7 @@ from stromkalkulator.avregning import (
     Utfall,
     med_pris,
 )
-from stromkalkulator.const import MAX_ELAPSED_HOURS, MAX_ENERGY_DELTA_KWH
+from stromkalkulator.const import MAX_ELAPSED_HOURS, MAX_ENERGY_DELTA_KWH, MAX_SNITTEFFEKT_KW
 
 ROT = Path(__file__).parent.parent
 KONTRAKT = ROT / "docs" / "kontrakter" / "avregning.md"
@@ -591,24 +591,60 @@ def test_avvist_delta_sier_hva_som_skjer_med_baselinen(nokkel: str) -> None:
 def test_grensen_selv_bokfores_og_kontrakten_sier_det() -> None:
     """C1s «over» er strengt, og koden skal ikke avvise grensen selv.
 
-    Den gamle koden hadde `0 < delta < MAX` og avviste et delta på nøyaktig
-    `MAX_ENERGY_DELTA_KWH`. Kontrakten sier nå at grensen bokføres. Uten denne
-    vakten er det en stille uenighet igjen, og den neste som leser koden kan
-    stramme den tilbake uten at noe blir rødt.
+    Uten denne vakten er det en stille uenighet mellom kontrakt og kode, og
+    den neste som leser koden kan stramme den uten at noe blir rødt. Vinduet
+    er ett sekund, så snitteffekten er langt over grensen i begge tilfellene,
+    og det er kWh-grensen alene som skiller dem.
     """
     punkt = next(p for p in _randtilfeller() if "MAX_ENERGY_DELTA_KWH" in p)
     assert "strengt" in punkt, "C1 må si at «over» er strengt"
+    kort = timedelta(seconds=1)
 
     bok = Avregningsbok(dso_id="bkk")
     bok.bokfor(_avlesning(0.0, START))
-    svar = bok.bokfor(_avlesning(MAX_ENERGY_DELTA_KWH, START + INTERVALL))
+    svar = bok.bokfor(_avlesning(MAX_ENERGY_DELTA_KWH, START + kort))
     assert svar.utfall is not Utfall.AVVIST_SPRANG, "grensen selv skal bokføres"
     assert bok.avvist_kwh == 0.0
 
     over = Avregningsbok(dso_id="bkk")
     over.bokfor(_avlesning(0.0, START))
-    svar = over.bokfor(_avlesning(MAX_ENERGY_DELTA_KWH + 0.001, START + INTERVALL))
+    svar = over.bokfor(_avlesning(MAX_ENERGY_DELTA_KWH + 0.001, START + kort))
     assert svar.utfall is Utfall.AVVIST_SPRANG
+
+
+def test_spranggrensen_er_snitteffekt_og_kontrakten_sier_det() -> None:
+    """C1: et stort delta er bare et sprang når vinduet er for kort til å bære det.
+
+    Grensetilfellet er `MAX_SNITTEFFEKT_KW` i nøyaktig én time. Det bokføres,
+    og ett sekund kortere vindu gjør det samme deltaet til et sprang.
+    """
+    punkt = next(p for p in _randtilfeller() if "MAX_ENERGY_DELTA_KWH" in p)
+    assert "MAX_SNITTEFFEKT_KW" in punkt, "C1 må si at spranget måles i snitteffekt"
+    assert "sist økte" in punkt, "C1 må si hvor vinduet starter"
+
+    bok = Avregningsbok(dso_id="bkk")
+    bok.bokfor(_avlesning(0.0, START))
+    svar = bok.bokfor(_avlesning(MAX_SNITTEFFEKT_KW, START + INTERVALL))
+    assert svar.utfall is Utfall.BOKFORT
+    assert svar.bokfort_kwh == pytest.approx(MAX_SNITTEFFEKT_KW)
+
+    for_kort = Avregningsbok(dso_id="bkk")
+    for_kort.bokfor(_avlesning(0.0, START))
+    svar = for_kort.bokfor(_avlesning(MAX_SNITTEFFEKT_KW, START + INTERVALL - timedelta(seconds=1)))
+    assert svar.utfall is Utfall.AVVIST_SPRANG
+
+
+def test_fall_i_tellerstanden_venter_og_kontrakten_sier_det() -> None:
+    """C1: baselinen står ved et fall til neste avlesning viser hva det var."""
+    punkt = next(p for p in _randtilfeller() if "Negativt delta" in p)
+    for ord_ in ("venter", "sensorhikk", "målerreset"):
+        assert ord_ in punkt, f"C1 må beskrive {ord_} ved negativt delta"
+
+    bok = Avregningsbok(dso_id="bkk")
+    bok.bokfor(_avlesning(1000.0, START))
+    assert bok.bokfor(_avlesning(950.0, START + timedelta(minutes=1))).utfall is Utfall.FALL_AVVENTER
+    assert bok.sist_observert is not None
+    assert bok.sist_observert.value_kwh == 1000.0
 
 
 def test_for_langt_pollvindu_mistes_og_kappes_ikke() -> None:

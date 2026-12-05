@@ -98,13 +98,15 @@ også `Ugyldig(ikke_kumulativ)`: det er en øyeblikksverdi, ikke en teller.
 
 `total` godtas fordi noen AMS-integrasjoner bruker den for tellere som kan
 nullstilles ved målerbytte. Nullstillingen er dekket av at et negativt delta
-forkastes og baselinen flyttes til den nye standen. Etter en nullstilling til 0
-kommer det ikke noe stort sprang senere, og det er meningen: telleren starter
-forfra, og det som går tapt er forbruket mellom siste avlesning på den gamle
-telleren og den første på den nye. Et målerbytte der den nye telleren starter
-høyere enn den gamle sto, gir derimot ett stort positivt delta, og det fanges av
-`MAX_ENERGY_DELTA_KWH` og `energi_delta_forkastet`-varselet, som viser brukeren
-tallet framfor å skjule det. Er den nye telleren en ny entitet, er den uansett
+ikke bokføres, og at baselinen flyttes til den nye standen når telleren har
+begynt å stige derfra. Etter en nullstilling til 0 kommer det ikke noe stort
+sprang senere, og det er meningen: telleren starter forfra, og det som går tapt
+er forbruket mellom siste avlesning på den gamle telleren og den første på den
+nye. Et målerbytte der den nye telleren starter høyere enn den gamle sto, gir
+derimot ett stort positivt delta, og det fanges av spranggrensen i
+[avregning.md C1](avregning.md#c1-fordelingsregel-jevnt-over-tid) og
+`energi_delta_forkastet`-varselet, som viser brukeren tallet framfor å skjule
+det. Er den nye telleren en ny entitet, er den uansett
 en ny kilde etter punkt 5, og deltaet er 0.
 
 Kravet gjelder både i config-flyten (feilnøkkel på feltet) og ved runtime.
@@ -193,13 +195,16 @@ Regler:
   baselinen skrives med en gang.
 - Samme kilde etter omstart gjenopptar fra lagret baseline, uansett alder.
   Aldersgrensen `TPI_STALE_HOURS` faller bort som kriterium for å forkaste:
-  vernet mot det gigantiske spranget er `MAX_ENERGY_DELTA_KWH` og
+  vernet mot det gigantiske spranget er spranggrensen, altså
+  `MAX_ENERGY_DELTA_KWH` og `MAX_SNITTEFFEKT_KW` sammen, og
   `energi_delta_forkastet`-varselet, som forteller brukeren tallet i stedet for
   å kaste det i stillhet. Et døgn nede skal gi de 30 kWh fordelt over
-  intervallene forbruket faktisk skjedde i, ikke 30 kWh som forsvinner.
+  intervallene forbruket faktisk skjedde i, ikke 30 kWh som forsvinner. Det
+  samme gjelder en uke nede og 500 kWh: nedetiden gjør ikke forbruket til et
+  sprang.
 
-- Hva som skjer med baselinen når et delta avvises, både det negative og det
-  som er større enn `MAX_ENERGY_DELTA_KWH`, står i [avregning.md
+- Hva som skjer med baselinen ved et negativt delta og ved et sprang, står i
+  [avregning.md
   C1](avregning.md#c1-fordelingsregel-jevnt-over-tid) sammen med bokføringen av
   det avviste deltaet. Regelen eies der, og gjentas ikke her.
 - En gammel baseline uten `source_identity`

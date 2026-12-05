@@ -351,11 +351,25 @@ class TestFasitMotKontrakten:
         t0 = datetime.fromisoformat("2026-06-15T10:00:00Z")
         f.bokfor(t0, 1000.0)
         f.bokfor(t0 + timedelta(minutes=30), 1001.0)
-        assert f.bokfor(t0 + timedelta(hours=1), 5.0) is Utfall.NEGATIVT
+        assert f.bokfor(t0 + timedelta(hours=1), 5.0) is Utfall.FALL_VENTER
         assert f.bokfor(t0 + timedelta(hours=2), 6.0) is Utfall.BOKFORT
-        assert f.bokfor(t0 + timedelta(hours=3), 500.0) is Utfall.FOR_STORT
+        assert f.tellerfall_kwh == [pytest.approx(996.0)]
+        # 494 kWh på en time er under snitteffektgrensen og bokføres. Det samme
+        # på ett minutt er et sprang.
+        assert f.bokfor(t0 + timedelta(hours=3), 500.0) is Utfall.BOKFORT
+        assert f.bokfor(t0 + timedelta(hours=3, minutes=1), 994.0) is Utfall.FOR_STORT
         assert f.avregning().avvist_kwh == pytest.approx(494.0, abs=1e-9)
-        assert f.bokfor(t0 + timedelta(hours=4), 501.0) is Utfall.BOKFORT
+        assert f.bokfor(t0 + timedelta(hours=4), 995.0) is Utfall.BOKFORT
+
+    def test_hikk_som_retter_seg_er_ikke_forbruk(self):
+        """C1: standen falt og kom tilbake. Fasiten teller bare den ekte økningen."""
+        f = Fasit()
+        t0 = datetime.fromisoformat("2026-06-15T10:00:00Z")
+        f.bokfor(t0, 1000.5)
+        assert f.bokfor(t0 + timedelta(minutes=1), 950.0) is Utfall.FALL_VENTER
+        assert f.bokfor(t0 + timedelta(minutes=2), 1000.52) is Utfall.BOKFORT
+        assert sum(i.kwh for i in f.intervaller()) == pytest.approx(0.02, abs=1e-9)
+        assert f.tellerfall_kwh == []
 
     def test_uten_pris_gir_ikke_null_og_ikke_naboens(self):
         """C2.5 og C4: et intervall uten prøve har ingen pris, ikke prisen 0."""
@@ -803,7 +817,8 @@ class TestHendelsesreplay:
         try:
             r.kjor(pollplan(start, start + timedelta(hours=4, minutes=10)))
             fasit = r.fasit().avregning()
-            assert Utfall.NEGATIVT in r.fasit().utfall
+            assert Utfall.FALL_VENTER in r.fasit().utfall
+            assert r.fasit().tellerfall_kwh, "målerbyttet skal være bekreftet som reset"
             # Alt bokføres bortsett fra vinduet spranget ligger i: telleren
             # rapporterer hvert tiende minutt, så det er ett kvarters sjettedel
             # av en time med 5 kWh. Hele den nye standen på 12 kWh skal ikke

@@ -352,14 +352,21 @@ class Replay:
             self.poll(kl)
         return self.siste_data
 
-    def restart(self, kl: datetime) -> None:
-        """Omstart: bygg coordinatoren på nytt mot den samme lagrede boken.
+    def unload(self) -> None:
+        """Det HA gjør når entryet lastes ut: `async_shutdown`, som lagrer."""
+        self._loop.run_until_complete(self.coord.async_shutdown())
 
-        Den gamle får lagre først, slik en ordentlig avslutning gjør. Vil du
-        etterligne et strømbrudd, der ingenting ble lagret, poller du bare til
-        hit og kaller `restart` uten å ha pollet siden forrige lagring.
+    def restart(self, kl: datetime) -> None:
+        """Ordnet omstart: den gamle coordinatoren lastes ut, så bygges en ny."""
+        self.unload()
+        self.omstart_uten_lagring(kl)
+
+    def omstart_uten_lagring(self, kl: datetime) -> None:
+        """Omstart etter strømbrudd eller krasj: ingen siste lagring.
+
+        Den nye coordinatoren leser bare det pollene selv skrev til Store.
+        Det er denne som viser om pollens egen lagringsregel holder.
         """
-        self._loop.run_until_complete(self.coord._save_stored_data())
         self._dt.sett(kl)
         self._bygg()
         self.omstarter += 1

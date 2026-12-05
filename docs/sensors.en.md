@@ -41,6 +41,8 @@ Tariff hours vary by grid company. The night rate can also apply all weekend. [S
 
 Toppforbruk #1-3 have the attributes `dato` (YYYY-MM-DD) and `time` (0-23).
 
+**Margin til neste trinn** is the distance from the average of the month's three highest daily peaks to the next tier limit, not how much more the current hour can take.
+
 ### Electricity price
 
 | Sensor                                     | Unit    | Description                                                |
@@ -59,6 +61,8 @@ Toppforbruk #1-3 have the attributes `dato` (YYYY-MM-DD) and `time` (0-23).
 | _(optional)_ Forbruksavgift       | NOK/kWh | Electricity tax incl. VAT                  |
 | _(optional)_ Enovaavgift          | NOK/kWh | Enova levy incl. VAT                       |
 
+Consumption tax, Enova levy and VAT are looked up on the date of the consumption, so December consumption uses this year's rates even after next year's have been added. If this year's rates are not in the integration yet, the last verified year is used and the attribute `avgifter_sats_kjent` is `false`. It is on the tax sensors above, on "Månedlig avgifter", "Månedlig nettleie total", "Totalpris inkl. avgifter", "Total strømpris etter støtte" and "Strømpris per kWh (etter støtte)".
+
 ## Electricity subsidy (Strømstøtte)
 
 | Sensor                                        | Unit    | Description                                                                                                                                                                          |
@@ -70,6 +74,8 @@ Toppforbruk #1-3 have the attributes `dato` (YYYY-MM-DD) and `time` (0-23).
 | Strømstøtte aktiv nå (binary_sensor)          | on/off  | On when the spot price is above the threshold                                                                                                                                        |
 | Strømstøtte gjenstående kWh                   | kWh     | How much of the monthly subsidy cap remains (residence=5000, holiday home=0)                                                                                                         |
 | _(optional)_ Strømpris per kWh (etter støtte) | NOK/kWh | Like "Strømpris per kWh", but with the subsidy deducted                                                                                                                              |
+
+The threshold is looked up on the date of the consumption. For a year whose threshold has not been added yet, the subsidy is calculated with the last verified threshold and the attribute `stromstotte_sats_kjent` is `false`. It is on the subsidy sensors above, except "Strømstøtte aktiv nå" and "Strømstøtte gjenstående kWh", and on "Månedlig strømstøtte" and "Månedlig nettleie total". "Forrige måned nettleie" carries both flags for the month it shows. Norgespris has no such fallback: without an adopted rate the Norgespris amounts are unknown, with `norgespris_sats_kjent` set to `false`.
 
 ## Norgespris
 
@@ -102,7 +108,7 @@ Attributes on "Månedlig forbruk totalt": `dag_kwh`, `natt_kwh`, `dag_pct`, `nat
 | ------------------------------------ | ---- | ------------------------------------------------------------------ |
 | Månedlig nettleie total              | NOK  | Booked grid charges including public fees, minus subsidy                     |
 | Dagens kostnad                       | NOK  | Accumulated cost since midnight                                    |
-| Estimert månedskostnad               | NOK  | Forecast for the whole month, based on consumption so far          |
+| Estimert månedskostnad               | NOK  | Forecast for the whole month: booked so far divided by the elapsed share of the month, plus the fixed charge |
 | Norgespris besparelse                | NOK  | Accumulated savings/loss vs. the alternative plan                  |
 | Norgespris-kompensasjon              | NOK  | Accumulated (norgespris - spot price) x kWh this month             |
 | _(optional)_ Månedlig nettleie       | NOK  | Booked energy charge, public fees and fixed charge so far      |

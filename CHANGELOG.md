@@ -4,9 +4,30 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ## [Ikke sluppet]
 
+### Fikset
+
+- Et sensorhikk der energitelleren faller og kommer tilbake, bokføres ikke lenger som forbruk. Før kunne ett slikt minutt gi en døgnmaks på flere titalls kW og feil kapasitetstrinn resten av måneden. <!--kort-->
+- Forbruk fra lang nedetid beholdes. Mer enn 100 kWh siden forrige avlesning forkastes nå bare når telleren ikke kan ha levert det på den tiden, over 500 kW i snitt. Før ble hele forbruket fra for eksempel 30 timer nede forkastet. <!--kort-->
+- Små fall i tellerstanden gir ikke lenger reparasjonsvarsel. Varselet kommer når måleren teller videre fra den lave standen, som ved målerbytte. <!--kort-->
+- En omstart midt i timen endrer ikke lenger timeprisen. Med en måler som bare melder på hel time kunne timen få prisen fra siste kvarter i stedet for snittet av alle fire. Kvarterprisene lagres nå med en gang, og alt lagres når Home Assistant stopper eller integrasjonen lastes på nytt. <!--kort-->
+- Estimert månedskostnad regnes fra tiden som er gått, ikke fra datoen. Før ble den variable delen halvert like etter midnatt den 2. De første seks timene av måneden regnes som seks timer, så én times forbruk ikke ganges opp til en hel måned. [Se beregningen](docs/beregninger.md#månedlige-kostnadssensorer). <!--kort-->
+
+### Lagt til
+
+- Attributtene `stromstotte_sats_kjent` og `avgifter_sats_kjent` er `false` når strømstøtten eller avgiftene er regnet med fjorårets sats fordi årets ikke er lagt inn ennå. [Se sensorene](docs/sensorer.md#strømstøtte). <!--kort-->
+
+### Endret
+
+- Forbruksavgift, Enova-avgift og mva følger datoen forbruket gjelder. En oppdatering med neste års avgifter, installert i desember, endrer ikke beløpene for desember. <!--kort-->
+
 ### Verifisert
 
 - Elvia august 2026 er kontrollert mot faktura og 744 målte Elhub-timer. Forbruk, dag/natt-fordeling, effekttopper og kapasitetstrinn treffer, og energileddene avviker med ett øre per linje. Strømstøtten er ikke etterregnet. [Rapport](docs/fakturaer/elvia-august-2026.md). <!--kort-->
+
+### Dokumentert
+
+- Margin til neste trinn er beskrevet som avstanden fra snittet av månedens tre høyeste døgnmakser til neste trinngrense, ikke hva inneværende time tåler. <!--kort-->
+- Laststyring mot kapasitetstrinn er Effektvakts område. Valg av kjøretidspunkt og prisoptimalisering hører til egne automasjoner. [Se begrensningene](docs/begrensninger.md#strømavtale-og-laststyring).
 
 ## [1.19.0]
 

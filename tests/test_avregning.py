@@ -471,24 +471,99 @@ def test_samme_observasjonstid_med_ulik_stand_er_avvist() -> None:
     assert bok.sist_observert.value_kwh == 102.0, "baselinen skal stå ved et nullvindu"
 
 
-def test_negativt_delta_flytter_baselinen_uten_a_bokfore() -> None:
-    """C1: målerreset eller kildebytte gir delta 0 og ny baseline."""
+def test_fall_i_tellerstanden_venter_og_baselinen_staar() -> None:
+    """C1: et fall alene sier ikke om det er et hikk eller en målerreset."""
     bok = _bok()
     bok.bokfor(_les(100.0, TIME))
     svar = bok.bokfor(_les(3.0, TIME + timedelta(hours=1)))
-    assert svar.utfall is Utfall.AVVIST_NEGATIV
+    assert svar.utfall is Utfall.FALL_AVVENTER
     assert bok.intervaller() == []
     assert bok.sist_observert is not None
-    assert bok.sist_observert.value_kwh == 3.0
+    assert bok.sist_observert.value_kwh == 100.0
+
+
+@pytest.mark.parametrize(
+    ("for_fallet", "lav", "etter", "ventet"),
+    [(1000.5, 950.0, 1000.52, 0.02), (12345.0, 0.0, 12345.1, 0.1)],
+)
+def test_hikk_som_retter_seg_bokfores_ikke_som_forbruk(
+    for_fallet: float, lav: float, etter: float, ventet: float
+) -> None:
+    """C1: standen falt og kom tilbake. Bare det telleren faktisk økte, er forbruk.
+
+    Flyttes baselinen til den lave standen, blir veien tilbake bokført som
+    forbruk i ett pollvindu, og døgnmaksen for hele måneden er ødelagt.
+    """
+    bok = _bok()
+    bok.bokfor(_les(for_fallet, TIME))
+    assert bok.bokfor(_les(lav, TIME + timedelta(minutes=1))).utfall is Utfall.FALL_AVVENTER
+    svar = bok.bokfor(_les(etter, TIME + timedelta(minutes=2)))
+
+    assert svar.utfall is Utfall.BOKFORT
+    assert svar.bokfort_kwh == pytest.approx(ventet, abs=1e-9)
+    assert svar.tellerfall_kwh == 0.0
+    assert sum(i.kwh for i in bok.intervaller()) == pytest.approx(ventet, abs=1e-9)
+    assert bok.avvist_kwh == 0.0
+
+
+def test_maalerreset_bekreftes_naar_telleren_stiger_fra_den_lave_standen() -> None:
+    """C1: en reset varer. Avregningen går videre fra standen telleren falt til."""
+    bok = _bok()
+    bok.bokfor(_les(1000.0, TIME))
+    assert bok.bokfor(_les(0.5, TIME + timedelta(minutes=10))).utfall is Utfall.FALL_AVVENTER
+    svar = bok.bokfor(_les(0.7, TIME + timedelta(minutes=20)))
+
+    assert svar.utfall is Utfall.BOKFORT
+    assert svar.bokfort_kwh == pytest.approx(0.2, abs=1e-9)
+    assert svar.tellerfall_kwh == pytest.approx(999.5)
+    assert bok.sist_observert is not None
+    assert bok.sist_observert.value_kwh == 0.7
+    # Energien ligger i vinduet etter fallet, ikke fra avlesningen før det.
+    assert set(svar.fordeling) == {TIME}
+
+
+def test_stand_innenfor_flyttallsslakken_er_samme_stand() -> None:
+    """C1: en stand regnet ut på nytt kan lande en avrunding under den lagrede.
+
+    Det er et delta på 0, og vinduet for neste delta starter ved den, som for
+    enhver annen avlesning med uendret stand. Behandlet som et fall ville
+    neste delta blitt fordelt helt tilbake fra avlesningen før.
+    """
+    bok = _bok()
+    bok.bokfor(_les(1000.0, TIME))
+    svar = bok.bokfor(_les(1000.0 - 1e-12, TIME + timedelta(hours=5)))
+    assert svar.utfall is not Utfall.FALL_AVVENTER
+    assert svar.bokfort_kwh == 0.0
+
+    etter = bok.bokfor(_les(1001.0, TIME + timedelta(hours=6)))
+    assert etter.bokfort_kwh == pytest.approx(1.0, abs=1e-9)
+    assert set(etter.fordeling) == {TIME + timedelta(hours=5)}
+
+
+def test_fall_som_faller_videre_venter_fortsatt() -> None:
+    """C1: en ny avlesning som ikke har steget, bekrefter ingenting."""
+    bok = _bok()
+    bok.bokfor(_les(1000.0, TIME))
+    bok.bokfor(_les(5.0, TIME + timedelta(minutes=1)))
+    assert bok.bokfor(_les(4.0, TIME + timedelta(minutes=2))).utfall is Utfall.FALL_AVVENTER
+    assert bok.bokfor(_les(4.0, TIME + timedelta(minutes=2))).utfall is Utfall.DUPLIKAT
+    assert bok.bokfor(_les(4.5, TIME + timedelta(minutes=1))).utfall is Utfall.FORSINKET
+    assert bok.sist_observert is not None
+    assert bok.sist_observert.value_kwh == 1000.0
+
+    svar = bok.bokfor(_les(4.3, TIME + timedelta(minutes=3)))
+    assert svar.bokfort_kwh == pytest.approx(0.3, abs=1e-9)
+    assert svar.tellerfall_kwh == pytest.approx(996.0)
 
 
 def test_sprang_over_grensen_avvises_og_boken_gaar_videre() -> None:
     """C1: uten at baselinen flyttes ville boken stått stille for godt.
 
-    Hytta som har stått tom kommer tilbake med 150 kWh på telleren. De 150 blir
-    avvist og synlige, og neste avlesning regner videre fra den nye standen.
+    150 kWh på en time er 150 kW i snitt, og med grensen satt til 100 kW er det
+    mer enn måleren kan ha levert. De 150 blir avvist og synlige, og neste
+    avlesning regner videre fra den nye standen.
     """
-    bok = _bok(maks_delta_kwh=100.0)
+    bok = _bok(maks_delta_kwh=100.0, maks_snitteffekt_kw=100.0)
     bok.bokfor(_les(100.0, TIME))
     sprang = bok.bokfor(_les(250.0, TIME + timedelta(hours=1)))
     assert sprang.utfall is Utfall.AVVIST_SPRANG
@@ -499,6 +574,70 @@ def test_sprang_over_grensen_avvises_og_boken_gaar_videre() -> None:
     etterpaa = bok.bokfor(_les(252.0, TIME + timedelta(hours=2)))
     assert etterpaa.utfall is Utfall.BOKFORT
     assert etterpaa.bokfort_kwh == pytest.approx(2.0, abs=1e-9)
+
+
+def test_stort_delta_etter_lang_nedetid_er_forbruk() -> None:
+    """C1: 4 kW i 30 timer er 120 kWh. Det er forbruk, og det skal bokføres."""
+    bok = _bok()
+    bok.bokfor(_les(1000.0, TIME))
+    svar = bok.bokfor(_les(1120.0, TIME + timedelta(hours=30)))
+
+    assert svar.utfall is Utfall.BOKFORT
+    assert svar.bokfort_kwh == pytest.approx(120.0, abs=1e-9)
+    assert bok.avvist_kwh == 0.0
+    # Jevnt fordelt over gapet: ingen time får mer enn snitteffekten.
+    assert max(i.kwh for i in bok.intervaller()) == pytest.approx(4.0, abs=1e-9)
+
+
+def test_stort_delta_paa_kort_tid_er_et_sprang() -> None:
+    """C1: det samme deltaet på ett minutt kan ingen måler ha levert."""
+    bok = _bok()
+    bok.bokfor(_les(1000.0, TIME))
+    svar = bok.bokfor(_les(1120.0, TIME + timedelta(minutes=1)))
+
+    assert svar.utfall is Utfall.AVVIST_SPRANG
+    assert svar.avvist_kwh == pytest.approx(120.0)
+    assert bok.intervaller() == []
+    assert bok.sist_observert is not None
+    assert bok.sist_observert.value_kwh == 1120.0
+
+
+def test_uendret_stand_forkorter_ikke_vinduet_spranget_maales_over() -> None:
+    """C1: snitteffekten måles fra telleren sist økte.
+
+    Etter en omstart kan tilstanden komme tilbake med gammel stand og ny
+    observasjonstid, og forbruket fra nedetiden noen sekunder senere. Målt over
+    de sekundene er 120 kWh et sprang. Målt fra telleren sist økte, 30 timer
+    tidligere, er det 4 kW.
+    """
+    bok = _bok()
+    bok.bokfor(_les(1000.0, TIME))
+    oppe = TIME + timedelta(hours=30)
+    bok.bokfor(_les(1000.0, oppe))
+    svar = bok.bokfor(_les(1120.0, oppe + timedelta(seconds=5)))
+
+    assert svar.utfall is Utfall.BOKFORT
+    assert svar.bokfort_kwh == pytest.approx(120.0, abs=1e-9)
+
+    # Etter en ekte økning måles neste delta fra den.
+    sprang = bok.bokfor(_les(1240.0, oppe + timedelta(seconds=10)))
+    assert sprang.utfall is Utfall.AVVIST_SPRANG
+
+
+def test_fordelingsgrunnlaget_folger_bokens_egne_regler() -> None:
+    """Den som deler et vindu før bokføringen, skal få samme svar som boken gir."""
+    bok = _bok()
+    assert bok.fordelingsgrunnlag(_les(1000.0, TIME)) is None, "uten baseline er det ikke noe delta"
+    bok.bokfor(_les(1000.0, TIME))
+
+    forrige, delta = bok.fordelingsgrunnlag(_les(1002.0, TIME + timedelta(hours=1)))  # type: ignore[misc]
+    assert (forrige.value_kwh, delta) == (1000.0, pytest.approx(2.0))
+    assert bok.fordelingsgrunnlag(_les(1120.0, TIME + timedelta(minutes=1))) is None, "sprang"
+    assert bok.fordelingsgrunnlag(_les(5.0, TIME + timedelta(minutes=1))) is None, "fall som venter"
+
+    bok.bokfor(_les(5.0, TIME + timedelta(minutes=1)))
+    forrige, delta = bok.fordelingsgrunnlag(_les(5.4, TIME + timedelta(minutes=2)))  # type: ignore[misc]
+    assert (forrige.value_kwh, delta) == (5.0, pytest.approx(0.4))
 
 
 def test_kildebytte_gir_ny_baseline_og_ingen_bokforing() -> None:

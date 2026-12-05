@@ -349,8 +349,10 @@ def test_baselinens_levetid_star_bare_ett_sted() -> None:
 
 
 def test_vernet_kontrakten_peker_pa_finnes() -> None:
-    """§5 gjør `MAX_ENERGY_DELTA_KWH` til hele vernet mot det gigantiske spranget."""
-    assert "MAX_ENERGY_DELTA_KWH" in _tekst(KOMPONENT / "const.py")
+    """§5 gjør spranggrensen til hele vernet mot det gigantiske spranget."""
+    for navn in ("MAX_ENERGY_DELTA_KWH", "MAX_SNITTEFFEKT_KW"):
+        assert navn in _tekst(KOMPONENT / "const.py")
+        assert navn in _seksjon(KONTRAKTTEKST, "## 5. Energibaseline")
 
 
 def test_tpi_stale_hours_er_enten_i_bruk_eller_borte() -> None:

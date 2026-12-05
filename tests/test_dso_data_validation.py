@@ -6,8 +6,15 @@ properly sorted kapasitetstrinn, and avgifts-consistent pricing.
 
 from __future__ import annotations
 
+import re
+from datetime import date, timedelta
+from itertools import pairwise
+from typing import Any
+
 import pytest
 from stromkalkulator.const import (
+    DAY_RATE_END_HOUR,
+    DAY_RATE_START_HOUR,
     DSO_EGENDEFINERT,
     ENOVA_AVGIFT,
     FORBRUKSAVGIFT_ALMINNELIG,
@@ -17,9 +24,13 @@ from stromkalkulator.const import (
 from stromkalkulator.dso import (
     DSO_LIST,
     FASTLEDD_TRINNBASERTE,
+    TARIFFELT,
     DSOEntry,
+    Tariffgrunnlag,
+    Tariffversjon,
     hent_fastledd_metode,
 )
+from stromkalkulator.tariff import tariff_ved
 
 VALID_PRISOMRADER = {"NO1", "NO2", "NO3", "NO4", "NO5"}
 REQUIRED_FIELDS = {
@@ -358,3 +369,255 @@ class TestDSOListIntegrity:
             "Hent trinnene fra nettselskapets prisliste eller fri-nettleie, eller "
             "før opp delingen i TILLATT_DELT."
         )
+
+
+# ---------------------------------------------------------------------------
+# Tariffversjoner
+
+ISO_DATO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+VERSJONSMETADATA = (Tariffversjon.__required_keys__ | Tariffversjon.__optional_keys__) - TARIFFELT
+PAKREVD_I_VERSJON = Tariffversjon.__required_keys__
+
+# Et tariffelt som forsvinner fra én versjon til den neste, får standardverdien
+# sin. Det er riktig når nettselskapet har sluttet med noe, men det er også det
+# som skjer om feltet er glemt. Hver fjerning føres derfor opp her med
+# begrunnelse, på samme måte som delte kapasitetstrinn. Nøkkelen er
+# (dso_id, gyldig_fra for versjonen der feltet mangler, feltnavn).
+TILLATT_FJERNET: dict[tuple[str, str, str], str] = {}
+
+
+def _tariffer_i_rekkefolge(oppforing: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """Toppnivået og versjonene, merket med navnet som brukes i feilmeldingene."""
+    return [("toppnivået", oppforing)] + [
+        (f"versjonen fra {v.get('gyldig_fra')}", v) for v in oppforing.get("tariffversjoner", [])
+    ]
+
+
+def feil_i_tariffversjoner(
+    dso_id: str, oppforing: dict[str, Any], tillatt_fjernet: dict[tuple[str, str, str], str] | None = None
+) -> list[str]:
+    """Alt som er galt med tariffversjonene til én oppføring. Tom liste er gyldig."""
+    tillatt = TILLATT_FJERNET if tillatt_fjernet is None else tillatt_fjernet
+    versjoner = oppforing.get("tariffversjoner", [])
+    feil: list[str] = []
+    if not isinstance(versjoner, list):
+        return [f"{dso_id}: tariffversjoner skal være en liste"]
+
+    datoer: list[date] = []
+    for versjon in versjoner:
+        gyldig_fra = versjon.get("gyldig_fra")
+        navn = f"{dso_id} {gyldig_fra}"
+        if not isinstance(gyldig_fra, str) or not ISO_DATO.match(gyldig_fra):
+            feil.append(f"{navn}: gyldig_fra skal være ÅÅÅÅ-MM-DD")
+        else:
+            try:
+                datoer.append(date.fromisoformat(gyldig_fra))
+            except ValueError:
+                feil.append(f"{navn}: gyldig_fra er ingen dato")
+        kontrollert = versjon.get("kontrollert")
+        if kontrollert is not None and (not isinstance(kontrollert, str) or not ISO_DATO.match(kontrollert)):
+            feil.append(f"{navn}: kontrollert skal være ÅÅÅÅ-MM-DD")
+        if not str(versjon.get("kilde", "")).strip():
+            feil.append(f"{navn}: mangler kilde")
+        mangler = PAKREVD_I_VERSJON - set(versjon)
+        if mangler:
+            feil.append(f"{navn}: delvis versjon, mangler {sorted(mangler)}. En versjon er en hel tariff.")
+        ukjente = set(versjon) - TARIFFELT - VERSJONSMETADATA
+        if ukjente:
+            feil.append(f"{navn}: {sorted(ukjente)} er ikke tariffelt og kan ikke dateres")
+
+    if len(datoer) == len(versjoner) and datoer != sorted(set(datoer)):
+        feil.append(f"{dso_id}: tariffversjoner skal stå stigende på gyldig_fra, uten like datoer")
+    if feil:
+        # Resten sammenligner versjoner, og det gir bare følgefeil når selve
+        # listen er ugyldig.
+        return feil
+
+    for dato in datoer:
+        if tariff_ved(oppforing, dato) == tariff_ved(oppforing, dato - timedelta(days=1)):
+            feil.append(f"{dso_id} {dato}: versjonen er lik tariffen før den")
+
+    tariffer = _tariffer_i_rekkefolge(oppforing)
+    for (_, forrige), (navn, neste) in pairwise(tariffer):
+        for felt in sorted((set(forrige) & TARIFFELT) - set(neste)):
+            if (dso_id, neste["gyldig_fra"], felt) not in tillatt:
+                feil.append(
+                    f"{dso_id}: {felt} forsvinner i {navn}. Før det opp i TILLATT_FJERNET med begrunnelse "
+                    "om nettselskapet har sluttet med det."
+                )
+
+    # Sikringstrinn-id-en er lagret i brukerens config. Samme id må vise til
+    # samme rad i alle versjoner, og samme rad må beholde id-en sin, ellers
+    # peker en lagret id på feil sikring eller ingen.
+    label_for_id: dict[str, str] = {}
+    id_for_label: dict[str, str] = {}
+    for navn, tariff in tariffer:
+        for trinn in tariff.get("fastledd_sikringstrinn", []):
+            trinn_id, label = trinn["id"], trinn["label"]
+            if label_for_id.setdefault(trinn_id, label) != label:
+                feil.append(
+                    f"{dso_id}: sikringstrinn {trinn_id!r} betyr {label!r} i {navn}, før {label_for_id[trinn_id]!r}"
+                )
+            if id_for_label.setdefault(label, trinn_id) != trinn_id:
+                feil.append(
+                    f"{dso_id}: raden {label!r} har id {trinn_id!r} i {navn}, før {id_for_label[label]!r}"
+                )
+
+    for navn, tariff in tariffer:
+        start = tariff.get("dag_start_time", DAY_RATE_START_HOUR)
+        slutt = tariff.get("dag_slutt_time", DAY_RATE_END_HOUR)
+        if not (isinstance(start, int) and isinstance(slutt, int) and 0 <= start < slutt <= 24):
+            feil.append(f"{dso_id}: dagvinduet i {navn} skal være hele timer med 0 <= start < slutt <= 24")
+    return feil
+
+
+class TestTariffversjoner:
+    """Daterte tariffer i katalogen er hele, sorterte og etterprøvbare."""
+
+    def test_katalogens_versjoner_er_gyldige(self, dso_entry):
+        dso_id, data = dso_entry
+        assert feil_i_tariffversjoner(dso_id, dict(data)) == []
+
+    def test_tillatt_fjernet_peker_pa_ekte_versjoner(self):
+        for dso_id, gyldig_fra, felt in TILLATT_FJERNET:
+            datoer = [v["gyldig_fra"] for v in DSO_LIST[dso_id].get("tariffversjoner", [])]
+            assert gyldig_fra in datoer, f"{dso_id} har ingen versjon fra {gyldig_fra}"
+            assert felt in TARIFFELT, f"{felt} er ikke et tariffelt"
+
+    def test_versjonen_dekker_hele_tariffen(self):
+        """En versjon krever de samme tariffeltene som toppnivået."""
+        assert Tariffgrunnlag.__required_keys__ <= PAKREVD_I_VERSJON
+        assert {"gyldig_fra", "kilde"} <= PAKREVD_I_VERSJON
+
+
+def _syntetisk(*versjoner: dict[str, Any], **toppniva: Any) -> dict[str, Any]:
+    """Oppføring med oppdiktede tall, bare for å prøve valideringen."""
+    grunn = {
+        "energiledd_dag_eks_mva": 0.30,
+        "energiledd_natt_eks_mva": 0.20,
+        "kapasitetstrinn": [(5, 100), (float("inf"), 400)],
+    }
+    return {
+        "name": "Testnett",
+        "prisomrade": "NO5",
+        "supported": True,
+        "url": "https://example.invalid",
+        **grunn,
+        **toppniva,
+        "tariffversjoner": [{"kilde": "https://example.invalid/prisliste", **grunn, **v} for v in versjoner],
+    }
+
+
+class TestTariffversjonValidering:
+    """Valideringen fanger feilene den skal, på syntetiske oppføringer."""
+
+    def test_gyldig_oppforing_passerer(self):
+        oppforing = _syntetisk(
+            {"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35, "kontrollert": "2026-12-05"},
+            {"gyldig_fra": "2027-07-01", "energiledd_dag_eks_mva": 0.40},
+        )
+        assert feil_i_tariffversjoner("testnett", oppforing) == []
+
+    def test_usortert_liste_avvises(self):
+        oppforing = _syntetisk(
+            {"gyldig_fra": "2027-07-01", "energiledd_dag_eks_mva": 0.40},
+            {"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35},
+        )
+        assert any("stigende" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_like_datoer_avvises(self):
+        oppforing = _syntetisk(
+            {"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35},
+            {"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.40},
+        )
+        assert any("stigende" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    @pytest.mark.parametrize("dato", ["2027-1-1", "01.01.2027", "20270101", "2027-02-30"])
+    def test_dato_som_ikke_er_iso_avvises(self, dato):
+        oppforing = _syntetisk({"gyldig_fra": dato, "energiledd_dag_eks_mva": 0.35})
+        assert any("gyldig_fra" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_delvis_versjon_avvises(self):
+        oppforing = _syntetisk({"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35})
+        del oppforing["tariffversjoner"][0]["kapasitetstrinn"]
+        assert any(
+            "delvis versjon" in f and "kapasitetstrinn" in f
+            for f in feil_i_tariffversjoner("testnett", oppforing)
+        )
+
+    def test_versjon_uten_kilde_avvises(self):
+        oppforing = _syntetisk({"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35, "kilde": ""})
+        assert any("mangler kilde" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_identitetsfelt_kan_ikke_dateres(self):
+        oppforing = _syntetisk(
+            {"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35, "prisomrade": "NO1"}
+        )
+        assert any("prisomrade" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_versjon_lik_forrige_avvises(self):
+        oppforing = _syntetisk({"gyldig_fra": "2027-01-01"})
+        assert any("lik tariffen før" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_endret_betydning_av_sikringstrinn_avvises(self):
+        rad = {"id": "inntil_63a", "label": "Inntil 3 x 63 A", "kr_mnd": 300}
+        oppforing = _syntetisk(
+            {
+                "gyldig_fra": "2027-01-01",
+                "kapasitetstrinn": [],
+                "fastledd_metode": "OV_TREFASE",
+                "fastledd_sikringstrinn": [{**rad, "label": "Inntil 3 x 80 A", "kr_mnd": 320}],
+            },
+            kapasitetstrinn=[],
+            fastledd_metode="OV_TREFASE",
+            fastledd_sikringstrinn=[rad],
+        )
+        assert any("betyr" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_ny_id_for_samme_rad_avvises(self):
+        rad = {"id": "inntil_63a", "label": "Inntil 3 x 63 A", "kr_mnd": 300}
+        oppforing = _syntetisk(
+            {
+                "gyldig_fra": "2027-01-01",
+                "kapasitetstrinn": [],
+                "fastledd_metode": "OV_TREFASE",
+                "fastledd_sikringstrinn": [{**rad, "id": "opptil_63a", "kr_mnd": 320}],
+            },
+            kapasitetstrinn=[],
+            fastledd_metode="OV_TREFASE",
+            fastledd_sikringstrinn=[rad],
+        )
+        assert any("har id" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_ny_pris_pa_samme_sikringstrinn_er_lov(self):
+        rad = {"id": "inntil_63a", "label": "Inntil 3 x 63 A", "kr_mnd": 300}
+        oppforing = _syntetisk(
+            {
+                "gyldig_fra": "2027-01-01",
+                "kapasitetstrinn": [],
+                "fastledd_metode": "OV_TREFASE",
+                "fastledd_sikringstrinn": [{**rad, "kr_mnd": 320}],
+            },
+            kapasitetstrinn=[],
+            fastledd_metode="OV_TREFASE",
+            fastledd_sikringstrinn=[rad],
+        )
+        assert feil_i_tariffversjoner("testnett", oppforing) == []
+
+    def test_felt_som_forsvinner_krever_begrunnelse(self):
+        oppforing = _syntetisk(
+            {"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35},
+            helligdager_ekstra=["12-24"],
+        )
+        feil = feil_i_tariffversjoner("testnett", oppforing, tillatt_fjernet={})
+        assert any("helligdager_ekstra forsvinner" in f for f in feil)
+        tillatt = {
+            ("testnett", "2027-01-01", "helligdager_ekstra"): "Nettselskapet sluttet med julaften som natt"
+        }
+        assert feil_i_tariffversjoner("testnett", oppforing, tillatt_fjernet=tillatt) == []
+
+    def test_ugyldig_dagvindu_avvises(self):
+        oppforing = _syntetisk(
+            {"gyldig_fra": "2027-01-01", "dag_start_time": 22, "dag_slutt_time": 6},
+        )
+        assert any("dagvinduet" in f for f in feil_i_tariffversjoner("testnett", oppforing))

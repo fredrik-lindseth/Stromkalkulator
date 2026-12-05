@@ -127,23 +127,28 @@ class EnergileddPeriode(TypedDict):
     natt_eks_mva: float
 
 
-class DSOEntry(TypedDict):
-    """Type definition for a DSO (Distribution System Operator) entry."""
+class Tariffgrunnlag(TypedDict):
+    """Feltene som til sammen er én tariff fra et nettselskap.
 
-    name: str
-    prisomrade: str
-    supported: bool
+    Toppnivået i en `DSOEntry` er grunnversjonen, og hver `Tariffversjon` er
+    en hel tariff med de samme feltene. Et valgfritt felt som mangler, har
+    standardverdien sin. Det arves ikke fra versjonen før, slik at hele
+    tariffen alltid står på ett sted og et felt kan fjernes ved å utelate det.
+    Oppslaget og normaliseringen ligger i tariff.py.
+    """
+
     energiledd_dag_eks_mva: float  # NOK/kWh, ren nettleie eks. forbruksavgift/Enova/mva
     energiledd_natt_eks_mva: float
-    url: str
     kapasitetstrinn: list[KapasitetstrinnTuple | KapasitetstrinnDict]
     kapasitetstrinn_per_boligtype: NotRequired[dict[str, list[KapasitetstrinnTuple | KapasitetstrinnDict]]]
     kjent_fastledd_maks_kw: NotRequired[float]
     kjent_fastledd_maks_kw_inkludert: NotRequired[bool]
-    tiltakssone: NotRequired[bool]
     helg_som_natt: NotRequired[bool]  # Default True. False = kun klokkeslett styrer dag/natt.
     terskel_inkludert: NotRequired[bool]  # Default True. False = eksakt grensetreff hører til lavere trinn.
-    avgiftssone: NotRequired[str]  # Overstyrer default fra prisomrade (f.eks. Nordland-selskap i NO3)
+    # Første time med dagtariff og første time etter den, lokal tid. Default
+    # 6 og 22 (DAY_RATE_START_HOUR og DAY_RATE_END_HOUR i const.py).
+    dag_start_time: NotRequired[int]
+    dag_slutt_time: NotRequired[int]
     # DSO-spesifikke ekstra "helligdager" i tillegg til HELLIGDAGER_FASTE.
     # Format: MM-DD. Brukes for nettselskaper som tar lavtariff på dager som
     # ikke er offisielle helligdager (julaften, nyttårsaften, etc).
@@ -154,13 +159,6 @@ class DSOEntry(TypedDict):
     # uten overlapp; ellers faller coordinator tilbake til
     # energiledd_*_eks_mva for ukjente datoer.
     energiledd_perioder: NotRequired[list[EnergileddPeriode]]
-    # Nettselskapet har flere prisområder og er delt i egne oppføringer.
-    # Verdien er DSO-IDene brukeren kan velge mellom. Oppføringen beholdes med
-    # `supported: False` så eksisterende config-entries ikke knekker, og
-    # `_check_delt_dso` ber brukeren velge riktig område. Motsatt av
-    # DSO_MIGRATIONS: en fusjon kan migreres automatisk, en splitt kan ikke,
-    # fordi bare brukeren vet hvilket område adressen ligger i.
-    delt_i: NotRequired[list[str]]
     # Hvordan fastleddet bestemmes. Default FASTLEDD_TRE_DOGNMAX_MND (NVE).
     # Krever kilde på lik linje med satser: en feil metode gir feil beløp
     # uansett hvor riktige trinnprisene er.
@@ -174,12 +172,63 @@ class DSOEntry(TypedDict):
     fastledd_sesongfaktor: NotRequired[dict[int, float]]
 
 
-def hent_kapasitetstrinn(dso: DSOEntry, boligtype: str) -> list[KapasitetstrinnTuple | KapasitetstrinnDict]:
-    """Velg kildebekreftet kundetariff, ellers nettselskapets standardtabell."""
+class Tariffversjon(Tariffgrunnlag):
+    """En hel tariff som gjelder fra og med `gyldig_fra`.
+
+    `gyldig_fra` er lokal dato som `ÅÅÅÅ-MM-DD`. Versjonen gjelder til neste
+    versjon i listen tar over, og toppnivået i oppføringen gjelder for alle
+    datoer før den første. `kilde` er prislisten tariffen er hentet fra, og
+    `kontrollert` er datoen den ble kontrollert mot kilden. Kjøretiden leser
+    ingen av de to, men de gjør det mulig å etterprøve hver versjon.
+    """
+
+    gyldig_fra: str
+    kilde: str
+    kontrollert: NotRequired[str]
+
+
+class DSOEntry(Tariffgrunnlag):
+    """Type definition for a DSO (Distribution System Operator) entry.
+
+    Identitetsfeltene her er ikke daterte. Tariffeltene arves fra
+    `Tariffgrunnlag` og er grunnversjonen av tariffen.
+    """
+
+    name: str
+    prisomrade: str
+    supported: bool
+    url: str
+    tiltakssone: NotRequired[bool]
+    avgiftssone: NotRequired[str]  # Overstyrer default fra prisomrade (f.eks. Nordland-selskap i NO3)
+    # Nettselskapet har flere prisområder og er delt i egne oppføringer.
+    # Verdien er DSO-IDene brukeren kan velge mellom. Oppføringen beholdes med
+    # `supported: False` så eksisterende config-entries ikke knekker, og
+    # `_check_delt_dso` ber brukeren velge riktig område. Motsatt av
+    # DSO_MIGRATIONS: en fusjon kan migreres automatisk, en splitt kan ikke,
+    # fordi bare brukeren vet hvilket område adressen ligger i.
+    delt_i: NotRequired[list[str]]
+    # Daterte tariffer, stigende på `gyldig_fra`. Nye versjoner legges til
+    # nederst, og eldre linjer blir stående, så historikken og fakturaene som
+    # er regnet med den kan etterprøves. Se docs/contributing.md.
+    tariffversjoner: NotRequired[list[Tariffversjon]]
+
+
+# Feltnavnene i én tariff, for oppslaget i tariff.py og valideringen av
+# versjonene. Utledet av typen, så et nytt tariffelt ikke kan glemmes her.
+TARIFFELT: Final[frozenset[str]] = Tariffgrunnlag.__required_keys__ | Tariffgrunnlag.__optional_keys__
+
+
+def trinnboligtype(boligtype: str) -> str:
+    """Boligtypen som velger trinntabell i `kapasitetstrinn_per_boligtype`."""
     # Fast bosted endrer støttevilkårene, ikke den oppgitte bygningstypen.
     if boligtype == "fritidsbolig_fast":
-        boligtype = "fritidsbolig"
-    return dso.get("kapasitetstrinn_per_boligtype", {}).get(boligtype, dso["kapasitetstrinn"])
+        return "fritidsbolig"
+    return boligtype
+
+
+def hent_kapasitetstrinn(dso: DSOEntry, boligtype: str) -> list[KapasitetstrinnTuple | KapasitetstrinnDict]:
+    """Velg kildebekreftet kundetariff, ellers nettselskapets standardtabell."""
+    return dso.get("kapasitetstrinn_per_boligtype", {}).get(trinnboligtype(boligtype), dso["kapasitetstrinn"])
 
 
 @dataclass(frozen=True)

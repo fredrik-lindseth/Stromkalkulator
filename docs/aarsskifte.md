@@ -38,6 +38,7 @@ Forbruksavgift, Enova-påslag og mva står i samme tabell, så et år er ført f
 
 ```bash
 python3 scripts/sjekk_aarssatser.py
+just oppdater-testpakke-aar
 just test
 ```
 

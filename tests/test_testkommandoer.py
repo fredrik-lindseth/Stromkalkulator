@@ -436,6 +436,12 @@ def test_ci_kjorer_hver_del_av_suiten_med_inventar_og_delbevis() -> None:
     assert artifact["with"]["overwrite"] is True, "Samme del må kunne kjøres på nytt"
 
 
+def test_oppskriftene_for_den_oppdelte_flyten_er_beskrevet() -> None:
+    testing = _les(TESTING)
+    for oppskrift in ("test-shards", "test-evidence-shard", "test-evidence-merge", "test-coverage-merge"):
+        assert f"`just {oppskrift}" in testing, f"docs/testing.md beskriver ikke `just {oppskrift}`"
+
+
 def test_delene_og_sammenslaaingen_bruker_samme_pinnede_verktoy() -> None:
     """Sammenslåingen krever like verktøyversjoner, så ingen av jobbene kan hente nyeste."""
     ci = yaml.safe_load(_les(CI))

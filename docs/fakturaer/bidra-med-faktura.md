@@ -1,9 +1,39 @@
 # Bidra med en faktura
 
-Fakturaer fra flere nettselskaper og avgiftssoner gjør det mulig å kontrollere flere tariffer. Du kan bidra uten Home Assistant.
+Hver faktura fra et nytt nettselskap eller en ny avgiftssone gjør det mulig å kontrollere en tariff til. Både strømstøtte og Norgespris er nyttige. Et bidrag har tre deler, og de to første krever ikke Home Assistant:
 
-1. Finn nettleiefakturaen og last ned [forbruket fra Elhub](https://minside.elhub.no/metering-points) for samme periode som CSV.
-2. Fjern navn, adresse, kunde- og fakturanummer, betalingsinformasjon og målepunkt-ID fra begge filer. La periode, nettselskap, forbruk, satser og relevante beløp stå.
-3. Opprett [en sak på GitHub](https://github.com/fredrik-lindseth/Stromkalkulator/issues). Vedlegg kan også sendes privat etter avtale. Har du sammenlignet med integrasjonen, legg ved anonymiserte tall og oppgi måler, HAN-leser og spotpriskilde.
+1. nettleiefakturaen for én måned
+2. timeverdiene fra Elhub for samme måned
+3. rapporten fra Strømkalkulator for samme måned, hvis du bruker integrasjonen
 
-Både strømstøtte og Norgespris er relevante. Se [fakturaene som er verifisert](referanse.md) og [malen for en verifiseringssak](../../.forgejo/issue_template/faktura-verifisering.md).
+Fakturaen og timeverdiene er nok til å kontrollere nettselskapets tariff. Rapporten viser i tillegg om integrasjonen er satt opp og regner likt med fakturaen.
+
+En sak på GitHub kan leses av alle, så sladd før du laster opp.
+
+## Nettleiefakturaen
+
+Bruk PDF-en eller et bilde av fakturaen. Sladd navn, adresse, kunde- og fakturanummer, betalingsinformasjon som KID og kontonummer, og målepunkt-ID. La periode, nettselskap, forbruk, satser og beløp stå.
+
+## Timeverdier fra Elhub
+
+1. Logg inn på [Elhub Min side](https://minside.elhub.no/) med BankID.
+2. Åpne målepunktet fakturaen gjelder.
+3. Velg fakturamåneden og last ned CSV.
+4. Gi filen nytt navn, for eksempel `elhub-2026-11.csv`. Nedlastingen heter `interval-volume-<målepunkt-ID>.csv`, så det opprinnelige navnet inneholder målepunkt-ID-en.
+
+Filen inneholder bare tidspunkt, kWh og om timen er målt eller estimert. Den trenger ingen sladding utover nytt filnavn.
+
+## Rapporten fra Home Assistant
+
+Trykk **Lag fakturaverifiserings-rapport** på enheten **Forrige måned**, som beskrevet i [Kontroller nettleiefakturaen](verifiser-din-faktura.md). Rapporten må gjelde samme måned som fakturaen.
+
+Rapporten har ikke navn, adresse, målepunkt-ID eller sensornavn. Dato og time for effekttoppene er med, og de kan si noe om når noen er hjemme. Vil du ikke dele det, sletter du tabellen under **Effekttopper** før du sender.
+
+## Send inn
+
+1. Opprett [en ny faktura-verifisering på GitHub](https://github.com/fredrik-lindseth/Stromkalkulator/issues/new?template=faktura-verifisering.md). Du trenger en GitHub-konto.
+2. Skriv nettselskap og måned i tittelen.
+3. Har du rapporten, limer du den inn der malen sier det og fyller inn fakturaens beløp og satser i tabellen **Beregnet og faktura**.
+4. Dra den sladdede fakturaen og CSV-filen inn i tekstfeltet for å legge dem ved, og opprett saken.
+
+Se [fakturaene som er verifisert](referanse.md).

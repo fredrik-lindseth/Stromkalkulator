@@ -73,9 +73,10 @@ markers = [
 
 [tool.coverage.run]
 # Standardsporeren kaller tilbake for hver linje som kjøres, og månedsløpene
-# kjører de samme linjene flere hundre tusen ganger: målt tok én måned 89
-# sekunder med den og 31 med sys.monitoring, mot 29 uten måling. Med
-# sys.monitoring slås hendelsen av for en linje når den er sett én gang.
+# kjører de samme linjene flere hundre tusen ganger: målt 6. desember 2026
+# tok én måned 89 sekunder med den og 31 med sys.monitoring, mot 29 uten
+# måling. Med sys.monitoring slås hendelsen av for en linje når den er sett
+# én gang.
 # Linjedekningen er den samme. Grendekning med denne kjernen krever Python
 # 3.14, og den måles ikke her.
 core = "sysmon"

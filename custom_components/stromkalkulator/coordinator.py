@@ -1312,7 +1312,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         tidligst = min(starter)
         etter: dict[datetime, float] = {}
         lopende = 0.0
-        for intervall in reversed(self._bok.intervaller(naa)):
+        for intervall in self._bok.intervaller_bakfra(naa):
             if intervall.start_utc < tidligst:
                 break
             lopende += intervall.kwh

@@ -27,7 +27,7 @@ spesialtilfelle her (C3).
 from __future__ import annotations
 
 import math
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
@@ -46,7 +46,7 @@ from .const import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Iterator, Mapping
 
 OSLO: Final[ZoneInfo] = ZoneInfo("Europe/Oslo")
 
@@ -1085,14 +1085,44 @@ class Avregningsbok:
             return replace(lukket, apen=True)
         return lukket
 
+    def intervaller_bakfra(self, naa: datetime | None = None) -> Iterator[AvregnetIntervall]:
+        """De samme intervallene som `intervaller`, nyeste først, ett om gangen.
+
+        Den som bare trenger de siste timene, slipper å bygge listen for hele
+        måneden. Coordinatoren spør ved hver poll, og måneden har over sju
+        hundre intervaller når den nærmer seg slutten.
+        """
+        grense = krev_aware(naa, "naa") if naa is not None else None
+        for start in reversed(self._starter()):
+            yield self._bygg(start, self._poster[start], grense)
+
+    def _forste_apne(self, naa_utc: datetime) -> int:
+        """Indeksen i `_starter()` til det første intervallet som er åpent.
+
+        Et intervall er åpent så lenge `naa < slutt_utc`, altså når starten
+        ligger etter `naa` minus intervallengden. Startene er sortert, så
+        skillet finnes med et oppslag framfor ved å bygge hele måneden.
+
+        `naa_utc` skal komme fra `krev_aware`. Fratrekket må gjøres i UTC: på
+        lokal tid regner Python med veggklokken, og natten klokken stilles
+        tilbake ville en time blitt til to.
+        """
+        return bisect_right(self._starter(), naa_utc - AVREGNINGSINTERVALL)
+
     def apne_intervaller(self, naa: datetime) -> list[AvregnetIntervall]:
         """Intervallene som ennå ikke er lukket (`avregning_apne_intervaller`)."""
-        return [i for i in self.intervaller(naa) if i.apen]
+        grense = krev_aware(naa, "naa")
+        apne = self._starter()[self._forste_apne(grense) :]
+        return [self._bygg(start, self._poster[start], grense) for start in apne]
 
     def siste_lukkede(self, naa: datetime) -> AvregnetIntervall | None:
         """Siste lukkede intervall (`avregning_siste_intervall`)."""
-        lukkede = [i for i in self.intervaller(naa) if not i.apen]
-        return lukkede[-1] if lukkede else None
+        grense = krev_aware(naa, "naa")
+        forste_apne = self._forste_apne(grense)
+        if forste_apne == 0:
+            return None
+        start = self._starter()[forste_apne - 1]
+        return self._bygg(start, self._poster[start], grense)
 
     def maanedssum(self, naa: datetime | None = None) -> Manedssum:
         """Summene for den aktive måneden (felttabellen).

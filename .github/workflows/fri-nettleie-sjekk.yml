@@ -17,23 +17,54 @@ name: Sjekk fri-nettleie
 #      en oppføring i dso.py som ikke kan leses, eller et utløpt unntak),
 #      eller et ugyldig --dso-filter
 #
-# Jobben feiler på 1 og 2. Et rødt vakthold som bare feiler i CI blir ikke sett
-# (den sto rød i fire uker høsten 2026), så issuet bumpes med en kommentar hver
-# kjøring og eskaleres til repo-eier etter tre uker. Issuer lukkes kun av en
-# fullstendig kjøring (uten --dso-filter) med exit 0.
+# Avvik som kan uttrykkes som nye tall i dso.py, blir en pull request per
+# nettselskap og gyldighetsdato (scripts/sats_pr.py). Det en PR ikke kan
+# uttrykke, går til issue-flyten: ufullstendige kontroller, metodebytte,
+# utløpte unntak, endret antall kapasitetstrinn og alt skriveren avviser.
+# PR-delen trenger en GitHub App (hemmelighetene SATS_PR_APP_CLIENT_ID og
+# SATS_PR_APP_PRIVATE_KEY), fordi en PR laget med GITHUB_TOKEN ikke starter
+# CI. Uten den står PR-delen stille, og issue-flyten går som før. Oppsettet
+# står i docs/contributing.md.
+#
+# Jobben feiler når issue-flyten har noe å melde. Et rødt vakthold som bare
+# feiler i CI blir ikke sett (den sto rød i fire uker høsten 2026), så issuet
+# bumpes med en kommentar hver kjøring og eskaleres til repo-eier etter tre
+# uker. En sats-PR som har stått åpen i tre uker, gir rød jobb hver uke til den
+# er merget eller lukket. Issuer lukkes kun av en
+# fullstendig kjøring (uten --dso-filter) der ingenting står igjen til
+# issue-flyten.
 on:
   schedule:
     - cron: "0 6 * * 1" # mandag 06:00 UTC (ca. 07-08 norsk tid)
+  # Åpne sats-PR-er bygger på dso.py fra main. Flytter main seg i den filen,
+  # lages grenene på nytt, så PR-en viser det som faktisk vil bli merget.
+  push:
+    branches: [main]
+    paths:
+      - custom_components/stromkalkulator/dso.py
   workflow_dispatch:
     inputs:
       dso:
         description: "Kommaseparert liste over DSO-IDer å sjekke (tomt = alle)"
         required: false
         default: ""
+      torrkjoring:
+        description: "Skriv planen i sammendraget uten å pushe, åpne, endre eller lukke noe"
+        type: boolean
+        default: false
 
+# GITHUB_TOKEN skriver bare issues. Grener og PR-er skrives med appens token,
+# som har sine egne, smale rettigheter. pull-requests: read trengs for at
+# tørrkjøringen kan lese PR-ene uten den hemmeligheten.
 permissions:
   contents: read
   issues: write
+  pull-requests: read
+
+# To kjøringer skal ikke skrive til de samme grenene samtidig.
+concurrency:
+  group: fri-nettleie-sjekk
+  cancel-in-progress: false
 
 env:
   ESKALER_ETTER_DAGER: 21
@@ -42,18 +73,29 @@ jobs:
   sjekk-fri-nettleie:
     name: Sjekk pris-drift mot fri-nettleie
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env:
+      # Scriptene kjøres i det låste unit-miljøet fra uv.lock, som også har
+      # pyyaml. Ingen pakke installeres uten hash fra låsefilen.
+      UV_PROJECT_ENVIRONMENT: .venv-unit
     steps:
+      # Actions er pinnet på commit-SHA med taggen som kommentar, fordi jobben
+      # henter et token med skrivetilgang. Hele historikken trengs fordi
+      # sats-PR-ene sammenlignes med grenene de allerede har. Ingen lagrede
+      # credentials: pushen går gjennom gh med appens token, og en lagret
+      # GITHUB_TOKEN ville gått foran det.
       - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Installer avhengigheter
-        run: pip install pyyaml
+      # dso_skriver.py kontrollerer resultatet med samme ruff som `just check`,
+      # fra det låste kvalitetsmiljøet.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
 
       # Scriptet henter tariff-YAML-filer live fra api.github.com og
       # raw.githubusercontent.com (ingen auth), så det krever internett-
@@ -71,7 +113,7 @@ jobs:
             ARGS+=(--dso "$DSO_FILTER")
           fi
           set +e
-          python scripts/sjekk_mot_fri_nettleie.py "${ARGS[@]}" 2>&1 | tee avvik.txt
+          uv run --frozen --python 3.13 --group unit python scripts/sjekk_mot_fri_nettleie.py "${ARGS[@]}" 2>&1 | tee avvik.txt
           KODE="${PIPESTATUS[0]}"
           set -e
           echo "kode=$KODE" >> "$GITHUB_OUTPUT"
@@ -81,41 +123,78 @@ jobs:
             echo '{"status":"ufullstendig","fullstendig":false,"avvik":[],"ufullstendig":[]}' > resultat.json
           fi
 
-          STATUS=$(jq -r '.status' resultat.json)
-          FULLSTENDIG=$(jq -r '.fullstendig' resultat.json)
-          BERORTE=$(jq -r '(.avvik + .ufullstendig) | unique | join(",")' resultat.json)
-          NAVN=$(jq -r '(.avvik + .ufullstendig) | unique | .[0:5] | join(", ")' resultat.json)
-          ANTALL=$(jq -r '(.avvik + .ufullstendig) | unique | length' resultat.json)
-          if [ "$ANTALL" -gt 5 ]; then
-            NAVN="$NAVN og $((ANTALL - 5)) til"
-          fi
-          if [ "$STATUS" = "avvik" ]; then
-            TITTEL="Pris-drift mot fri-nettleie: ${NAVN:-ukjent}"
-          else
-            TITTEL="Fri-nettleie-vakten fikk ikke sjekket: ${NAVN:-hele kjøringen}"
-          fi
           {
-            echo "status=$STATUS"
-            echo "fullstendig=$FULLSTENDIG"
-            echo "berorte=$BERORTE"
-            echo "tittel=$TITTEL"
+            echo "status=$(jq -r '.status' resultat.json)"
+            echo "fullstendig=$(jq -r '.fullstendig' resultat.json)"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Skriv sammendrag i kjøringen
-        shell: bash
+      # PR-delen er delt i to. Henting, forslag og forberedelse leser
+      # fri-nettleie og skriver dso.py, og har ikke tokenet. Publiseringen har
+      # tokenet og kjører verken skriveren eller satsforslag, bare planen
+      # forberedelsen har laget. PR-ene går mot main, så PR-delen kjører bare
+      # fra main.
+      #
+      # PR-stegene har continue-on-error: feiler ett av dem, går issue-flyten
+      # videre som om PR-delen sto stille, og jobben feiler til slutt.
+      - name: Hent fri-nettleie
+        id: fri
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
         run: |
-          {
-            echo "## Fri-nettleie-vakten: ${{ steps.sjekk.outputs.status }}"
-            echo
-            echo "Fullstendig kjøring: ${{ steps.sjekk.outputs.fullstendig }}"
-            echo
-            echo '```'
-            tail -40 avvik.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          git clone --depth 1 --quiet https://github.com/kraftsystemet/fri-nettleie.git "$RUNNER_TEMP/fri-nettleie"
+          echo "sha=$(git -C "$RUNNER_TEMP/fri-nettleie" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # Filene er ekstern inndata: satsforslag.py kontrollerer dem før noe
+      # blir et forslag.
+      - name: Lag satsforslag
+        id: forslag
+        if: steps.fri.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          FRI_SHA: ${{ steps.fri.outputs.sha }}
+          DSO_FILTER: ${{ inputs.dso }}
+        run: |
+          ARGS=(--mappe "$RUNNER_TEMP/fri-nettleie/tariffer" --sha "$FRI_SHA" --json-ut forslag.json)
+          if [ -n "$DSO_FILTER" ]; then
+            ARGS+=(--dso "$DSO_FILTER")
+          fi
+          set +e
+          uv run --frozen --python 3.13 --group unit python scripts/satsforslag.py "${ARGS[@]}"
+          KODE=$?
+          set -e
+          # 2 betyr at noe ikke ble sjekket. Det står i forslag.json og går til
+          # issue-flyten gjennom sats_pr.py, så bare andre koder er feil her.
+          if [ "$KODE" -ne 0 ] && [ "$KODE" -ne 2 ]; then
+            echo "::error::satsforslag.py endte med exit $KODE"
+            exit 1
+          fi
+
+      # Skriver dso.py for hvert forslag, går rundt med satsforslag og lager
+      # PR-tekst og commit-melding. Grenene hentes uten token, så det krever
+      # at repoet er offentlig. sats_pr.py nekter å forberede med et token i
+      # miljøet.
+      - name: Forbered sats-PR-er
+        id: forbered
+        if: steps.forslag.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          DSO_FILTER: ${{ inputs.dso }}
+        run: |
+          ARGS=(
+            --forbered "$RUNNER_TEMP/sats-plan"
+            --forslag forslag.json
+            --mappe "$RUNNER_TEMP/fri-nettleie/tariffer"
+            --repo "$GITHUB_REPOSITORY"
+          )
+          if [ -n "$DSO_FILTER" ]; then
+            ARGS+=(--dso "$DSO_FILTER")
+          fi
+          uv run --frozen --python 3.13 --group unit python scripts/sats_pr.py "${ARGS[@]}"
 
       - name: Sørg for at etikettene finnes
-        if: steps.sjekk.outputs.kode != '0'
+        if: inputs.torrkjoring != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -127,32 +206,161 @@ jobs:
             --color "b60205" \
             --description "Vaktholdet har vært rødt i over $ESKALER_ETTER_DAGER dager" \
             --force
+          gh label create "satser" \
+            --color "0e8a16" \
+            --description "Satsendring fra fri-nettleie som venter på kontroll mot prislisten" \
+            --force
+
+      # Hemmeligheter kan ikke stå i en if, så det avgjøres her om appen er
+      # satt opp. Bare svaret går videre, ikke verdien.
+      - name: Er appen satt opp
+        id: app
+        env:
+          KLIENT_ID: ${{ secrets.SATS_PR_APP_CLIENT_ID }}
+        run: |
+          if [ -n "$KLIENT_ID" ]; then
+            echo "finnes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "finnes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Kortlevd installasjonstoken for appen, med bare de to rettighetene og
+      # bare dette repoet. Det trekkes tilbake når jobben er ferdig.
+      - name: Hent token for sats-PR-ene
+        id: token
+        if: steps.app.outputs.finnes == 'true' && steps.forbered.outcome == 'success' && inputs.torrkjoring != true
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.SATS_PR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SATS_PR_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # Det eneste steget med tokenet. Kjører med runnerens python3 og bare
+      # standardbiblioteket: ingen pakker, ingen skriver, ingen fri-nettleie.
+      # I tørrkjøringen leses PR-ene med GITHUB_TOKEN, som bare kan lese dem.
+      - name: Åpne eller oppdater sats-PR-er
+        id: satspr
+        if: steps.forbered.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ inputs.torrkjoring == true && github.token || steps.token.outputs.token }}
+          TORRKJORING: ${{ inputs.torrkjoring }}
+          EIER: ${{ github.repository_owner }}
+        run: |
+          ARGS=(
+            --publiser "$RUNNER_TEMP/sats-plan"
+            --repo "$GITHUB_REPOSITORY"
+            --utfall sats-pr.json
+            --sammendrag sats-pr-sammendrag.md
+            --issue-tekst sats-pr-issue.md
+            --eier "$EIER"
+            --eskaler-etter-dager "$ESKALER_ETTER_DAGER"
+          )
+          if [ "$TORRKJORING" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          # git henter og pusher gjennom gh, med tokenet over.
+          if [ -n "$GH_TOKEN" ]; then
+            gh auth setup-git
+          fi
+          python3 scripts/sats_pr.py "${ARGS[@]}"
+
+      # Hva issue-flyten skal melde: alt vakten ikke fikk sjekket, og avvikene
+      # som ikke er dekket av en åpen sats-PR. Uten PR-delen er ingenting
+      # dekket, og utfallet er det samme som før PR-delen fantes.
+      - name: Vurder hva som går til issue
+        id: vurder
+        shell: bash
+        env:
+          KODE: ${{ steps.sjekk.outputs.kode }}
+          STATUS: ${{ steps.sjekk.outputs.status }}
+        run: |
+          DEKKET='[]'
+          if [ -f sats-pr.json ]; then
+            DEKKET=$(jq -c '.dekket' sats-pr.json)
+          fi
+          BERORTE_JSON=$(jq -c --argjson dekket "$DEKKET" '((.avvik - $dekket) + .ufullstendig) | unique' resultat.json)
+          ANTALL=$(jq -r 'length' <<< "$BERORTE_JSON")
+          NAVN=$(jq -r '.[0:5] | join(", ")' <<< "$BERORTE_JSON")
+          if [ "$ANTALL" -gt 5 ]; then
+            NAVN="$NAVN og $((ANTALL - 5)) til"
+          fi
+          if [ "$STATUS" = "avvik" ]; then
+            TITTEL="Pris-drift mot fri-nettleie: ${NAVN:-ukjent}"
+          else
+            TITTEL="Fri-nettleie-vakten fikk ikke sjekket: ${NAVN:-hele kjøringen}"
+          fi
+          # Exit 2 går alltid til issue, også når ingen nettselskap er nevnt
+          # (ugyldig filter, nettverksfeil). Exit 1 bare når noe ikke er dekket.
+          if [ "$KODE" = "2" ] || { [ "$KODE" = "1" ] && [ "$ANTALL" -gt 0 ]; }; then
+            TRENGER=true
+          else
+            TRENGER=false
+          fi
+          {
+            echo "trenger_issue=$TRENGER"
+            echo "berorte=$(jq -r 'join(",")' <<< "$BERORTE_JSON")"
+            echo "tittel=$TITTEL"
+            echo "dekket=$(jq -r 'join(", ")' <<< "$DEKKET")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Skriv sammendrag i kjøringen
+        shell: bash
+        env:
+          STATUS: ${{ steps.sjekk.outputs.status }}
+          FULLSTENDIG: ${{ steps.sjekk.outputs.fullstendig }}
+        run: |
+          {
+            echo "## Fri-nettleie-vakten: $STATUS"
+            echo
+            echo "Fullstendig kjøring: $FULLSTENDIG"
+            echo
+            echo '```'
+            tail -40 avvik.txt
+            echo '```'
+            echo
+            if [ -f sats-pr-sammendrag.md ]; then
+              cat sats-pr-sammendrag.md
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # Ett issue per funn-sett, gjenkjent på tittelen. Samme sett neste uke gir
       # en kommentar på det åpne issuet framfor et nytt issue: det bumper varselet
       # uten å fylle sporeren, og gir en synlig teller på hvor lenge det har stått.
       - name: Opprett eller oppdater issue
-        if: steps.sjekk.outputs.kode != '0'
+        if: steps.vurder.outputs.trenger_issue == 'true' && inputs.torrkjoring != true && github.event_name != 'push'
         id: issue
         env:
           GH_TOKEN: ${{ github.token }}
-          TITTEL: ${{ steps.sjekk.outputs.tittel }}
+          TITTEL: ${{ steps.vurder.outputs.tittel }}
           STATUS: ${{ steps.sjekk.outputs.status }}
+          KODE: ${{ steps.sjekk.outputs.kode }}
           FULLSTENDIG: ${{ steps.sjekk.outputs.fullstendig }}
+          DEKKET: ${{ steps.vurder.outputs.dekket }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           {
-            echo "Sjekk mot [fri-nettleie](https://github.com/kraftsystemet/fri-nettleie) endte med status **$STATUS** (exit ${{ steps.sjekk.outputs.kode }})."
+            echo "Sjekk mot [fri-nettleie](https://github.com/kraftsystemet/fri-nettleie) endte med status **$STATUS** (exit $KODE)."
             echo
             echo "- Fullstendig kjøring (uten \`--dso\`-filter): \`$FULLSTENDIG\`"
             echo "- Avvik: \`$(jq -r '.avvik | join(", ") // ""' resultat.json)\`"
             echo "- Ufullstendig: \`$(jq -r '.ufullstendig | join(", ") // ""' resultat.json)\`"
+            if [ -n "$DEKKET" ]; then
+              echo "- Dekket av åpne sats-PR-er (label \`satser\`): \`$DEKKET\`"
+            fi
             echo "- Kjøring: $RUN_URL"
             echo
             echo '```'
             cat avvik.txt
             echo '```'
             echo
+            if [ -s sats-pr-issue.md ]; then
+              cat sats-pr-issue.md
+              echo
+            fi
             echo "**Avvik:** sjekk nettselskapets egen prisliste først. Stemmer den med fri-nettleie, adopter tallene og skriv kilde med tariffdato i \`dso.py\` (se AGENTS.md)."
             echo
             echo "**Ufullstendig:** vakten fikk ikke gjort kontrollen. Finn ut hvorfor, og er hullet varig, legg inn et \`Unntak\` i \`KJENTE_AVVIK\` i scriptet med felt, signatur, begrunnelse og \`gyldig_til\`. Unntak uten dato finnes ikke."
@@ -174,33 +382,70 @@ jobs:
           echo "nr=$NR" >> "$GITHUB_OUTPUT"
 
       - name: Eskaler issuer som har stått rødt for lenge
-        if: steps.sjekk.outputs.kode != '0' && steps.issue.outputs.nr != ''
+        if: steps.issue.outputs.nr != ''
         env:
           GH_TOKEN: ${{ github.token }}
           NR: ${{ steps.issue.outputs.nr }}
+          EIER: ${{ github.repository_owner }}
         run: |
           OPPRETTET=$(gh issue view "$NR" --json createdAt --jq '.createdAt')
           DAGER=$(( ( $(date -u +%s) - $(date -u -d "$OPPRETTET" +%s) ) / 86400 ))
           HAR_LABEL=$(gh issue view "$NR" --json labels --jq '[.labels[].name] | index("pris-drift-eskalert") // empty')
           if [ "$DAGER" -ge "$ESKALER_ETTER_DAGER" ] && [ -z "$HAR_LABEL" ]; then
             gh issue edit "$NR" --add-label "pris-drift-eskalert"
-            gh issue comment "$NR" --body "@${{ github.repository_owner }} vaktholdet mot fri-nettleie har vært rødt i $DAGER dager. Enten er satsene faktisk feil hos brukerne, eller så er unntaket som mangler ikke skrevet ned. Begge deler krever en avgjørelse nå."
+            gh issue comment "$NR" --body "@$EIER vaktholdet mot fri-nettleie har vært rødt i $DAGER dager. Enten er satsene faktisk feil hos brukerne, eller så er unntaket som mangler ikke skrevet ned. Begge deler krever en avgjørelse nå."
           fi
 
-      # Rydder opp når satsene igjen matcher fri-nettleie. Kun en fullstendig
+      # Rydder opp når ingenting står igjen til issue-flyten. Kun en fullstendig
       # kjøring får lukke: en --dso-filtrert kjøring vet ingenting om resten.
-      - name: Lukk pris-drift-issuer etter en grønn fullstendig kjøring
-        if: steps.sjekk.outputs.kode == '0' && steps.sjekk.outputs.fullstendig == 'true'
+      - name: Lukk pris-drift-issuer etter en fullstendig kjøring uten funn til issue
+        if: >-
+          steps.vurder.outputs.trenger_issue == 'false'
+          && steps.sjekk.outputs.fullstendig == 'true'
+          && inputs.torrkjoring != true
+          && github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          KODE: ${{ steps.sjekk.outputs.kode }}
         run: |
+          if [ "$KODE" = "0" ]; then
+            TEKST="Fullstendig sjekk mot fri-nettleie er grønn igjen: alle kontrollerte nettselskap er verifisert, og ingen kontroll står uutført. Lukker automatisk."
+          else
+            TEKST="Fullstendig sjekk mot fri-nettleie: hvert avvik som gjenstår, har en åpen sats-PR med etiketten satser, og ingen kontroll står uutført. Kontrollen fortsetter i PR-ene. Lukker automatisk."
+          fi
           for NR in $(gh issue list --state open --label "pris-drift" --json number --jq '.[].number'); do
-            gh issue comment "$NR" --body "Fullstendig sjekk mot fri-nettleie er grønn igjen: alle kontrollerte nettselskap er verifisert, og ingen kontroll står uutført. Lukker automatisk."
+            gh issue comment "$NR" --body "$TEKST"
             gh issue close "$NR"
           done
 
-      - name: Feil jobben ved avvik eller ufullstendig kontroll
-        if: steps.sjekk.outputs.kode != '0'
+      # En åpen sats-PR bærer avviket i stedet for issuet. Er den eldre enn
+      # grensen, ender jobben rød hver uke til den er merget eller lukket, slik
+      # issuet ville gjort.
+      - name: Feil jobben ved funn til issue, gamle sats-PR-er eller feil i sats-PR-delen
+        if: >-
+          steps.fri.outcome == 'failure'
+          || steps.forslag.outcome == 'failure'
+          || steps.forbered.outcome == 'failure'
+          || steps.token.outcome == 'failure'
+          || steps.satspr.outcome == 'failure'
+          || (steps.satspr.outputs.gamle_prer != '' && inputs.torrkjoring != true)
+          || (steps.vurder.outputs.trenger_issue == 'true' && inputs.torrkjoring != true && github.event_name != 'push')
+        env:
+          STATUS: ${{ steps.sjekk.outputs.status }}
+          KODE: ${{ steps.sjekk.outputs.kode }}
+          BERORTE: ${{ steps.vurder.outputs.berorte }}
+          PR_DEL: ${{ steps.fri.outcome }} ${{ steps.forslag.outcome }} ${{ steps.forbered.outcome }} ${{ steps.token.outcome }} ${{ steps.satspr.outcome }}
+          TRENGER: ${{ steps.vurder.outputs.trenger_issue }}
+          GAMLE: ${{ steps.satspr.outputs.gamle_prer }}
+          TORRKJORING: ${{ inputs.torrkjoring }}
         run: |
-          echo "::error::Fri-nettleie-vakten endte med status ${{ steps.sjekk.outputs.status }} (exit ${{ steps.sjekk.outputs.kode }}). Berørte: ${{ steps.sjekk.outputs.berorte }}. Se issue med etiketten 'pris-drift'."
+          if [[ " $PR_DEL " == *" failure "* ]]; then
+            echo "::error::Sats-PR-delen feilet (henting, forslag, forberedelse, token, PR: $PR_DEL). Issue-flyten gikk som uten PR-delen."
+          fi
+          if [ -n "$GAMLE" ] && [ "$TORRKJORING" != "true" ]; then
+            echo "::error::Sats-PR-er har stått åpne i over $ESKALER_ETTER_DAGER dager: $GAMLE. Satsen når ikke brukerne før de er kontrollert, merget og sluppet, eller lukket."
+          fi
+          if [ "$TRENGER" = "true" ]; then
+            echo "::error::Fri-nettleie-vakten endte med status $STATUS (exit $KODE). Til issue: ${BERORTE:-ingen}. Se issue med etiketten 'pris-drift'."
+          fi
           exit 1

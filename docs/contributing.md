@@ -79,7 +79,58 @@ Vakten sammenligner også kommende tariffer, altså perioder fri-nettleie har la
 
 ### Når vakten er rød
 
-CI samler gjentatte funn i saken merket `pris-drift`. En fullstendig kjøring med exit 0 lukker saken.
+CI samler gjentatte funn i saken merket `pris-drift`. En fullstendig kjøring der ingenting står igjen til saken, lukker den: alle funn er verifisert, eller hvert avvik har en åpen sats-PR.
+
+### Sats-PR fra den ukentlige jobben
+
+Avvik som kan uttrykkes som nye tall i dso.py, blir en pull request per nettselskap og gyldighetsdato, på grenen `satser/<dso_id>/<gyldig_fra>` med etiketten `satser`. `scripts/satsforslag.py` lager forslagene, `scripts/dso_skriver.py` fører dem inn i dso.py, og `scripts/sats_pr.py` legger endringen på grenen og åpner PR-en. Jobbens commit rører bare dso.py.
+
+En ny tariff legges inn som tariffversjon med kilden `fri-nettleie:<slug>@<sha>` og uten `kontrollert`. Valideringen krever `kontrollert` på hver versjon, så PR-en er rød til satsene er kontrollert. Retter jobben tall i en versjon som alt er kontrollert, fjerner skriveren `kontrollert`, fordi datoen gjaldt de gamle tallene, og PR-en er rød på samme måte. En retting i toppnivået har ingen kontrolldato og dermed ingen port, og åpnes derfor som utkast.
+
+Kontrollen gjøres i PR-grenen:
+
+1. Les nettselskapets prisliste, som PR-en lenker til, og sammenlign hvert tall i tabellen. Har prislisten en månedskolonne med mva, er det den som gjelder, også når den runder annerledes enn forslaget.
+2. Sjekk gyldighetsdatoen, dagvinduet og helgeregelen. Står `helligdager_ekstra` som videreført, må dagene bekreftes for den nye perioden eller fjernes.
+3. Sett `kontrollert` til datoen du kontrollerte, og bytt `kilde` med adressen til prislisten. Ved en retting i toppnivået retter du kommentarene ved de endrede tallene og markerer PR-en klar for review.
+4. Godta aldri kapasitetstrinn uten kilde ([incident 006](incidents/006-kapasitetstrinn-uten-kilde.md)). Et forslag som endrer antall trinn, avvises av skriveren og går til saken.
+
+En merget sats-PR publiserer ingenting av seg selv. Releaseflyten slipper bare når manifestversjonen heves ([publisering](release-notes.md#publisering)), så satsen når brukerne med neste release.
+
+Ved neste kjøring sammenlignes grenen med det jobben ville skrevet. Commits du har lagt i grenen, blir med når main flytter seg, så lenge tallene i forslaget er de samme, og det samme gjør kryssene i sjekklisten. PR-teksten skrives bare på nytt når den er endret. Endrer tallene seg, lages grenen på nytt fra main, og kryssene tas bort. Det som sto i grenen, tas vare på i grenen `satser-forrige/<dso_id>/<gyldig_fra>`, og en kommentar på PR-en sier hvordan det hentes tilbake med `git fetch` og `git cherry-pick`. De grenene ryddes for hånd. En PR uten forslag lukkes, men ikke når grenen er endret for hånd. En PR som lukkes uten merge, åpnes ikke igjen for de samme tallene. Avviket går da til saken, og er det villet, er et unntak i `KJENTE_AVVIK` veien videre. Unntak demper både sak og PR. En sats-PR som har stått åpen i 21 dager, får etiketten `pris-drift-eskalert` og en kommentar, og fra da ender den ukentlige jobben rød og nevner PR-en hver uke til den er merget eller lukket.
+
+Saken merket `pris-drift` får det en PR ikke kan uttrykke, med grunnen: ufullstendige kontroller, metodebytte, utløpte unntak, endret antall kapasitetstrinn og forslag skriveren avviser.
+
+Start workflowen for hånd med `torrkjoring` for å se planen, PR-teksten og diffen i kjøringens sammendrag uten at noe pushes, opprettes eller lukkes. Lokalt, mot en klone av fri-nettleie:
+
+```bash
+uv run --with pyyaml python scripts/satsforslag.py --mappe <klone>/tariffer --sha <sha> --json-ut forslag.json
+uv run --with pyyaml python scripts/sats_pr.py --dry-run --forslag forslag.json
+```
+
+I workflowen er jobben delt i to steg. Forberedelsen (`--forbered`) leser fri-nettleie, skriver dso.py og lager PR-tekstene uten noe token, og nekter å kjøre med et token i miljøet. Publiseringen (`--publiser`) har tokenet, leser bare planen og tilstanden på GitHub, og kjører verken skriveren eller satsforslag.
+
+### Appen til sats-PR-ene
+
+En PR som lages med workflowens `GITHUB_TOKEN`, starter ikke CI. Jobben bruker derfor en GitHub App med et kortlevd installasjonstoken, hentet i workflowen og trukket tilbake når jobben er ferdig. Uten appen står PR-delen stille med en melding i loggen, og saksflyten går som før. En app er en egen aktør, så regelsett kan stenge den ute fra main og tagger uten å ramme eieren. Et personlig token ville handlet med eierens rettigheter.
+
+1. Opprett appen under Settings, Developer settings, GitHub Apps, New GitHub App. Gi den et navn og repoets adresse som Homepage URL, og slå av Webhook (Active).
+2. Under Repository permissions settes Contents til Read and write og Pull requests til Read and write. Metadata med Read følger med av seg selv. Ingen andre, heller ikke Workflows, så appen kan ikke endre workflowene, og ingen Organization eller Account permissions.
+3. Under Where can this GitHub App be installed velges Only on this account. Opprett appen.
+4. Noter Client ID på appens side, og lag en privatnøkkel under Private keys (Generate a private key). Nøkkelfilen lastes ned én gang.
+5. Installer appen under Install App, og velg Only select repositories med bare dette repoet.
+6. Lagre to repository secrets under repoets Settings, Secrets and variables, Actions: `SATS_PR_APP_CLIENT_ID` med Client ID og `SATS_PR_APP_PRIVATE_KEY` med hele innholdet i nøkkelfilen. Slett nøkkelfilen lokalt etterpå.
+7. Lag et regelsett for main under repoets Settings, Rules, Rulesets, New branch ruleset: Target branches er Include default branch, Enforcement status er Active, og reglene er Restrict updates, Restrict deletions og Block force pushes. Bypass list er Repository admin, så eieren slipper gjennom og appen ikke gjør det.
+8. Lag et regelsett for tagger under New tag ruleset: Target tags er Include all tags, og reglene er Restrict creations, Restrict updates og Restrict deletions. Bypass list er Repository admin og GitHub Actions, som er aktøren release-workflowen lager taggen som. Kontroller med en prøveslipp at releaseflyten fortsatt får lage tagg.
+9. Kjør workflowen for hånd fra main med `torrkjoring` og les planen i sammendraget før første ekte kjøring.
+
+Innstillingen «Allow GitHub Actions to create and approve pull requests» trengs ikke, fordi PR-ene ikke lages med `GITHUB_TOKEN`. PR-ene får appen som forfatter.
+
+Dette er fortsatt risiko etter oppsettet:
+
+- Appen kan pushe, force-pushe og slette alle grener som ikke er dekket av et regelsett, ikke bare grenene under `satser/`, og den kan opprette, endre og lukke alle pull requests i repoet. Jobben gjør bare det første for sine egne grener, men tokenet kan mer enn jobben.
+- Privatnøkkelen ligger som secret. Den som kan endre workflowene eller kjøre en workflow med secrets, kan hente den ut og lage tokens selv, med appens rettigheter, til nøkkelen er slettet under appens Private keys.
+- Tokenet lever i jobben til den er ferdig. Kode som kjører i publiseringssteget, kan bruke det. Det steget kjører bare repoets eget script fra main med runnerens python3, gh og git. Actions er pinnet på commit-SHA, men en feil i dem eller i runneren rammer også dette.
+- En PR fra appen får CI som andre PR-er, og en sats-PR som eieren merger, går til main som vanlig. Kontrollen av tallene er fortsatt eierens.
 
 ## Testing
 

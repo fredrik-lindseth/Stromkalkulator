@@ -373,9 +373,15 @@ def test_bekreftede_satser_har_ingen_merknad(coord_module):
     assert "byttet" not in satser
 
 
-def test_sats_som_byttet_i_maaneden_er_merket(coord_module):
+def test_sats_som_byttet_i_maaneden_er_merket(coord_module, monkeypatch):
+    perioder = [
+        {"fra": "06-01", "til": "06-15", "dag_eks_mva": 0.30, "natt_eks_mva": 0.10},
+        {"fra": "06-16", "til": "05-31", "dag_eks_mva": 0.40, "natt_eks_mva": 0.12},
+    ]
+    monkeypatch.setitem(
+        DSO_LIST, "testnett_dogn", {**DSO_LIST["testnett_dogn"], "energiledd_perioder": perioder}
+    )
     coord, states = _oppsett(coord_module)
-    coord._energiledd_perioder_eks = [("06-01", "06-15", 0.30, 0.10), ("06-16", "05-31", 0.40, 0.12)]
     data = _lukk(coord_module, coord, states)
     satser = _seksjon(_rapport(coord, data), "Satser brukt")
     assert "| Energiledd dag, uten avgifter | 40,000 | 50,000 | |" in satser

@@ -21,7 +21,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
 try:
-    import yaml  # noqa: F401
+    import yaml
 except ModuleNotFoundError as feil:  # pragma: no cover
     raise ModuleNotFoundError(
         "pyyaml mangler, og da kan ikke drift-vakten for satsene sjekkes. "
@@ -640,3 +640,384 @@ def test_area_fritid_er_dempet_med_samme_signatur_som_funnet():
         (unntak,) = sjekk.KJENTE_AVVIK[omrade]
         assert unntak.felt == sjekk.FELT_FASTLEDD
         assert unntak.signatur == "fritidsbolig: ingen aktiv kW-trinntariff for fritid"
+
+
+FRI_NETTLEIE_FIXTURER = Path(__file__).parent / "fixtures" / "fri_nettleie"
+GYLDNE_RAPPORTER = FRI_NETTLEIE_FIXTURER / "vaktrapport"
+
+# Syntetisk katalog mot utsnittene i fixtures/fri_nettleie/utsnitt. Ekte
+# oppføringer i dso.py endres når nettselskapene endrer pris, og da ville den
+# gylne rapporten endret seg uten at vakten hadde gjort det. Hver oppføring er
+# satt opp for å gi en bestemt linje i rapporten.
+VAKTKATALOG: dict = {
+    # Stemmer med utsnittet: [OK].
+    "bkk": {
+        "name": "BKK",
+        "prisomrade": "NO5",
+        "supported": True,
+        "url": "https://example.invalid/bkk",
+        "energiledd_dag_eks_mva": 0.2877,
+        "energiledd_natt_eks_mva": 0.105,
+        "kapasitetstrinn": [
+            (2, 155),
+            (5, 250),
+            (10, 415),
+            (15, 600),
+            (20, 770),
+            (25, 940),
+            (50, 1800),
+            (75, 2650),
+            (100, 3500),
+            (float("inf"), 6900),
+        ],
+    },
+    # Sikringstrinn 380 der utsnittet gir 375: [K].
+    "alut": {
+        "name": "Alut",
+        "prisomrade": "NO4",
+        "supported": True,
+        "url": "https://example.invalid/alut",
+        "energiledd_dag_eks_mva": 0.121,
+        "energiledd_natt_eks_mva": 0.121,
+        "fastledd_metode": "OV_TREFASE",
+        "fastledd_sikringstrinn": [
+            {"id": "inntil", "label": "Inntil 3 x 125 A", "kr_mnd": 292},
+            {"id": "over", "label": "Over 3 x 125 A", "kr_mnd": 380},
+        ],
+        "kapasitetstrinn": [],
+    },
+    # Lineær sats 534 der utsnittet gir 589: [K].
+    "fjellnett": {
+        "name": "Fjellnett",
+        "prisomrade": "NO1",
+        "supported": True,
+        "url": "https://example.invalid/fjellnett",
+        "energiledd_dag_eks_mva": 0.148,
+        "energiledd_natt_eks_mva": 0.148,
+        "fastledd_metode": "FEM_VEKTET_ÅR",
+        "fastledd_lineaer": {"grunnbelop_aar_eks_mva": 2000, "sats_kw_aar_eks_mva": 534},
+        "kapasitetstrinn": [],
+    },
+    # Dagsats 32 der utsnittet gir 31 (dempet i testen), og fritidstrinn 1
+    # på 340 der utsnittet gir 330: [D] og [K].
+    "midtnett": {
+        "name": "Midtnett",
+        "prisomrade": "NO1",
+        "supported": True,
+        "url": "https://example.invalid/midtnett",
+        "energiledd_dag_eks_mva": 0.32,
+        "energiledd_natt_eks_mva": 0.26,
+        "kapasitetstrinn": [
+            (5, 275),
+            (10, 413),
+            (15, 625),
+            (20, 938),
+            (25, 1250),
+            (50, 1746),
+            (75, 2620),
+            (100, 3250),
+            (float("inf"), 3750),
+        ],
+        "kapasitetstrinn_per_boligtype": {
+            "fritidsbolig": [
+                (5, 340),
+                (10, 495),
+                (15, 750),
+                (20, 1125),
+                (25, 1500),
+                (50, 2096),
+                (75, 3144),
+                (100, 3900),
+                (float("inf"), 4500),
+            ],
+        },
+    },
+    # Sesongperioder som stemmer, men metoden MND_MAX der utsnittet sier
+    # TRE_DØGNMAX_MND: [M].
+    "nettselskapet": {
+        "name": "Nettselskapet",
+        "prisomrade": "NO3",
+        "supported": True,
+        "url": "https://example.invalid/nettselskapet",
+        "energiledd_dag_eks_mva": 0.127,
+        "energiledd_natt_eks_mva": 0.027,
+        "energiledd_perioder": [
+            {"fra": "11-01", "til": "04-30", "dag_eks_mva": 0.127, "natt_eks_mva": 0.027},
+            {"fra": "05-01", "til": "10-31", "dag_eks_mva": 0.116, "natt_eks_mva": 0.016},
+        ],
+        "fastledd_metode": "MND_MAX",
+        "kapasitetstrinn": [
+            (2, 163),
+            (5, 300),
+            (10, 513),
+            (15, 763),
+            (20, 988),
+            (25, 1238),
+            (50, 2125),
+            (float("inf"), 3325),
+        ],
+    },
+    # Listet hos fri-nettleie, men filen mangler: [?] 404.
+    "elvia": {
+        "name": "Elvia",
+        "prisomrade": "NO1",
+        "supported": True,
+        "url": "https://example.invalid/elvia",
+        "energiledd_dag_eks_mva": 0.2899,
+        "energiledd_natt_eks_mva": 0.1699,
+        "kapasitetstrinn": [(float("inf"), 150)],
+    },
+    # Ingen fil med et navn som passer: [?] ingen match.
+    "finnesikke": {
+        "name": "Finnes ikke",
+        "prisomrade": "NO1",
+        "supported": True,
+        "url": "https://example.invalid/finnesikke",
+        "energiledd_dag_eks_mva": 0.1,
+        "energiledd_natt_eks_mva": 0.1,
+        "kapasitetstrinn": [(float("inf"), 100)],
+    },
+}
+
+VAKTUNNTAK: dict = {
+    "midtnett": (
+        sjekk.Unntak(sjekk.FELT_DAG, "32.00 vs 31.00 øre", date(2099, 1, 1), "Testunntak som treffer."),
+    ),
+    "bkk": (sjekk.Unntak(sjekk.FELT_NATT, "1.00 vs 2.00 øre", date(2099, 1, 1), "Testunntak uten treff."),),
+    "elvia": (sjekk.Unntak(sjekk.FELT_FASTLEDD, "utløpt", date(2000, 1, 1), "Utløpt testunntak."),),
+}
+
+
+def les_fri_nettleie(mappe: Path, slug: str) -> dict | None:
+    """Les et utsnitt slik hent_yaml ville gitt det, eller None for 404."""
+    sti = mappe / f"{slug}.yml"
+    return yaml.safe_load(sti.read_text()) if sti.exists() else None
+
+
+@pytest.fixture
+def vaktkatalog(monkeypatch):
+    """Vakten mot utsnittene, med syntetisk katalog og unntaksliste."""
+    mappe = FRI_NETTLEIE_FIXTURER / "utsnitt"
+    slugs = sorted([p.stem for p in mappe.glob("*.yml")] + ["elvia"])
+    monkeypatch.setattr(sjekk, "DSO_LIST", VAKTKATALOG)
+    monkeypatch.setattr(sjekk, "KJENTE_AVVIK", VAKTUNNTAK)
+    monkeypatch.setattr(sjekk, "list_remote_dsoer", lambda: slugs)
+    monkeypatch.setattr(sjekk, "hent_yaml", lambda slug: les_fri_nettleie(mappe, slug))
+
+
+class TestGyldenVaktrapport:
+    """Rapporten, JSON-sammendraget og exit-koden er grensesnittet workflowen leser.
+
+    Filene i fixtures/fri_nettleie/vaktrapport er utskriften slik den var før
+    funnene fikk strukturerte verdier. Endres de, er det en bevisst endring av
+    det workflowen og issue-teksten bygger på, ikke en bieffekt.
+    """
+
+    @pytest.mark.parametrize(
+        "navn,args,exit_kode",
+        [
+            ("hel", ["--dato", "2026-12-05"], 2),
+            (
+                "bare_avvik",
+                [
+                    "--dato",
+                    "2026-12-05",
+                    "--bare-avvik",
+                    "--dso",
+                    "alut,bkk,fjellnett,midtnett,nettselskapet",
+                ],
+                1,
+            ),
+            ("verifisert", ["--dato", "2026-12-05", "--dso", "bkk"], 0),
+            ("bkk_2027", ["--dato", "2027-01-15", "--dso", "bkk"], 1),
+        ],
+    )
+    def test_rapport_og_exit_kode_er_uendret(self, vaktkatalog, capsys, tmp_path, navn, args, exit_kode):
+        json_ut = tmp_path / "res.json"
+        assert sjekk.main([*args, "--json-ut", str(json_ut)]) == exit_kode
+        assert capsys.readouterr().out == (GYLDNE_RAPPORTER / f"{navn}.txt").read_text()
+        assert json_ut.read_text() == (GYLDNE_RAPPORTER / f"{navn}.json").read_text()
+
+
+def _kontroller_utsnitt(dso_id: str, dato: date, entry: dict | None = None) -> sjekk.Resultat:
+    """Kontroller én oppføring mot utsnittene, med filene gitt inn i stedet for nettet."""
+    mappe = FRI_NETTLEIE_FIXTURER / "utsnitt"
+    slugs = {p.stem for p in mappe.glob("*.yml")}
+    return sjekk.kontroller_dso(
+        dso_id, entry or VAKTKATALOG[dso_id], slugs, dato, hent=lambda slug: les_fri_nettleie(mappe, slug)
+    )
+
+
+def _verdier(resultat: sjekk.Resultat, felt: str) -> list:
+    return [v for f in resultat.funn if f.felt == felt for v in f.verdier]
+
+
+def _slaa_opp(entry: dict, sti: tuple):
+    verdi = entry
+    for ledd in sti:
+        verdi = verdi[ledd]
+    return verdi
+
+
+class TestStrukturerteVerdier:
+    """Funnene bærer hvert felt som må endres, med fri-nettleies tall slik de står."""
+
+    DESEMBER = date(2026, 12, 5)
+
+    def test_bkk_2027_gir_dag_natt_og_hvert_trinn(self):
+        resultat = _kontroller_utsnitt("bkk", date(2027, 1, 15))
+        assert _verdier(resultat, sjekk.FELT_DAG) == [
+            sjekk.Feltverdi(("energiledd_dag_eks_mva",), 0.2877, 39.68, "øre/kWh", sjekk.OMREGNING_ORE)
+        ]
+        assert _verdier(resultat, sjekk.FELT_NATT) == [
+            sjekk.Feltverdi(("energiledd_natt_eks_mva",), 0.105, 15.68, "øre/kWh", sjekk.OMREGNING_ORE)
+        ]
+        fastledd = _verdier(resultat, sjekk.FELT_FASTLEDD)
+        assert [v.sti for v in fastledd] == [("kapasitetstrinn", i, 1) for i in range(10)]
+        assert [v.raa for v in fastledd] == [1920, 3120, 5280, 9600, 12960, 16320, 19680, 38160, 57120, 86400]
+        assert {v.omregning for v in fastledd} == {sjekk.OMREGNING_AAR_TIL_MND}
+
+    def test_teksten_viser_bare_forste_trinn(self):
+        """Signaturen er uendret, så et unntak treffer det samme som før."""
+        resultat = _kontroller_utsnitt("bkk", date(2027, 1, 15))
+        (fastledd,) = [f for f in resultat.funn if f.felt == sjekk.FELT_FASTLEDD]
+        assert fastledd.signatur == "trinn 1: 155 vs 200 kr/mnd"
+
+    def test_sesongperiode_peker_paa_perioden(self):
+        entry = {**VAKTKATALOG["nettselskapet"], "fastledd_metode": "TRE_DØGNMAX_MND"}
+        entry["energiledd_perioder"] = [
+            {"fra": "11-01", "til": "04-30", "dag_eks_mva": 0.13, "natt_eks_mva": 0.027},
+            {"fra": "05-01", "til": "10-31", "dag_eks_mva": 0.116, "natt_eks_mva": 0.016},
+        ]
+        resultat = _kontroller_utsnitt("nettselskapet", self.DESEMBER, entry)
+        assert _verdier(resultat, sjekk.FELT_DAG) == [
+            sjekk.Feltverdi(
+                ("energiledd_perioder", 0, "dag_eks_mva"), 0.13, 12.7, "øre/kWh", sjekk.OMREGNING_ORE
+            )
+        ]
+        assert _verdier(resultat, sjekk.FELT_NATT) == []
+
+    def test_sikringstrinn_peker_paa_raden(self):
+        resultat = _kontroller_utsnitt("alut", self.DESEMBER)
+        assert _verdier(resultat, sjekk.FELT_FASTLEDD) == [
+            sjekk.Feltverdi(
+                ("fastledd_sikringstrinn", 1, "kr_mnd"),
+                380,
+                4500,
+                "kr/år eks. mva",
+                sjekk.OMREGNING_AAR_TIL_MND,
+            )
+        ]
+
+    def test_sikringstrinn_med_samme_pris_paa_flere_rader_endres_alle(self):
+        tariff = {
+            "fastledd": {
+                "metode": "OV_TREFASE",
+                "terskler": [{"terskel": 0, "pris": 1600}, {"terskel": 10, "pris": 3600}],
+            }
+        }
+        entry = {
+            "fastledd_sikringstrinn": [
+                {"id": "a", "label": "a", "kr_mnd": 167},
+                {"id": "b", "label": "b", "kr_mnd": 333},
+                {"id": "c", "label": "c", "kr_mnd": 333},
+            ]
+        }
+        verdier = sjekk.sikringstrinn_feltverdier(entry, tariff, 1.25)
+        assert [(v.sti, v.vaar, v.raa) for v in verdier] == [
+            (("fastledd_sikringstrinn", 1, "kr_mnd"), 333, 3600),
+            (("fastledd_sikringstrinn", 2, "kr_mnd"), 333, 3600),
+        ]
+
+    def test_ulikt_antall_sikringspriser_kan_ikke_pares(self):
+        tariff = {"fastledd": {"metode": "OV_TREFASE", "terskler": [{"terskel": 0, "pris": 1600}]}}
+        entry = {
+            "fastledd_sikringstrinn": [
+                {"id": "a", "label": "a", "kr_mnd": 1},
+                {"id": "b", "label": "b", "kr_mnd": 2},
+            ]
+        }
+        assert sjekk.sikringstrinn_feltverdier(entry, tariff, 1.25) is None
+
+    def test_lineaer_sats_utledes_av_tersklene(self):
+        resultat = _kontroller_utsnitt("fjellnett", self.DESEMBER)
+        assert _verdier(resultat, sjekk.FELT_FASTLEDD) == [
+            sjekk.Feltverdi(
+                ("fastledd_lineaer", "sats_kw_aar_eks_mva"),
+                534,
+                589.0,
+                "kr/kW/år eks. mva",
+                sjekk.OMREGNING_UTLEDET,
+            )
+        ]
+
+    def test_terskler_utenfor_en_rett_linje_gir_ingen_verdier(self):
+        tariff = {
+            "fastledd": {
+                "metode": "FEM_VEKTET_ÅR",
+                "terskler": [
+                    {"terskel": 0, "pris": 2000},
+                    {"terskel": 1, "pris": 2900},
+                    {"terskel": 2, "pris": 3178},
+                ],
+            }
+        }
+        entry = {"fastledd_lineaer": {"grunnbelop_aar_eks_mva": 2000, "sats_kw_aar_eks_mva": 534}}
+        assert sjekk.lineaer_feltverdier(entry, tariff) is None
+
+    def test_fritidstabellen_har_egen_sti_og_kundegruppe(self):
+        resultat = _kontroller_utsnitt("midtnett", self.DESEMBER)
+        assert _verdier(resultat, sjekk.FELT_FASTLEDD) == [
+            sjekk.Feltverdi(
+                ("kapasitetstrinn_per_boligtype", "fritidsbolig", 0, 1),
+                340,
+                3168,
+                "kr/år eks. mva",
+                sjekk.OMREGNING_AAR_TIL_MND,
+                "fritid",
+            )
+        ]
+
+    def test_metodebytte_har_ingen_verdier(self):
+        resultat = _kontroller_utsnitt("nettselskapet", self.DESEMBER)
+        (metode,) = [f for f in resultat.funn if f.felt == sjekk.FELT_METODE]
+        assert metode.verdier == ()
+
+    def test_grense_i_dictformat_endres_begge_steder(self):
+        vaare = [{"min": 0, "max": 2, "pris": 150}, {"min": 2, "max": 999, "pris": 250}]
+        terskler = [{"terskel": 0, "pris": 1440}, {"terskel": 3, "pris": 2400}]
+        verdier = sjekk.trinn_feltverdier(("kapasitetstrinn",), vaare, terskler, 1.25, "husholdning")
+        assert [(v.sti, v.vaar, v.raa) for v in verdier] == [
+            (("kapasitetstrinn", 0, "max"), 2, 3),
+            (("kapasitetstrinn", 1, "min"), 2, 3),
+        ]
+
+    def test_grense_i_tuppelformat(self):
+        terskler = [{"terskel": 0, "pris": 1440}, {"terskel": 3, "pris": 2400}]
+        verdier = sjekk.trinn_feltverdier(
+            ("kapasitetstrinn",), [(2, 150), (float("inf"), 250)], terskler, 1.25, "x"
+        )
+        assert [(v.sti, v.raa, v.raa_enhet) for v in verdier] == [(("kapasitetstrinn", 0, 0), 3, "kW")]
+
+    def test_flere_trinn_enn_fri_nettleie_gir_ingen_verdier(self):
+        terskler = [{"terskel": 0, "pris": 1440}]
+        assert sjekk.trinn_feltverdier(("k",), [(2, 150), (float("inf"), 250)], terskler, 1.25, "x") is None
+
+    @pytest.mark.parametrize("dato", [date(2026, 12, 5), date(2027, 1, 15)])
+    def test_hver_verdi_peker_paa_tallet_vi_har(self, dato):
+        """Stien er det en skriver skal endre, så den må treffe akkurat vårt tall."""
+        sett = 0
+        for dso_id in ("alut", "bkk", "fjellnett", "midtnett", "nettselskapet"):
+            entry = VAKTKATALOG[dso_id]
+            for funn in _kontroller_utsnitt(dso_id, dato).funn:
+                for verdi in funn.verdier:
+                    assert _slaa_opp(entry, verdi.sti) == verdi.vaar, (dso_id, verdi)
+                    sett += 1
+        assert sett > 0
+
+    def test_energiledd_i_ore_er_raatallet(self):
+        tariff = {
+            "energiledd": {"grunnpris": 10.5, "unntak": [{"navn": "Høylast", "timer": "6-21", "pris": 28.77}]}
+        }
+        assert sjekk.hent_satser_ore(tariff, JULI) == (28.77, 10.5)
+        assert sjekk.hent_satser_aktiv_dato(tariff, JULI) == (28.77 / 100, 10.5 / 100)

@@ -1,0 +1,41 @@
+{
+  "dato": "2026-12-05",
+  "fullstendig": true,
+  "status": "ufullstendig",
+  "exit": 2,
+  "kontrollert": 7,
+  "verifisert": [
+    "bkk"
+  ],
+  "dempet_dsoer": [],
+  "avvik": [
+    "alut",
+    "fjellnett",
+    "midtnett",
+    "nettselskapet"
+  ],
+  "ufullstendig": [
+    "elvia",
+    "finnesikke"
+  ],
+  "dempet": [
+    {
+      "dso": "midtnett",
+      "felt": "dag",
+      "gyldig_til": "2099-01-01"
+    }
+  ],
+  "ubrukte_unntak": [
+    {
+      "dso": "bkk",
+      "felt": "natt"
+    }
+  ],
+  "utlopte_unntak": [
+    {
+      "dso": "elvia",
+      "felt": "fastledd",
+      "gyldig_til": "2000-01-01"
+    }
+  ]
+}

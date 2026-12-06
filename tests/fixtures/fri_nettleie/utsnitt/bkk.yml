@@ -1,0 +1,85 @@
+# Kilde: kraftsystemet/fri-nettleie tariffer/bkk.yml @ 42d18e8dc4bda4c38faf2ecff1ba6129c7712363, CC BY 4.0
+# Utsnitt: perioden(e) 2, 3 av 4 i tariffer, ellers ordrett.
+---
+netteier: 'BKK AS '
+gln:
+  - '7080005051378'
+sist_oppdatert: '2026-12-01'
+kilder:
+  - 'https://www.bkk.no/alt-om-nettleie/nettleiepriser'
+  - 'https://www.bkk.no/nettleiepriser/priser-privatkunder'
+  - 'https://www.bkk.no/alt-om-nettleie/nettleie-for-bedriftskunder'
+tariffer:
+  - kundegrupper:
+      - husholdning
+      - fritid
+      - liten_næring
+    fastledd:
+      metode: TRE_DØGNMAX_MND
+      terskel_inkludert: true
+      terskler:
+        - terskel: 0
+          pris: 1488
+        - terskel: 2
+          pris: 2400
+        - terskel: 5
+          pris: 3984
+        - terskel: 10
+          pris: 5760
+        - terskel: 15
+          pris: 7392
+        - terskel: 20
+          pris: 9024
+        - terskel: 25
+          pris: 17280
+        - terskel: 50
+          pris: 25440
+        - terskel: 75
+          pris: 33600
+        - terskel: 100
+          pris: 66240
+    energiledd:
+      grunnpris: 10.5
+      unntak:
+        - navn: 'Høylast virkedag'
+          timer: 6-21
+          pris: 28.77
+          dager: [virkedag]
+    gyldig_fra: '2026-01-01'
+    gyldig_til: '2027-01-01'
+  - kundegrupper:
+      - husholdning
+      - fritid
+      - liten_næring
+    fastledd:
+      metode: TRE_DØGNMAX_MND
+      terskel_inkludert: true
+      terskler:
+        - terskel: 0
+          pris: 1920
+        - terskel: 2
+          pris: 3120
+        - terskel: 5
+          pris: 5280
+        - terskel: 10
+          pris: 9600
+        - terskel: 15
+          pris: 12960
+        - terskel: 20
+          pris: 16320
+        - terskel: 25
+          pris: 19680
+        - terskel: 50
+          pris: 38160
+        - terskel: 75
+          pris: 57120
+        - terskel: 100
+          pris: 86400
+    energiledd:
+      grunnpris: 15.68
+      unntak:
+        - navn: 'Høylast virkedag'
+          timer: 8-19
+          pris: 39.68
+          dager: [virkedag]
+    gyldig_fra: '2027-01-01'

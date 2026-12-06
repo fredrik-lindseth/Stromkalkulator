@@ -1,0 +1,18 @@
+# Sammenligning mot fri-nettleie for 2026-12-05
+# Toleranse: 0.10 øre/kWh
+# Delvis kjøring: kun alut, bkk, fjellnett, midtnett, nettselskapet
+
+# 6 DSO-er tilgjengelig i fri-nettleie
+
+[K] alut                 (alut                     )  fastledd sikringstrinn [292, 380] vs [292, 375] kr/mnd
+[K] fjellnett            (fjellnett                )  fastledd 1 kW: 2000+534*1 = 2534 vs 2589 kr/år eks. mva
+[D] midtnett             (midtnett                 )  dag  32.00 vs  31.00  natt  26.00 vs  26.00  (dempet til 2099-01-01)
+[K] midtnett             (midtnett                 )  fastledd fritidsbolig: trinn 1: 340 vs 330 kr/mnd
+[M] nettselskapet        (nettselskapet            )  fastledd-metode MND_MAX vs TRE_DØGNMAX_MND
+
+# Sammendrag: 1 verifisert, 4 med avvik, 0 ufullstendig, 0 dempet av unntak
+# Avvik (4): alut, fjellnett, midtnett, nettselskapet
+# 1 dempet av et gyldig unntak:
+#   midtnett [dag] til 2099-01-01: Testunntak som treffer.
+# 1 unntak treffer ingenting og kan trolig fjernes:
+#   bkk [natt] (gyldig til 2099-01-01)

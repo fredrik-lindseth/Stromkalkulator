@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import urllib.error
 import urllib.request
@@ -50,10 +51,14 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from enum import IntEnum
+from fractions import Fraction
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -79,8 +84,9 @@ get_mva_sats = _const.get_mva_sats
 GITHUB_API = "https://api.github.com/repos/kraftsystemet/fri-nettleie/contents/tariffer"
 RAW_BASE = "https://raw.githubusercontent.com/kraftsystemet/fri-nettleie/main/tariffer"
 TOLERANSE = 0.001  # NOK/kWh, 0,1 øre
-# Fastledd lagres avrundet til hele kroner per måned, og fri-nettleie oppgir
-# årspris. 1 krone slack dekker avrundingen uten å skjule ekte prisendringer.
+# Fastledd lagres per måned, som oftest i hele kroner og noen steder med øre
+# eller tiøre fra prislisten, og fri-nettleie oppgir årspris. 1 krone slack
+# dekker avrundingen uten å skjule ekte prisendringer.
 TOLERANSE_FASTLEDD = 1.0  # kr/mnd
 
 
@@ -226,9 +232,43 @@ EKSPLISITT_MAPPING: dict[str, str] = {
 }
 
 
+# Hvordan fri-nettleies råverdi blir til tallet dso.py lagrer.
+OMREGNING_ORE = "øre/kWh til kr/kWh"
+OMREGNING_AAR_TIL_MND = "kr/år eks. mva til kr/mnd inkl. mva"
+OMREGNING_UTLEDET = "sats per kW utledet av tersklene"
+OMREGNING_INGEN = "ingen"
+
+# Veien inn i en oppføring i DSO_LIST, som ("kapasitetstrinn", 2, 1).
+Sti = tuple[str | int, ...]
+
+
+@dataclass(frozen=True)
+class Feltverdi:
+    """Ett tall i dso.py som avviker, og tallet fri-nettleie har på samme plass.
+
+    `sti` peker inn i oppføringen, så det som står der er `vaar`. `raa` er tallet
+    slik fri-nettleie skriver det, i `raa_enhet`. Teksten i funnet er for
+    mennesker og viser bare første avvik; her står hvert felt som må endres.
+
+    Omregningen til vår enhet gjøres ikke her. Fastleddet skal ganges med
+    mva-satsen på tariffens dato, og vakten kjenner bare kjøringens dato.
+    """
+
+    sti: Sti
+    vaar: float
+    raa: float
+    raa_enhet: str
+    omregning: str
+    kundegruppe: str = "husholdning"
+
+
 @dataclass
 class Funn:
-    """Ett funn hos ett nettselskap: enten et avvik eller en manglende kontroll."""
+    """Ett funn hos ett nettselskap: enten et avvik eller en manglende kontroll.
+
+    `verdier` er tom når avviket ikke kan uttrykkes som nye tall i eksisterende
+    felt, for eksempel et metodebytte eller et trinn fri-nettleie ikke har.
+    """
 
     dso_id: str
     felt: str
@@ -236,6 +276,7 @@ class Funn:
     tekst: str
     utfall: Utfall
     dempet_til: date | None = None
+    verdier: tuple[Feltverdi, ...] = ()
 
     @property
     def teller(self) -> bool:
@@ -330,7 +371,13 @@ def unntak_matcher_dato(unntak: dict[str, Any], paa: date) -> bool:
 
 
 def hent_satser_aktiv_dato(tariff: dict[str, Any], paa: date) -> tuple[float, float] | None:
-    """Returner (dag, natt) energiledd i NOK/kWh for gitt dato. None hvis ukjent.
+    """Returner (dag, natt) energiledd i NOK/kWh for gitt dato. None hvis ukjent."""
+    ore = hent_satser_ore(tariff, paa)
+    return None if ore is None else (ore[0] / 100, ore[1] / 100)
+
+
+def hent_satser_ore(tariff: dict[str, Any], paa: date) -> tuple[float, float] | None:
+    """Returner (dag, natt) energiledd i øre/kWh, slik fri-nettleie skriver dem.
 
     grunnpris er typisk laveste sats (ofte natt-pris, men ved sesongprising kan
     den være sommer-natt mens vinter-natt ligger som unntak). Vi behandler
@@ -339,7 +386,7 @@ def hent_satser_aktiv_dato(tariff: dict[str, Any], paa: date) -> tuple[float, fl
     el = tariff.get("energiledd")
     if not el:
         return None
-    grunn = el["grunnpris"] / 100
+    grunn = el["grunnpris"]
     dag = grunn
     natt = grunn
     aktuelle = [u for u in el.get("unntak") or [] if unntak_matcher_dato(u, paa)]
@@ -349,7 +396,7 @@ def hent_satser_aktiv_dato(tariff: dict[str, Any], paa: date) -> tuple[float, fl
     for unntak in sorted(aktuelle, key=lambda u: "timer" in u):
         navn = unntak.get("navn", "").lower()
         timer = unntak.get("timer", "")
-        pris = unntak["pris"] / 100
+        pris = unntak["pris"]
         if not timer:
             dag = natt = pris
             continue
@@ -378,13 +425,35 @@ def deres_metode(tariff: dict[str, Any]) -> str:
     return str((tariff.get("fastledd") or {}).get("metode", ""))
 
 
-def kr_mnd(aar_eks_mva: float, mva_faktor: float) -> int:
-    """kr/år eks. mva -> kr/mnd inkl. mva, slik dso.py lagrer det.
+def mnd_inkl_mva(aar_eks_mva: float, mva_faktor: float) -> Fraction:
+    """kr/år eks. mva -> kr/mnd inkl. mva, eksakt og uten avrunding.
 
-    Halve kroner rundes opp. Innebygd round() gjør bankers rounding og ville
-    gitt 232 der vi lagrer 233.
+    Regnes som brøk fra tallene slik de er skrevet. Med flyttall blir
+    9278,4 / 12 * 1,25 litt under 966,5 og rundes ned, enda det eksakte svaret
+    er en halv krone og skal rundes opp.
     """
-    return int(Decimal(aar_eks_mva / 12 * mva_faktor).quantize(Decimal(1), ROUND_HALF_UP))
+    return Fraction(str(aar_eks_mva)) / 12 * Fraction(str(mva_faktor))
+
+
+def rund_halv_opp(verdi: Fraction, desimaler: int) -> Decimal:
+    """Rund til `desimaler` plasser, med halvparten bort fra null.
+
+    Innebygd round() gjør bankers rounding og ville gitt 232 der prislistene
+    skriver 233.
+    """
+    skalert = abs(verdi) * 10**desimaler
+    heltall = math.floor(skalert + Fraction(1, 2))
+    return Decimal(-heltall if verdi < 0 else heltall).scaleb(-desimaler)
+
+
+def kr_mnd(aar_eks_mva: float, mva_faktor: float) -> int:
+    """kr/år eks. mva -> kr/mnd inkl. mva, rundet til hele kroner.
+
+    Brukes til å sammenligne trinnpriser med én krones slingring. De fleste
+    oppføringer i dso.py har hele kroner, men noen har øre fra prislisten, så
+    et nytt tall til dso.py skal ikke tas herfra.
+    """
+    return int(rund_halv_opp(mnd_inkl_mva(aar_eks_mva, mva_faktor), 0))
 
 
 def deres_trinn(tariff: dict[str, Any], mva_faktor: float) -> list[tuple[float, int]] | None:
@@ -478,16 +547,150 @@ def sammenlign_fastledd(vaare: list[tuple[float, int]], deres: list[tuple[float,
     return None
 
 
-def energiledd_for_dato(entry: dict[str, Any], paa: date) -> tuple[float, float]:
-    """Våre dag/natt-satser for datoen, med sesongperiode hvis den finnes."""
-    dag = float(entry["energiledd_dag_eks_mva"])
-    natt = float(entry["energiledd_natt_eks_mva"])
+def trinn_feltverdier(
+    sti: Sti, vaare: list[Any], terskler: list[dict[str, Any]], mva_faktor: float, kundegruppe: str
+) -> tuple[Feltverdi, ...] | None:
+    """Hvert kW-trinn som avviker, som felt i dso.py. None hvis formen ikke stemmer.
+
+    Følger samme regler som `sammenlign_fastledd`, men stopper ikke ved første
+    avvik. `vaare` er listen slik den står i dso.py, som tupler (grense, pris)
+    eller dicter med min, max og pris. Har vi et trinn fri-nettleie ikke har,
+    kan avviket ikke uttrykkes som nye tall i felt vi alt har.
+    """
+    ut: list[Feltverdi] = []
+    for i, trinn in enumerate(vaare):
+        if i >= len(terskler):
+            return None
+        som_dict = isinstance(trinn, dict)
+        vaar_grense, vaar_pris = (trinn["max"], trinn["pris"]) if som_dict else trinn
+        deres_raa = terskler[i]["pris"]
+        if abs(int(vaar_pris) - kr_mnd(deres_raa, mva_faktor)) > TOLERANSE_FASTLEDD:
+            ut.append(
+                Feltverdi(
+                    (*sti, i, "pris" if som_dict else 1),
+                    vaar_pris,
+                    deres_raa,
+                    "kr/år eks. mva",
+                    OMREGNING_AAR_TIL_MND,
+                    kundegruppe,
+                )
+            )
+        if i == len(vaare) - 1:
+            break
+        if i + 1 >= len(terskler):
+            return None
+        deres_grense = terskler[i + 1]["terskel"]
+        if float(vaar_grense) != float(deres_grense):
+            # I dict-formatet står grensen to steder: max her og min i neste trinn.
+            stier = [(*sti, i, "max"), (*sti, i + 1, "min")] if som_dict else [(*sti, i, 0)]
+            for grensesti in stier:
+                ut.append(Feltverdi(grensesti, vaar_grense, deres_grense, "kW", OMREGNING_INGEN, kundegruppe))
+    return tuple(ut)
+
+
+def sikringstrinn_feltverdier(
+    entry: dict[str, Any], tariff: dict[str, Any], mva_faktor: float
+) -> tuple[Feltverdi, ...] | None:
+    """Radene i fastledd_sikringstrinn som avviker. None hvis prisene ikke kan pares.
+
+    `sammenlign_sikringstrinn` sammenligner settene av distinkte priser, så
+    her pares de i stigende rekkefølge. Vi kan ha flere rader med samme pris
+    (Netera har én per spenning), og da endres alle radene med den prisen.
+    """
+    terskler = (tariff.get("fastledd") or {}).get("terskler") or []
+    raa_per_pris: dict[int, float] = {}
+    for t in terskler:
+        raa_per_pris.setdefault(kr_mnd(t["pris"], mva_faktor), t["pris"])
+    rader = entry.get("fastledd_sikringstrinn", [])
+    vaare = sorted({int(r["kr_mnd"]) for r in rader})
+    deres = sorted(raa_per_pris)
+    if not deres or len(vaare) != len(deres):
+        return None
+    ut: list[Feltverdi] = []
+    for i, rad in enumerate(rader):
+        deres_pris = deres[vaare.index(int(rad["kr_mnd"]))]
+        if abs(int(rad["kr_mnd"]) - deres_pris) > TOLERANSE_FASTLEDD:
+            ut.append(
+                Feltverdi(
+                    ("fastledd_sikringstrinn", i, "kr_mnd"),
+                    rad["kr_mnd"],
+                    raa_per_pris[deres_pris],
+                    "kr/år eks. mva",
+                    OMREGNING_AAR_TIL_MND,
+                )
+            )
+    return tuple(ut)
+
+
+def lineaer_feltverdier(entry: dict[str, Any], tariff: dict[str, Any]) -> tuple[Feltverdi, ...] | None:
+    """Grunnbeløp og sats per kW som avviker. None hvis tersklene ikke er en rett linje.
+
+    Grunnbeløpet er prisen på 0 kW og står ordrett i fri-nettleie. Satsen er
+    stigningen fram til høyeste terskel, og holder bare hvis hver terskel
+    ligger på linjen innenfor samme slack som `sammenlign_lineaer` bruker.
+    """
+    lineaer = entry.get("fastledd_lineaer")
+    terskler = (tariff.get("fastledd") or {}).get("terskler") or []
+    if not lineaer or len(terskler) < 2 or terskler[0]["terskel"] != 0:
+        return None
+    grunn = terskler[0]["pris"]
+    topp = terskler[-1]
+    sats = float(
+        ((Decimal(str(topp["pris"])) - Decimal(str(grunn))) / Decimal(str(topp["terskel"]))).quantize(
+            Decimal("0.01"), ROUND_HALF_UP
+        )
+    )
+    if any(abs(grunn + sats * t["terskel"] - t["pris"]) > TOLERANSE_FASTLEDD * 12 for t in terskler):
+        return None
+    ut: list[Feltverdi] = []
+    if float(lineaer["grunnbelop_aar_eks_mva"]) != float(grunn):
+        ut.append(
+            Feltverdi(
+                ("fastledd_lineaer", "grunnbelop_aar_eks_mva"),
+                lineaer["grunnbelop_aar_eks_mva"],
+                grunn,
+                "kr/år eks. mva",
+                OMREGNING_INGEN,
+            )
+        )
+    if float(lineaer["sats_kw_aar_eks_mva"]) != sats:
+        ut.append(
+            Feltverdi(
+                ("fastledd_lineaer", "sats_kw_aar_eks_mva"),
+                lineaer["sats_kw_aar_eks_mva"],
+                sats,
+                "kr/kW/år eks. mva",
+                OMREGNING_UTLEDET,
+            )
+        )
+    return tuple(ut)
+
+
+def _periode_indeks(entry: dict[str, Any], paa: date) -> int | None:
+    """Indeksen til sesongperioden datoen faller i, eller None uten treff."""
     mm_dd = paa.strftime("%m-%d")
-    for p in entry.get("energiledd_perioder", []):
+    for i, p in enumerate(entry.get("energiledd_perioder", [])):
         fra, til = p["fra"], p["til"]
         if (fra <= til and fra <= mm_dd <= til) or (fra > til and (mm_dd >= fra or mm_dd <= til)):
-            return float(p["dag_eks_mva"]), float(p["natt_eks_mva"])
-    return dag, natt
+            return i
+    return None
+
+
+def energiledd_stier(entry: dict[str, Any], paa: date) -> tuple[Sti, Sti]:
+    """Feltene dag- og nattsatsen for datoen er lest fra."""
+    i = _periode_indeks(entry, paa)
+    if i is None:
+        return ("energiledd_dag_eks_mva",), ("energiledd_natt_eks_mva",)
+    return ("energiledd_perioder", i, "dag_eks_mva"), ("energiledd_perioder", i, "natt_eks_mva")
+
+
+def energiledd_for_dato(entry: dict[str, Any], paa: date) -> tuple[float, float]:
+    """Våre dag/natt-satser for datoen, med sesongperiode hvis den finnes."""
+    i = _periode_indeks(entry, paa)
+    if i is None:
+        return float(entry["energiledd_dag_eks_mva"]), float(entry["energiledd_natt_eks_mva"])
+    p = entry["energiledd_perioder"][i]
+    return float(p["dag_eks_mva"]), float(p["natt_eks_mva"])
 
 
 def _ufullstendig(var_id: str, slug: str | None, felt: str, signatur: str, melding: str) -> Resultat:
@@ -498,12 +701,21 @@ def _ufullstendig(var_id: str, slug: str | None, felt: str, signatur: str, meldi
     )
 
 
-def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], paa: date) -> Resultat:
+def kontroller_dso(
+    var_id: str,
+    entry: dict[str, Any],
+    remote_slugs: set[str],
+    paa: date,
+    hent: Callable[[str], dict[str, Any] | None] | None = None,
+) -> Resultat:
     """Kontroller ett nettselskap og returner alle funn, dempet eller ei.
 
     Manglende energiledd stopper ikke fastledd-sjekken. De to er uavhengige
     kontroller, og å droppe den andre fordi den første manglet var nettopp
     halvdekningen incident 006 handler om.
+
+    `hent` erstatter nettkallet, for den som alt har filene lest og kontrollert
+    fra en fast commit. Uten den hentes filen fra fri-nettleies main.
     """
     slug = match_dso(var_id, remote_slugs)
     if slug is None:
@@ -516,7 +728,7 @@ def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], p
         )
 
     try:
-        data = hent_yaml(slug)
+        data = (hent or hent_yaml)(slug)
     except OSError as feil:  # urllib.error.URLError arver OSError
         return _ufullstendig(var_id, slug, FELT_HENTING, "henting feilet", f"henting feilet: {feil}")
     if data is None:
@@ -537,8 +749,8 @@ def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], p
     funn: list[Funn] = []
     prefiks = f"{var_id:20s} ({slug:25s})"
 
-    satser = hent_satser_aktiv_dato(tariff, paa)
-    if satser is None:
+    ore = hent_satser_ore(tariff, paa)
+    if ore is None:
         funn.append(
             Funn(
                 var_id,
@@ -549,8 +761,9 @@ def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], p
             )
         )
     else:
-        dag_deres, natt_deres = satser
+        dag_deres, natt_deres = ore[0] / 100, ore[1] / 100
         dag_var, natt_var = energiledd_for_dato(entry, paa)
+        dag_sti, natt_sti = energiledd_stier(entry, paa)
         if abs(dag_var - dag_deres) > TOLERANSE or abs(natt_var - natt_deres) > TOLERANSE:
             tekst = (
                 f"[X] {prefiks}  "
@@ -559,7 +772,10 @@ def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], p
             )
             # Ett funn per felt: dag og natt dempes hver for seg, så et unntak
             # for nattsatsen ikke skjuler at dagsatsen har løpt fra oss.
-            for felt, var, deres in ((FELT_DAG, dag_var, dag_deres), (FELT_NATT, natt_var, natt_deres)):
+            for felt, var, deres, raa, sti in (
+                (FELT_DAG, dag_var, dag_deres, ore[0], dag_sti),
+                (FELT_NATT, natt_var, natt_deres, ore[1], natt_sti),
+            ):
                 if abs(var - deres) > TOLERANSE:
                     funn.append(
                         Funn(
@@ -568,6 +784,7 @@ def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], p
                             f"{var * 100:.2f} vs {deres * 100:.2f} øre",
                             tekst,
                             Utfall.AVVIK,
+                            verdier=(Feltverdi(sti, var, raa, "øre/kWh", OMREGNING_ORE),),
                         )
                     )
 
@@ -588,16 +805,28 @@ def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], p
             )
         )
 
+    fastledd_verdier: tuple[Feltverdi, ...] | None
     if var_metode == FASTLEDD_OV_TREFASE:
         fastledd_avvik = sammenlign_sikringstrinn(entry, tariff, mva_faktor)
+        fastledd_verdier = sikringstrinn_feltverdier(entry, tariff, mva_faktor) if fastledd_avvik else ()
     elif var_metode == FASTLEDD_FEM_VEKTET_AR:
         fastledd_avvik = sammenlign_lineaer(entry, tariff)
+        fastledd_verdier = lineaer_feltverdier(entry, tariff) if fastledd_avvik else ()
     else:
         deres_kap = deres_trinn(tariff, mva_faktor)
+        fastledd_verdier = None
         if deres_kap is None:
             fastledd_avvik = f"fri-nettleie har metode {their_metode or 'ukjent'} uten kW-trinn"
         else:
             fastledd_avvik = sammenlign_fastledd(vaare_trinn(entry), deres_kap)
+            if fastledd_avvik:
+                fastledd_verdier = trinn_feltverdier(
+                    ("kapasitetstrinn",),
+                    entry["kapasitetstrinn"],
+                    tariff["fastledd"]["terskler"],
+                    mva_faktor,
+                    "husholdning",
+                )
 
     if fastledd_avvik:
         funn.append(
@@ -607,6 +836,7 @@ def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], p
                 fastledd_avvik,
                 f"[K] {prefiks}  fastledd {fastledd_avvik}",
                 Utfall.AVVIK,
+                verdier=fastledd_verdier or (),
             )
         )
 
@@ -616,7 +846,7 @@ def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], p
         kundegruppe = {"fritidsbolig": "fritid"}.get(boligtype, boligtype)
         kundetariff = aktiv_tariff(data, paa, kundegruppe)
         kundetrinn = deres_trinn(kundetariff, mva_faktor) if kundetariff else None
-        if kundetrinn is None:
+        if kundetariff is None or kundetrinn is None:
             # Datoen står bare i teksten. Signaturen må være lik fra dag til dag,
             # ellers kan et unntak i KJENTE_AVVIK aldri treffe hullet.
             mangler = f"ingen aktiv kW-trinntariff for {kundegruppe}"
@@ -632,6 +862,13 @@ def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], p
             continue
         avvik = sammenlign_fastledd(vaare_trinn({"kapasitetstrinn": trinn}), kundetrinn)
         if avvik:
+            verdier = trinn_feltverdier(
+                ("kapasitetstrinn_per_boligtype", boligtype),
+                trinn,
+                kundetariff["fastledd"]["terskler"],
+                mva_faktor,
+                kundegruppe,
+            )
             funn.append(
                 Funn(
                     var_id,
@@ -639,6 +876,7 @@ def kontroller_dso(var_id: str, entry: dict[str, Any], remote_slugs: set[str], p
                     f"{boligtype}: {avvik}",
                     f"[K] {prefiks}  fastledd {boligtype}: {avvik}",
                     Utfall.AVVIK,
+                    verdier=verdier or (),
                 )
             )
 

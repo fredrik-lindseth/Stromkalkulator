@@ -133,6 +133,7 @@ test-e2e target="current":
 # test-sensorene skal stå i en grei tilstand. Exit 1 hvis ikke.
 # Scriptet trenger pyyaml, som systemets python3 ikke har, så det kjører i
 # unit-miljøet der pyyaml er låst i uv.lock.
+# Verten gis som argument alene: `just sjekk-testpakke <vert>`, ikke `host=<vert>`.
 # Sjekk at testpakken i repoet er i takt med den som kjører på HA.
 sjekk-testpakke host="ha-vert":
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit python scripts/sjekk_testpakke.py --host {{quote(host)}}
@@ -144,7 +145,8 @@ oppdater-testpakke-aar:
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit python scripts/sjekk_testpakke.py --oppdater-aar
 
 # Viser diff først, kopierer bare hvis den er ulik, og ber om restart etterpå
-# (HA laster ikke packages på nytt av seg selv).
+# (HA laster ikke packages på nytt av seg selv). Verten gis som argument alene:
+# `just deploy-testpakke <vert>`, ikke `host=<vert>`.
 # Legg repoets testpakke ut på HA.
 deploy-testpakke host="ha-vert":
     #!/usr/bin/env bash
@@ -180,7 +182,7 @@ deploy-testpakke host="ha-vert":
     ssh -o IdentitiesOnly=yes {{host}} "cat > $fjern" < "$lokal"
     echo "Kopiert. Start HA på nytt for at pakken skal leses:"
     echo "  ssh -o IdentitiesOnly=yes {{host}} 'ha core restart'"
-    echo "Deretter: just sjekk-testpakke"
+    echo "Deretter: just sjekk-testpakke {{host}}"
 
 # ---------------------------------------------------------------------------
 # Release

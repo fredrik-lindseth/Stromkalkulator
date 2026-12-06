@@ -477,10 +477,19 @@ def test_ingen_oppskrift_henter_upinnede_pakker(recipes: dict[str, list[str]]) -
 def test_testpakkeoppskriftene_er_beskrevet() -> None:
     testing = _les(TESTING)
     for oppskrift in TESTPAKKE_OPPSKRIFTER:
-        assert f"`just {oppskrift}`" in testing, f"docs/testing.md beskriver ikke `just {oppskrift}`"
+        assert f"`just {oppskrift}" in testing, f"docs/testing.md beskriver ikke `just {oppskrift}`"
     assert "just oppdater-testpakke-aar" in _les(AARSSKIFTE), (
         "docs/aarsskifte.md viser ikke at testpakken skal skrives fra const.py når et år føres inn"
     )
+
+
+def test_verten_til_testpakken_vises_uten_navnet_paa_parameteren() -> None:
+    """`just sjekk-testpakke host=x` sender teksten «host=x» som vertsnavn. Verten skrives alene."""
+    for sti in (TESTING, AARSSKIFTE, REPO / "packages" / "stromkalkulator_test.yaml"):
+        for linje in _les(sti).splitlines():
+            assert not re.search(r"testpakke\s+host=", linje), f"{sti.name}: {linje.strip()}"
+    for linje in _les(REPO / "scripts" / "sjekk_testpakke.py").splitlines():
+        assert not re.search(r"just \S*testpakke\S*\s+host=", linje), linje.strip()
 
 
 def test_delene_og_sammenslaaingen_bruker_samme_pinnede_verktoy() -> None:

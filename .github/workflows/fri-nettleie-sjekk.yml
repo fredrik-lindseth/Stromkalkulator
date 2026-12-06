@@ -10,10 +10,12 @@ name: Sjekk fri-nettleie
 # Scriptets exit-kode er det autoritative signalet:
 #
 #   0  alle kontrollerte nettselskap er verifisert (dempede unntak medregnet)
-#   1  minst ett udempet avvik i energiledd, fastledd eller fastledd-metode
+#   1  minst ett udempet avvik i energiledd, fastledd, fastledd-metode eller
+#      dagvindu, også i en tariff fri-nettleie har lagt inn før den gjelder
 #   2  minst én kontroll ble ikke gjennomført (ingen match, 404, nettverksfeil,
 #      ingen aktiv tariff, manglende energiledd, ukartlagt fastledd-metode,
-#      eller et utløpt unntak), eller et ugyldig --dso-filter
+#      en oppføring i dso.py som ikke kan leses, eller et utløpt unntak),
+#      eller et ugyldig --dso-filter
 #
 # Jobben feiler på 1 og 2. Et rødt vakthold som bare feiler i CI blir ikke sett
 # (den sto rød i fire uker høsten 2026), så issuet bumpes med en kommentar hver

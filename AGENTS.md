@@ -68,7 +68,8 @@ Endringer i `const.py` (avgifter, terskel) eller `dso.py` (energiledd,
 kapasitetstrinn) krever offisiell kilde og bestått testsuite. Kjør
 `uv run --with pyyaml python scripts/sjekk_mot_fri_nettleie.py --bare-avvik` for
 å fange pris-drift mot fri-nettleie før du endrer eller committer satser. Den
-sjekker både energiledd og fastledd; avvik i begge feller exit-koden.
+sjekker energiledd, fastledd og dagvindu, også for tariffer fri-nettleie har
+lagt inn før de gjelder; avvik i alle feller exit-koden.
 
 Neste års nasjonale satser føres inn etter [årsskifterutinen](docs/aarsskifte.md).
 

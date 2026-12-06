@@ -8,8 +8,9 @@ entity-id-er, entry_id, kildeidentitet eller navn brukeren har gitt anlegget.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Final
+from typing import Any, Final
 
 from .const import (
     AVGIFTSSONE_STANDARD,
@@ -42,9 +43,6 @@ from .dso import (
 )
 from .norgespris_avtale import OSLO, norgespris_start_ved
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
 # Seksjonene i rekkefølgen de står i rapporten. De er konstanter så
 # veiledningen og issue-malen kan holdes mot de samme overskriftene i en test.
 OVERSKRIFT_OPPSETT: Final = "Oppsett"
@@ -67,7 +65,6 @@ SEKSJONSOVERSKRIFTER: Final[tuple[str, ...]] = (
 )
 
 RAPPORTTITTEL: Final = "Fakturaverifiserings-rapport"
-UKJENT_MAANED: Final = "(forrige måned ikke tilgjengelig)"
 
 # Måneder lukket av en versjon uten verifiseringsgrunnlaget har None i feltene.
 # Det skal stå i klartekst, ikke som tomme celler eller som null.
@@ -75,9 +72,15 @@ IKKE_ARKIVERT: Final = (
     "Ikke arkivert for denne måneden. Måneden ble lukket av en eldre versjon av integrasjonen, "
     "som ikke lagret dette grunnlaget."
 )
-INGEN_MAANED: Final = (
-    "Ingen måned er lukket ennå. Rapporten fylles ut etter første månedsskifte med integrasjonen i drift."
+INGEN_LUKKET_MAANED: Final = (
+    "Det finnes ingen lukket måned å rapportere ennå. "
+    "Rapporten fylles ut etter neste månedsskifte med integrasjonen i drift."
 )
+# Kroner som hviler på målinger, i en måned uten en eneste bokført time. Null
+# kroner ville sett ut som et beregnet beløp å holde mot fakturaen.
+INGEN_MAALINGER_KR: Final = "mangler grunnlag: ingen målinger i måneden"
+# Målte timer, men ingen effekt over null, som en hytte med strømmen av.
+INGEN_TOPPER_KR: Final = "mangler grunnlag: ingen effekttopper i måneden"
 UKJENT_FASTLEDD: Final = (
     "ukjent: mangler kildebekreftet trinn eller sikringsvalg for måneden, så fastleddet er ikke regnet"
 )
@@ -115,6 +118,12 @@ _GRUNNLAGSTEKST: Final[dict[str, str]] = {
     FASTLEDD_FEM_VEKTET_AR: "snitt av de fem vektede",
 }
 
+# Metodene der fastleddet slås opp med målt effekt. OV_TREFASE følger
+# sikringen og har et beløp uten målinger.
+_KW_METODER: Final = frozenset(
+    {FASTLEDD_TRE_DOGNMAX_MND, FASTLEDD_MND_MAX, FASTLEDD_FEM_VEKTET_AR, FASTLEDD_UKJENT}
+)
+
 _TARIFFMODUSTEKST: Final[dict[str, str]] = {
     TARIFFMODUS_CATALOG: "nettselskapets prisliste",
     TARIFFMODUS_MANUAL: "egne satser",
@@ -125,7 +134,11 @@ _TARIFFMODUSTEKST: Final[dict[str, str]] = {
 def lag_fakturarapport(data: Mapping[str, Any] | None, entry_data: Mapping[str, Any], versjon: str) -> str:
     """Hele varselteksten: overskrift, instruks og rapporten i en kodeblokk."""
     data = data or {}
-    maaned = data.get("previous_month_name") or UKJENT_MAANED
+    maaned = data.get("previous_month_name")
+    if not maaned:
+        # Uten lukket måned finnes det ingen tall å kontrollere, og tabeller
+        # med nuller ville sett ut som en måned uten forbruk.
+        return f"**{RAPPORTTITTEL}**\n\n{INGEN_LUKKET_MAANED}\n"
     rapport = _Rapport(data, entry_data, versjon)
     # Kodeblokken gjør at kopiering fra varselet gir rå markdown og ikke
     # renderet HTML. ~~~ kolliderer ikke med ``` om noen limer inn kode.
@@ -142,29 +155,55 @@ def sum_nettleie(data: Mapping[str, Any]) -> float | None:
     """Summen av nettleielinjene slik rapporten viser dem, rundet til øre.
 
     Hver linje rundes før summen, så summen i tabellen er summen av tallene
-    som står over den. None når fastleddet eller kronene er ukjent.
+    som står over den. None når en av linjene mangler.
     """
     linjer = _nettleielinjer(data)
-    if any(belop is None for belop in linjer.values()):
-        return None
-    return round(sum(belop for belop in linjer.values() if belop is not None), 2)
+    belop = [verdi for verdi in linjer.values() if isinstance(verdi, float)]
+    return round(sum(belop), 2) if len(belop) == len(linjer) else None
 
 
-def _nettleielinjer(data: Mapping[str, Any]) -> dict[str, float | None]:
-    kroner_kjent = _kroner_kjent(data)
+def _nettleielinjer(data: Mapping[str, Any]) -> dict[str, float | str]:
+    """Beløpet per linje, eller teksten som sier hvorfor det mangler."""
+    if _ingen_maalinger(data):
+        mangler: str | None = INGEN_MAALINGER_KR
+    elif data.get("previous_month_bokforte_kroner", False) is not True:
+        # Samme regel som Forrige måned-sensoren: et arkiv uten bokførte
+        # kroner kan ikke rekonstrueres fra kWh ganger siste sats.
+        mangler = UKJENTE_KRONER
+    else:
+        mangler = None
+
     fastledd = data.get("previous_month_kapasitetsledd", 0)
+    if _tom_toppliste(data):
+        # Coordinatoren arkiverer 0 kr og tomt trinn når kW-grunnlaget mangler.
+        fastledd_linje: float | str = INGEN_MAALINGER_KR if mangler == INGEN_MAALINGER_KR else INGEN_TOPPER_KR
+    elif isinstance(fastledd, int | float):
+        fastledd_linje = round(float(fastledd), 2)
+    else:
+        fastledd_linje = UKJENT_FASTLEDD
     return {
-        "energiledd_dag": _kr(data, "previous_month_energiledd_dag_kr") if kroner_kjent else None,
-        "energiledd_natt": _kr(data, "previous_month_energiledd_natt_kr") if kroner_kjent else None,
-        "avgifter": _kr(data, "previous_month_avgifter_kr") if kroner_kjent else None,
-        "fastledd": round(float(fastledd), 2) if isinstance(fastledd, int | float) else None,
+        "energiledd_dag": mangler or _kr(data, "previous_month_energiledd_dag_kr"),
+        "energiledd_natt": mangler or _kr(data, "previous_month_energiledd_natt_kr"),
+        "avgifter": mangler or _kr(data, "previous_month_avgifter_kr"),
+        "fastledd": fastledd_linje,
     }
 
 
-def _kroner_kjent(data: Mapping[str, Any]) -> bool:
-    # Samme regel som Forrige måned-sensoren: et arkiv uten bokførte kroner
-    # kan ikke rekonstrueres fra kWh ganger siste sats.
-    return not data.get("previous_month_name") or data.get("previous_month_bokforte_kroner", False) is True
+def _ingen_maalinger(data: Mapping[str, Any]) -> bool:
+    """Om boken ikke har en eneste time for måneden. Krever arkivert datakvalitet."""
+    kvalitet = data.get("previous_month_datakvalitet")
+    if not isinstance(kvalitet, Mapping):
+        return False
+    total = data.get("previous_month_consumption_total_kwh")
+    return kvalitet.get("bokforte_intervaller") == 0 and not total
+
+
+def _tom_toppliste(data: Mapping[str, Any]) -> bool:
+    """Om en kW-metode står uten topper, altså uten effektgrunnlag."""
+    return (
+        data.get("previous_month_fastledd_metode") in _KW_METODER
+        and data.get("previous_month_toppgrunnlag") == []
+    )
 
 
 def _kr(data: Mapping[str, Any], nokkel: str) -> float:
@@ -217,9 +256,7 @@ class _Rapport:
         )
         self.boligtype = entry_data.get(CONF_BOLIGTYPE, BOLIGTYPE_BOLIG)
         self.norgespris_fra = self._norgespris_fra_i_maaneden()
-        # Uten lukket måned er det ingenting å arkivere, og «eldre versjon»
-        # ville vært feil forklaring på en ny installasjon.
-        self.mangler = IKKE_ARKIVERT if data.get("previous_month_name") else INGEN_MAANED
+        self.ingen_maalinger = _ingen_maalinger(data)
 
     def tekst(self) -> str:
         seksjoner = (
@@ -269,11 +306,7 @@ class _Rapport:
 
     def _fastleddmetode(self) -> str:
         if self.metode is None:
-            return (
-                "ikke arkivert for måneden"
-                if self.data.get("previous_month_name")
-                else "ingen måned er lukket ennå"
-            )
+            return "ikke arkivert for måneden"
         return f"{_METODETEKST.get(self.metode, self.metode)} (`{self.metode}`)"
 
     def _oppsett(self) -> str:
@@ -293,7 +326,7 @@ class _Rapport:
         if self.dso_id == DSO_EGENDEFINERT:
             linjer.extend(self._egendefinert())
         linjer += [
-            f"- **Periode:** {self.data.get('previous_month_name') or UKJENT_MAANED}",
+            f"- **Periode:** {self.data['previous_month_name']}",
             f"- **Integrasjonsversjon:** {self.versjon}",
             f"- **Spotpris fra sensoren:** {spot}",
         ]
@@ -343,6 +376,8 @@ class _Rapport:
         return _tall(float(verdi) if isinstance(verdi, int | float) else 0.0, 3)
 
     def _forbruk(self) -> str:
+        if self.ingen_maalinger:
+            return "Ingen målinger i måneden, så det finnes ikke noe forbruk å kontrollere."
         return (
             "| Kategori | kWh |\n"
             "| --- | ---: |\n"
@@ -357,16 +392,18 @@ class _Rapport:
         trinn = self.data.get("previous_month_kapasitetstrinn")
         if self.metode is None:
             # Trinnet arkiveres også av eldre versjoner, så det kan stå.
-            return f"{self.mangler}\n\n- **Trinn:** {trinn}" if trinn else self.mangler
+            return f"{IKKE_ARKIVERT}\n\n- **Trinn:** {trinn}" if trinn else IKKE_ARKIVERT
         if self.metode == FASTLEDD_OV_TREFASE:
             return (
                 f"Fastleddet følger sikringsstørrelsen, ikke målt effekt. Sikringsrad: {self._sikringsrad()}."
             )
         topper: list[Mapping[str, Any]] = self.data.get("previous_month_toppgrunnlag") or []
         if not topper:
-            # Coordinatoren arkiverer 0,0 kW når måneden ikke har målinger.
+            # Coordinatoren arkiverer 0,0 kW når måneden ikke har topper.
             # Det er fravær av grunnlag, ikke en målt effekt på null.
-            return "Ingen målinger i måneden, så det finnes ingen topper og ikke noe effektgrunnlag."
+            if self.ingen_maalinger or not isinstance(self.data.get("previous_month_datakvalitet"), Mapping):
+                return "Ingen målinger i måneden, så det finnes ingen topper og ikke noe effektgrunnlag."
+            return "Ingen effekt over null i måneden, så det finnes ingen topper og ikke noe effektgrunnlag."
         vektet = self.metode == FASTLEDD_FEM_VEKTET_AR
         rader = [
             "| Dato | Time | kW |" + (" Vektet kW |" if vektet else ""),
@@ -395,7 +432,7 @@ class _Rapport:
 
     def _satser(self) -> str:
         if not self.satser:
-            return self.mangler
+            return IKKE_ARKIVERT
         s = self.satser
         mva = float(s["mva_sats"])
         avgifter_kjent = self.data.get("previous_month_avgifter_sats_kjent", True) is not False
@@ -456,25 +493,30 @@ class _Rapport:
     def _beregnet_og_faktura(self) -> str:
         linjer = _nettleielinjer(self.data)
 
-        def belop(verdi: float | None, ukjent: str) -> str:
-            return _tall(verdi, 2) if verdi is not None else ukjent
+        def belop(verdi: float | str) -> str:
+            return verdi if isinstance(verdi, str) else _tall(verdi, 2)
+
+        def kwh(nokkel: str) -> str:
+            return "" if self.ingen_maalinger else f", {self._kwh(nokkel)} kWh"
 
         sum_ = sum_nettleie(self.data)
+        mangler = {verdi for verdi in linjer.values() if isinstance(verdi, str)}
         if sum_ is not None:
             sumtekst = f"**{_tall(sum_, 2)}**"
-        elif linjer["fastledd"] is None:
+        elif mangler == {INGEN_MAALINGER_KR}:
+            sumtekst = INGEN_MAALINGER_KR
+        elif isinstance(linjer["fastledd"], str):
             sumtekst = "ukjent: fastleddet er ikke regnet"
         else:
             sumtekst = UKJENTE_KRONER
         rader = [
             "| Linje | Beregnet (kr) | Faktura (kr) | Fakturaens sats |",
             "| --- | ---: | ---: | --- |",
-            f"| Energiledd dag, {self._kwh('previous_month_consumption_dag_kwh')} kWh | "
-            f"{belop(linjer['energiledd_dag'], UKJENTE_KRONER)} | | |",
-            f"| Energiledd natt/helg, {self._kwh('previous_month_consumption_natt_kwh')} kWh | "
-            f"{belop(linjer['energiledd_natt'], UKJENTE_KRONER)} | | |",
-            f"| Forbruksavgift og Enova-avgift | {belop(linjer['avgifter'], UKJENTE_KRONER)} | | |",
-            f"| Fastledd (kapasitetsledd) | {belop(linjer['fastledd'], UKJENT_FASTLEDD)} | | |",
+            f"| Energiledd dag{kwh('previous_month_consumption_dag_kwh')} | {belop(linjer['energiledd_dag'])} | | |",
+            f"| Energiledd natt/helg{kwh('previous_month_consumption_natt_kwh')} | "
+            f"{belop(linjer['energiledd_natt'])} | | |",
+            f"| Forbruksavgift og Enova-avgift | {belop(linjer['avgifter'])} | | |",
+            f"| Fastledd (kapasitetsledd) | {belop(linjer['fastledd'])} | | |",
             f"| **Sum nettleie** | {sumtekst} | | |",
             *self._stotterader(),
         ]
@@ -498,22 +540,55 @@ class _Rapport:
         spot_i_maaneden = not self.har_norgespris or self.norgespris_fra is not None
         if spot_i_maaneden:
             stotte = self.data.get("previous_month_stromstotte_kr")
-            if not _kroner_kjent(self.data):
+            if self.ingen_maalinger:
+                tekst = INGEN_MAALINGER_KR
+            elif self.data.get("previous_month_bokforte_kroner", False) is not True:
                 tekst = UKJENTE_KRONER
             else:
                 # Fakturaen trekker støtten fra, så den står med minus.
                 tekst = _tall(-float(stotte) if isinstance(stotte, int | float) else 0.0, 2)
-            rader.append(f"| Strømstøtte | {tekst} | | |")
+            rader.append(f"| Strømstøtte{self._prisforbehold()} | {tekst} | | |")
         if self.har_norgespris:
             komp = self.data.get("previous_month_norgespris_compensation_kr")
-            if self.data.get("previous_month_norgespris_sats_kjent", True) is False:
+            if self.ingen_maalinger:
+                tekst = INGEN_MAALINGER_KR
+            elif self.data.get("previous_month_norgespris_sats_kjent", True) is False:
                 tekst = "ukjent: mangler vedtatt Norgespris-sats"
             elif isinstance(komp, int | float):
                 tekst = _tall(float(komp), 2)
             else:
                 tekst = "ukjent"
-            rader.append(f"| Norgespris-kompensasjon | {tekst} | | |")
+            uten_sats = self.data.get("previous_month_kwh_uten_norgespris_sats")
+            ekstra = (
+                [f"{_tall(float(uten_sats), 3)} kWh uten vedtatt Norgespris-sats er ikke med"]
+                if isinstance(uten_sats, int | float) and round(uten_sats, 3) > 0
+                else []
+            )
+            rader.append(f"| Norgespris-kompensasjon{self._prisforbehold(ekstra)} | {tekst} | | |")
         return rader
+
+    def _prisforbehold(self, ekstra: list[str] | None = None) -> str:
+        """Merknad på en spotprisavhengig linje når prisen manglet for deler av måneden.
+
+        Strømstøtten og Norgespris-kompensasjonen regnes av spotprisen time for
+        time. Uten pris gir timen ingen kroner, og med delvis pris er timeprisen
+        et snitt av færre prøver. Merknaden står på linjen, så et delbeløp ikke
+        holdes mot fakturaen uten at det synes.
+        """
+        kvalitet = self.data.get("previous_month_datakvalitet")
+        if self.ingen_maalinger or not isinstance(kvalitet, Mapping):
+            return ""
+        uten = float(kvalitet["kwh_uten_pris"])
+        delvis = float(kvalitet["kwh_delvis_pris"])
+        mangler = list(ekstra or [])
+        if round(uten, 3) > 0:
+            mangler.insert(0, f"{_tall(uten, 3)} kWh uten spotpris er ikke med")
+        deler = list(mangler)
+        if round(delvis, 3) > 0:
+            deler.append(f"{_tall(delvis, 3)} kWh har delvis spotpris")
+        if not deler:
+            return ""
+        return f" ({'delbeløp' if mangler else 'usikkert'}: {', '.join(deler)})"
 
     # -- Datakvalitet -------------------------------------------------------
 
@@ -542,7 +617,7 @@ class _Rapport:
         if januar:
             rader.append(januar)
         if not kvalitet:
-            tekst = self.mangler
+            tekst = IKKE_ARKIVERT
             if rader:
                 tekst += "\n\n| Kontroll | Verdi |\n| --- | --- |\n" + "\n".join(rader)
             return tekst

@@ -2,7 +2,8 @@
 
 Data-dictene kommer fra en ekte coordinator som har bokført noen timer og
 lukket juni 2026, så rapporten prøves mot feltene slik produksjonskoden
-arkiverer dem, ikke mot håndskrevne kopier.
+arkiverer dem, ikke mot håndskrevne kopier. Nettselskapene er syntetiske, så
+en satsoppdatering i den ekte katalogen ikke feller rapporttestene.
 """
 
 from __future__ import annotations
@@ -12,8 +13,11 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
+from stromkalkulator.const import DEFAULT_DSO
+from stromkalkulator.dso import DSO_LIST
 from stromkalkulator.fakturarapport import (
-    INGEN_MAANED,
+    INGEN_LUKKET_MAANED,
+    INGEN_MAALINGER_KR,
     PERSONVERN,
     SEKSJONSOVERSKRIFTER,
     lag_fakturarapport,
@@ -21,10 +25,101 @@ from stromkalkulator.fakturarapport import (
 )
 
 from tests.conftest import _make_entry, _make_hass, _make_state, _run_update
-from tests.test_forrige_maaned_grunnlag import METODER, NYE_FELT, _fyll_juni, _omstart
+from tests.test_forrige_maaned_grunnlag import NYE_FELT, _fyll_juni, _omstart
 
 OSLO = ZoneInfo("Europe/Oslo")
 VERSJON = "1.2.3"
+
+# Syntetiske nettselskap, ett per fastledd-metode. Tallene er valgt for
+# testen og finnes ikke hos noe ekte nettselskap.
+TESTKATALOG: dict[str, dict] = {
+    "testnett_dogn": {
+        "name": "Testnett Døgnmaks",
+        "prisomrade": "NO5",
+        "supported": True,
+        "energiledd_dag_eks_mva": 0.30,
+        "energiledd_natt_eks_mva": 0.20,
+        "url": "",
+        "kapasitetstrinn": [(2, 100), (5, 200), (10, 300), (float("inf"), 500)],
+    },
+    "testnett_mnd": {
+        "name": "Testnett Månedsmaks",
+        "prisomrade": "NO1",
+        "supported": True,
+        "energiledd_dag_eks_mva": 0.25,
+        "energiledd_natt_eks_mva": 0.25,
+        "url": "",
+        "fastledd_metode": "MND_MAX",
+        "terskel_inkludert": False,
+        "kapasitetstrinn": [(5, 150), (8, 250), (float("inf"), 350)],
+    },
+    "testnett_sikring": {
+        "name": "Testnett Sikring",
+        "prisomrade": "NO4",
+        "tiltakssone": True,
+        "supported": True,
+        "energiledd_dag_eks_mva": 0.10,
+        "energiledd_natt_eks_mva": 0.10,
+        "url": "",
+        "fastledd_metode": "OV_TREFASE",
+        "fastledd_sikringstrinn": [
+            {"id": "liten", "label": "Inntil 3 x 63 A", "kr_mnd": 120},
+            {"id": "stor", "label": "Over 3 x 63 A", "kr_mnd": 240},
+        ],
+        "kapasitetstrinn": [],
+    },
+    "testnett_uke": {
+        "name": "Testnett Ukestopp",
+        "prisomrade": "NO3",
+        "supported": True,
+        "energiledd_dag_eks_mva": 0.15,
+        "energiledd_natt_eks_mva": 0.15,
+        "url": "",
+        "fastledd_metode": "FEM_VEKTET_ÅR",
+        "fastledd_lineaer": {"grunnbelop_aar_eks_mva": 1200, "sats_kw_aar_eks_mva": 600},
+        "fastledd_sesongfaktor": {
+            1: 1.0,
+            2: 1.0,
+            3: 0.8,
+            4: 0.5,
+            5: 0.3,
+            6: 0.2,
+            7: 0.2,
+            8: 0.2,
+            9: 0.3,
+            10: 0.5,
+            11: 0.7,
+            12: 0.9,
+        },
+        "kapasitetstrinn": [],
+    },
+    "testnett_ukjent": {
+        "name": "Testnett Ukjent",
+        "prisomrade": "NO2",
+        "supported": True,
+        "energiledd_dag_eks_mva": 0.18,
+        "energiledd_natt_eks_mva": 0.18,
+        "url": "",
+        "fastledd_metode": "UKJENT",
+        "kapasitetstrinn": [(5, 111), (10, 222), (float("inf"), 333)],
+    },
+}
+
+# Ett syntetisk nettselskap per metode, og sikringsvalget der metoden krever det.
+METODER: dict[str, tuple[str, str | None]] = {
+    "TRE_DØGNMAX_MND": ("testnett_dogn", None),
+    "MND_MAX": ("testnett_mnd", None),
+    "OV_TREFASE": ("testnett_sikring", "liten"),
+    "FEM_VEKTET_ÅR": ("testnett_uke", None),
+    "UKJENT": ("testnett_ukjent", None),
+}
+
+
+@pytest.fixture(autouse=True)
+def _testkatalog(monkeypatch):
+    for dso_id, oppforing in TESTKATALOG.items():
+        monkeypatch.setitem(DSO_LIST, dso_id, oppforing)
+
 
 # Fire timer siste kveld i juni: to dagtimer og to natt-timer. Toppene fra
 # _fyll_juni er høyere, så de bestemmer trinnet.
@@ -32,7 +127,7 @@ TELLERSTAND: tuple[tuple[int, float], ...] = ((20, 1000.0), (21, 1003.2), (22, 1
 SLUTTSTAND = 1009.4
 
 
-def _oppsett(coord_module, dso="bkk", entry_ekstra=None, maaned="2026-06", entry_id="test_entry"):
+def _oppsett(coord_module, dso="testnett_dogn", entry_ekstra=None, maaned="2026-06", entry_id="test_entry"):
     states = {
         "sensor.power": _make_state(0, "W"),
         "sensor.spot_price": _make_state(2, "NOK/kWh"),
@@ -53,26 +148,38 @@ def _poll(coord_module, coord, states, lokal, energy):
     return _run_update(coord_module, coord, now=now)
 
 
-def _lukk(coord_module, coord, states, *, topper=True, maaling=True, aar_maaned=("2026-06-30", "2026-07-01")):
+def _lukk(
+    coord_module,
+    coord,
+    states,
+    *,
+    topper=True,
+    maaling=True,
+    uten_pris=(),
+    aar_maaned=("2026-06-30", "2026-07-01"),
+):
     """Bokfør kvelden, poll inn i neste måned og returner data-dicten.
 
-    To poll per time, ved timestart med tellerstanden og to minutter ut for
-    prisen, samme rytme som fakturareplayen.
+    Timestart med tellerstanden, og så én poll i hvert kvarter for prisen, så
+    timen får alle fire prisprøvene. Timene i `uten_pris` har ingen spotpris.
     """
     siste_dag, neste = aar_maaned
     if topper:
         _fyll_juni(coord_module, coord)
     if maaling:
         for time, stand in TELLERSTAND:
-            for minutt in ("00", "02"):
+            pris = "unavailable" if time in uten_pris else 2
+            states["sensor.spot_price"] = _make_state(pris, "NOK/kWh")
+            for minutt in ("00", "02", "17", "32", "47"):
                 _poll(coord_module, coord, states, f"{siste_dag}T{time}:{minutt}:00", stand)
+        states["sensor.spot_price"] = _make_state(2, "NOK/kWh")
         sluttstand: float | str = SLUTTSTAND
     else:
         sluttstand = "unavailable"
     return _poll(coord_module, coord, states, f"{neste}T00:00:00", sluttstand)
 
 
-def _maaned(coord_module, dso="bkk", entry_ekstra=None, entry_id="test_entry", **lukk):
+def _maaned(coord_module, dso="testnett_dogn", entry_ekstra=None, entry_id="test_entry", **lukk):
     coord, states = _oppsett(coord_module, dso, entry_ekstra, entry_id=entry_id)
     return coord, _lukk(coord_module, coord, states, **lukk)
 
@@ -94,7 +201,8 @@ def _beregnet(rapport: str) -> dict[str, str]:
         if not linje.startswith("|"):
             break
         celler = [celle.strip() for celle in linje.strip("|").split("|")]
-        navn = re.sub(r", [\d,]+ kWh$", "", celler[0].strip("*"))
+        navn = re.sub(r" \((delbeløp|usikkert): .*\)$", "", celler[0].strip("*"))
+        navn = re.sub(r", [\d,]+ kWh$", "", navn)
         rader[navn] = celler[1].strip("*")
     return rader
 
@@ -108,11 +216,14 @@ def _kr(tekst: str) -> float:
 # ---------------------------------------------------------------------------
 
 SCENARIER = {
-    "bkk_norgespris": {"entry_ekstra": {"har_norgespris": True}},
-    "bkk_spot": {},
-    "mnd_max": {"dso": "sor_aurdal_energi"},
-    # Alut ligger i tiltakssonen, uten forbruksavgift og mva.
-    "ov_trefase_uten_sikringsvalg": {"dso": "alut", "entry_ekstra": {"avgiftssone": "tiltakssone"}},
+    "dognmaks_norgespris": {"entry_ekstra": {"har_norgespris": True}},
+    "dognmaks_spot": {},
+    "mnd_max": {"dso": "testnett_mnd"},
+    # Tiltakssonen, uten forbruksavgift og mva.
+    "ov_trefase_uten_sikringsvalg": {
+        "dso": "testnett_sikring",
+        "entry_ekstra": {"avgiftssone": "tiltakssone"},
+    },
     "egendefinert": {
         "dso": "custom",
         "entry_ekstra": {
@@ -121,11 +232,15 @@ SCENARIER = {
             "egendefinert_kapasitetstrinn": "2:155,5:250,10:415",
         },
     },
+    "ingen_maalinger": {"topper": False, "maaling": False},
+    # Spotprisen manglet i den siste dagtimen og den siste nattetimen.
+    "delvis_pris": {"uten_pris": (21, 23)},
+    "delvis_pris_norgespris": {"entry_ekstra": {"har_norgespris": True}, "uten_pris": (23,)},
 }
 
 
 def _uten_arkivgrunnlag(coord_module):
-    """BKK-måned lukket av en versjon uten verifiseringsgrunnlaget."""
+    """Måned lukket av en versjon uten verifiseringsgrunnlaget."""
     coord, _ = _maaned(coord_module)
     ny, lagret = _omstart(coord_module, coord)
     for felt in NYE_FELT:
@@ -327,12 +442,12 @@ def test_arkiv_uten_bokforte_kroner_gir_ukjent_ikke_null(coord_module):
     for navn in ("Energiledd dag", "Energiledd natt/helg", "Forbruksavgift og Enova-avgift", "Sum nettleie"):
         assert rader[navn] == ukjent, navn
     assert rader["Strømstøtte"] == ukjent
-    assert rader["Fastledd (kapasitetsledd)"] == "415,00"
+    assert rader["Fastledd (kapasitetsledd)"] == "300,00"
     assert sum_nettleie(data) is None
 
 
 def test_ukjent_fastledd_gir_ukjent_sum(coord_module):
-    coord, data = _maaned(coord_module, "alut")
+    coord, data = _maaned(coord_module, "testnett_sikring")
     assert data["previous_month_kapasitetsledd"] is None
     rader = _beregnet(_rapport(coord, data))
     assert rader["Fastledd (kapasitetsledd)"].startswith("ukjent: ")
@@ -363,18 +478,114 @@ def test_januargrunnlaget_vises_bare_for_januar():
 
 
 @pytest.mark.parametrize("data", [None, {}])
-def test_ny_installasjon_uten_lukket_maaned(data):
-    rapport = lag_fakturarapport(data, {}, VERSJON)
-    assert "(forrige måned ikke tilgjengelig)" in rapport
-    for seksjon in ("Effekttopper", "Satser brukt", "Datakvalitet"):
-        assert _seksjon(rapport, seksjon) == INGEN_MAANED
-    assert "eldre versjon" not in rapport
-    assert "None" not in rapport
+def test_ny_installasjon_sier_det_en_gang_uten_tabeller(data):
+    """Uten lukket måned finnes det ingenting å kontrollere, og nuller ville sett ut som tall."""
+    assert (
+        lag_fakturarapport(data, {}, VERSJON)
+        == f"**Fakturaverifiserings-rapport**\n\n{INGEN_LUKKET_MAANED}\n"
+    )
 
 
-def test_ukjent_nettselskap_faller_tilbake_til_standard():
-    rapport = lag_fakturarapport({}, {"tso": "finnes_ikke"}, VERSJON)
-    assert "- **Nettselskap:** BKK" in rapport
+def test_flermaanedersgap_gir_samme_beskjed_som_ny_installasjon(coord_module):
+    coord, states = _oppsett(coord_module, maaned="2026-04")
+    data = _lukk(coord_module, coord, states, topper=False, maaling=False)
+    assert data["previous_month_name"] is None
+    rapport = _rapport(coord, data)
+    assert INGEN_LUKKET_MAANED in rapport
+    assert "|" not in rapport
+    assert "0,00" not in rapport
+
+
+def test_ukjent_nettselskap_faller_tilbake_til_standard(coord_module):
+    coord, data = _maaned(coord_module)
+    rapport = lag_fakturarapport(data, dict(coord.entry.data, tso="finnes_ikke"), VERSJON)
+    assert f"- **Nettselskap:** {DSO_LIST[DEFAULT_DSO]['name']}" in rapport
+
+
+# ---------------------------------------------------------------------------
+# Måned uten målinger og spotpris som manglet
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("metode", sorted(METODER))
+def test_maaned_uten_maalinger_viser_ikke_null_kroner(coord_module, metode):
+    """Uten en eneste bokført time hviler ingen kronelinje på målinger. 0,00 ville sett beregnet ut."""
+    coord, data = _metode(coord_module, metode, topper=False, maaling=False)
+    assert data["previous_month_datakvalitet"]["bokforte_intervaller"] == 0
+    rapport = _rapport(coord, data)
+    rader = _beregnet(rapport)
+
+    for navn in ("Energiledd dag", "Energiledd natt/helg", "Forbruksavgift og Enova-avgift", "Strømstøtte"):
+        assert rader[navn] == INGEN_MAALINGER_KR, navn
+    if metode == "OV_TREFASE":
+        # Sikringsraden gir et beløp uten målinger, men summen mangler likevel energileddet.
+        assert rader["Fastledd (kapasitetsledd)"] == "120,00"
+    else:
+        assert rader["Fastledd (kapasitetsledd)"] == INGEN_MAALINGER_KR
+    assert rader["Sum nettleie"] == INGEN_MAALINGER_KR
+    assert sum_nettleie(data) is None
+    assert "0,00" not in rader.values()
+    assert (
+        _seksjon(rapport, "Forbruk")
+        == "Ingen målinger i måneden, så det finnes ikke noe forbruk å kontrollere."
+    )
+
+
+def test_maaned_med_null_forbruk_er_ikke_uten_maalinger(coord_module):
+    """En hytte med strømmen av har bokførte timer og 0 kWh. Det er et ekte beløp på null."""
+    coord, states = _oppsett(coord_module)
+    for time in (20, 21, 22, 23):
+        for minutt in ("00", "02", "17", "32", "47"):
+            _poll(coord_module, coord, states, f"2026-06-30T{time}:{minutt}:00", 1000.0)
+    data = _poll(coord_module, coord, states, "2026-07-01T00:00:00", 1000.0)
+    assert data["previous_month_datakvalitet"]["bokforte_intervaller"] > 0
+    rapport = _rapport(coord, data)
+    rader = _beregnet(rapport)
+    assert rader["Energiledd dag"] == "0,00"
+    assert rader["Strømstøtte"] == "0,00"
+    assert rader["Fastledd (kapasitetsledd)"] == "mangler grunnlag: ingen effekttopper i måneden"
+    assert rader["Sum nettleie"] == "ukjent: fastleddet er ikke regnet"
+    assert INGEN_MAALINGER_KR not in rapport
+    assert _seksjon(rapport, "Effekttopper").startswith("Ingen effekt over null i måneden")
+
+
+def _radnavn(rapport: str) -> list[str]:
+    tabell = _seksjon(rapport, "Beregnet og faktura").splitlines()[2:]
+    return [linje.strip("|").split("|")[0].strip() for linje in tabell if linje.startswith("|")]
+
+
+def test_strømstotte_er_merket_paa_linjen_naar_spotprisen_manglet(coord_module):
+    coord, data = _maaned(coord_module, uten_pris=(21, 23))
+    kvalitet = data["previous_month_datakvalitet"]
+    assert kvalitet["kwh_uten_pris"] == pytest.approx(2.9 + 1.4)
+    navn = _radnavn(_rapport(coord, data))
+    assert "Strømstøtte (delbeløp: 4,300 kWh uten spotpris er ikke med)" in navn
+
+
+def test_norgespris_er_merket_paa_linjen_naar_spotprisen_manglet(coord_module):
+    coord, data = _maaned(coord_module, entry_ekstra={"har_norgespris": True}, uten_pris=(23,))
+    navn = _radnavn(_rapport(coord, data))
+    assert "Norgespris-kompensasjon (delbeløp: 1,400 kWh uten spotpris er ikke med)" in navn
+
+
+def test_delvis_spotpris_er_merket_som_usikkert(coord_module):
+    """Bare to prisprøver i timen: timeprisen er et snitt av færre prøver, ikke et hull."""
+    coord, states = _oppsett(coord_module)
+    for time, stand in TELLERSTAND:
+        for minutt in ("00", "02"):
+            _poll(coord_module, coord, states, f"2026-06-30T{time}:{minutt}:00", stand)
+    data = _poll(coord_module, coord, states, "2026-07-01T00:00:00", SLUTTSTAND)
+    assert data["previous_month_datakvalitet"]["kwh_delvis_pris"] > 0
+    assert data["previous_month_datakvalitet"]["kwh_uten_pris"] == 0
+    navn = _radnavn(_rapport(coord, data))
+    assert "Strømstøtte (usikkert: 9,400 kWh har delvis spotpris)" in navn
+
+
+def test_full_spotpris_gir_ingen_merknad(coord_module):
+    coord, data = _maaned(coord_module)
+    assert data["previous_month_datakvalitet"]["kwh_uten_pris"] == 0
+    assert data["previous_month_datakvalitet"]["kwh_delvis_pris"] == 0
+    assert "Strømstøtte" in _radnavn(_rapport(coord, data))
 
 
 @pytest.mark.parametrize("navn", [*SCENARIER, "uten_arkivgrunnlag"])
@@ -412,8 +623,9 @@ def test_rapporten_inneholder_ingen_identifikator(coord_module, navn):
     rapport = _rapport(coord, data)
 
     kilde = data["avregning_kilde"]
-    assert kilde, "avspillingen skal ha en kildeidentitet å lekke"
-    identifikatorer = {entry_id, kilde} | {
+    if navn != "ingen_maalinger":
+        assert kilde, "avspillingen skal ha en kildeidentitet å lekke"
+    identifikatorer = {entry_id, kilde or entry_id} | {
         tekst for tekst in _strenger({**coord.entry.data, **data}) if "sensor." in tekst or entry_id in tekst
     }
     for identifikator in identifikatorer:
@@ -422,9 +634,9 @@ def test_rapporten_inneholder_ingen_identifikator(coord_module, navn):
     assert entry_id not in rapport
 
 
-def test_personvernlinjen_nevner_dato_og_time():
+def test_personvernlinjen_nevner_dato_og_time(coord_module):
     assert "Dato og time for effekttoppene er med" in PERSONVERN
-    assert PERSONVERN in lag_fakturarapport({}, {}, VERSJON)
+    assert PERSONVERN in _rapport(*_maaned(coord_module))
 
 
 # ---------------------------------------------------------------------------
@@ -437,14 +649,14 @@ EFFEKTTOPPER: dict[str, str] = {
 
 | Dato | Time | kW | Vektet kW |
 | --- | --- | ---: | ---: |
-| 03.12.2025 | kl. 18-19 | 7,000 | 6,650 |
+| 03.12.2025 | kl. 18-19 | 7,000 | 6,300 |
 | 13.01.2026 | kl. 08-09 | 6,000 | 6,000 |
 | 05.02.2026 | kl. 09-10 | 5,500 | 5,500 |
-| 04.03.2026 | kl. 20-21 | 5,000 | 4,250 |
+| 04.03.2026 | kl. 20-21 | 5,000 | 4,000 |
 | 05.11.2025 | kl. 21-22 | 5,000 | 3,500 |
 
-- **Effektgrunnlag:** 5,180 kW (snitt av de fem vektede)
-- **Trinn:** 5.18 kW vektet årstopp
+- **Effektgrunnlag:** 5,060 kW (snitt av de fem vektede)
+- **Trinn:** 5.06 kW vektet årstopp
 - Ukestoppene er fra de siste tolv månedene, så datoene kan ligge før måneden.
 """,
     "MND_MAX": """\
@@ -458,7 +670,7 @@ EFFEKTTOPPER: dict[str, str] = {
 - **Trinn:** 5-8 kW
 """,
     "OV_TREFASE": """\
-Fastleddet følger sikringsstørrelsen, ikke målt effekt. Sikringsrad: rad 1, Inntil 3 x 125 A (292,00 kr/mnd).
+Fastleddet følger sikringsstørrelsen, ikke målt effekt. Sikringsrad: rad 1, Inntil 3 x 63 A (120,00 kr/mnd).
 """,
     "TRE_DØGNMAX_MND": """\
 ### Tre høyeste døgnmakser
@@ -488,7 +700,7 @@ Fastleddet følger sikringsstørrelsen, ikke målt effekt. Sikringsrad: rad 1, I
 EFFEKTTOPPER = {metode: tekst.removesuffix("\n") for metode, tekst in EFFEKTTOPPER.items()}
 
 GYLNE: dict[str, str] = {
-    "bkk_norgespris": """\
+    "dognmaks_norgespris": """\
 **Fakturaverifisering for juni 2026**
 
 Marker alt i feltet under, kopier, og lim inn i et nytt issue.
@@ -496,7 +708,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 ~~~markdown
 ## Oppsett
 
-- **Nettselskap:** BKK
+- **Nettselskap:** Testnett Døgnmaks
 - **Prisområde:** NO5
 - **Avgiftssone:** standard
 - **Boligtype:** Bolig
@@ -532,12 +744,12 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 | Sats (øre/kWh) | Uten mva | Med mva | Merknad |
 | --- | ---: | ---: | --- |
-| Energiledd dag, uten avgifter | 28,770 | 35,963 | |
-| Energiledd natt/helg, uten avgifter | 10,500 | 13,125 | |
+| Energiledd dag, uten avgifter | 30,000 | 37,500 | |
+| Energiledd natt/helg, uten avgifter | 20,000 | 25,000 | |
 | Forbruksavgift | 7,130 | 8,913 | |
 | Enova-avgift | 1,000 | 1,250 | |
-| Energiledd dag med avgifter | 36,900 | 46,125 | |
-| Energiledd natt/helg med avgifter | 18,630 | 23,288 | |
+| Energiledd dag med avgifter | 38,130 | 47,662 | |
+| Energiledd natt/helg med avgifter | 28,130 | 35,162 | |
 | Strømstøtteterskel | 77,000 | 96,250 | |
 | Norgespris | 40,000 | 50,000 | |
 
@@ -549,11 +761,11 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 | Linje | Beregnet (kr) | Faktura (kr) | Fakturaens sats |
 | --- | ---: | ---: | --- |
-| Energiledd dag, 6,100 kWh | 2,19 | | |
-| Energiledd natt/helg, 3,300 kWh | 0,43 | | |
+| Energiledd dag, 6,100 kWh | 2,29 | | |
+| Energiledd natt/helg, 3,300 kWh | 0,82 | | |
 | Forbruksavgift og Enova-avgift | 0,96 | | |
-| Fastledd (kapasitetsledd) | 415,00 | | |
-| **Sum nettleie** | **418,58** | | |
+| Fastledd (kapasitetsledd) | 300,00 | | |
+| **Sum nettleie** | **304,07** | | |
 | Norgespris-kompensasjon | -14,10 | | |
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
@@ -568,7 +780,7 @@ Norgespris-kompensasjonen er (Norgespris - spotpris) ganger kWh, med samme forte
 | --- | --- |
 | Timer bokført | 4 av 720 |
 | kWh uten pris | 0,000 |
-| kWh med delvis pris | 9,400 |
+| kWh med delvis pris | 0,000 |
 | Avvist kWh (sprang, målerbytte, duplikat) | 0,000 |
 | Ufullstendig avregning | nei |
 
@@ -586,7 +798,7 @@ Hvordan vil du krediteres? (fornavn / alias / handle / anonymt)
 Personvern: rapporten har ikke navn, adresse, målepunkt-ID, sensornavn eller navnet du har gitt anlegget. Dato og time for effekttoppene er med, og de kan si noe om når noen er hjemme. Fjern tabellen hvis du ikke vil dele det. Ikke legg til navn, adresse, kundenummer, fakturanummer eller KID.
 ~~~
 """,
-    "bkk_spot": """\
+    "dognmaks_spot": """\
 **Fakturaverifisering for juni 2026**
 
 Marker alt i feltet under, kopier, og lim inn i et nytt issue.
@@ -594,7 +806,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 ~~~markdown
 ## Oppsett
 
-- **Nettselskap:** BKK
+- **Nettselskap:** Testnett Døgnmaks
 - **Prisområde:** NO5
 - **Avgiftssone:** standard
 - **Boligtype:** Bolig
@@ -630,12 +842,12 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 | Sats (øre/kWh) | Uten mva | Med mva | Merknad |
 | --- | ---: | ---: | --- |
-| Energiledd dag, uten avgifter | 28,770 | 35,963 | |
-| Energiledd natt/helg, uten avgifter | 10,500 | 13,125 | |
+| Energiledd dag, uten avgifter | 30,000 | 37,500 | |
+| Energiledd natt/helg, uten avgifter | 20,000 | 25,000 | |
 | Forbruksavgift | 7,130 | 8,913 | |
 | Enova-avgift | 1,000 | 1,250 | |
-| Energiledd dag med avgifter | 36,900 | 46,125 | |
-| Energiledd natt/helg med avgifter | 18,630 | 23,288 | |
+| Energiledd dag med avgifter | 38,130 | 47,662 | |
+| Energiledd natt/helg med avgifter | 28,130 | 35,162 | |
 | Strømstøtteterskel | 77,000 | 96,250 | |
 | Norgespris | 40,000 | 50,000 | |
 
@@ -647,11 +859,11 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 | Linje | Beregnet (kr) | Faktura (kr) | Fakturaens sats |
 | --- | ---: | ---: | --- |
-| Energiledd dag, 6,100 kWh | 2,19 | | |
-| Energiledd natt/helg, 3,300 kWh | 0,43 | | |
+| Energiledd dag, 6,100 kWh | 2,29 | | |
+| Energiledd natt/helg, 3,300 kWh | 0,82 | | |
 | Forbruksavgift og Enova-avgift | 0,96 | | |
-| Fastledd (kapasitetsledd) | 415,00 | | |
-| **Sum nettleie** | **418,58** | | |
+| Fastledd (kapasitetsledd) | 300,00 | | |
+| **Sum nettleie** | **304,07** | | |
 | Strømstøtte | -8,78 | | |
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
@@ -664,7 +876,7 @@ Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du
 | --- | --- |
 | Timer bokført | 4 av 720 |
 | kWh uten pris | 0,000 |
-| kWh med delvis pris | 9,400 |
+| kWh med delvis pris | 0,000 |
 | Avvist kWh (sprang, målerbytte, duplikat) | 0,000 |
 | Ufullstendig avregning | nei |
 
@@ -690,7 +902,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 ~~~markdown
 ## Oppsett
 
-- **Nettselskap:** Sør Aurdal Energi
+- **Nettselskap:** Testnett Månedsmaks
 - **Prisområde:** NO1
 - **Avgiftssone:** standard
 - **Boligtype:** Bolig
@@ -724,12 +936,12 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 | Sats (øre/kWh) | Uten mva | Med mva | Merknad |
 | --- | ---: | ---: | --- |
-| Energiledd dag, uten avgifter | 25,520 | 31,900 | |
-| Energiledd natt/helg, uten avgifter | 25,520 | 31,900 | |
+| Energiledd dag, uten avgifter | 25,000 | 31,250 | |
+| Energiledd natt/helg, uten avgifter | 25,000 | 31,250 | |
 | Forbruksavgift | 7,130 | 8,913 | |
 | Enova-avgift | 1,000 | 1,250 | |
-| Energiledd dag med avgifter | 33,650 | 42,062 | |
-| Energiledd natt/helg med avgifter | 33,650 | 42,062 | |
+| Energiledd dag med avgifter | 33,130 | 41,412 | |
+| Energiledd natt/helg med avgifter | 33,130 | 41,412 | |
 | Strømstøtteterskel | 77,000 | 96,250 | |
 | Norgespris | 40,000 | 50,000 | |
 
@@ -741,11 +953,11 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 | Linje | Beregnet (kr) | Faktura (kr) | Fakturaens sats |
 | --- | ---: | ---: | --- |
-| Energiledd dag, 6,100 kWh | 1,95 | | |
-| Energiledd natt/helg, 3,300 kWh | 1,05 | | |
+| Energiledd dag, 6,100 kWh | 1,91 | | |
+| Energiledd natt/helg, 3,300 kWh | 1,03 | | |
 | Forbruksavgift og Enova-avgift | 0,96 | | |
-| Fastledd (kapasitetsledd) | 650,00 | | |
-| **Sum nettleie** | **653,96** | | |
+| Fastledd (kapasitetsledd) | 250,00 | | |
+| **Sum nettleie** | **253,90** | | |
 | Strømstøtte | -8,78 | | |
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
@@ -758,7 +970,7 @@ Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du
 | --- | --- |
 | Timer bokført | 4 av 720 |
 | kWh uten pris | 0,000 |
-| kWh med delvis pris | 9,400 |
+| kWh med delvis pris | 0,000 |
 | Avvist kWh (sprang, målerbytte, duplikat) | 0,000 |
 | Ufullstendig avregning | nei |
 
@@ -784,7 +996,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 ~~~markdown
 ## Oppsett
 
-- **Nettselskap:** Alut
+- **Nettselskap:** Testnett Sikring
 - **Prisområde:** NO4
 - **Avgiftssone:** tiltakssone
 - **Boligtype:** Bolig
@@ -812,12 +1024,12 @@ Fastleddet følger sikringsstørrelsen, ikke målt effekt. Sikringsrad: ikke val
 
 | Sats (øre/kWh) | Uten mva | Med mva | Merknad |
 | --- | ---: | ---: | --- |
-| Energiledd dag, uten avgifter | 12,100 | 12,100 | |
-| Energiledd natt/helg, uten avgifter | 12,100 | 12,100 | |
+| Energiledd dag, uten avgifter | 10,000 | 10,000 | |
+| Energiledd natt/helg, uten avgifter | 10,000 | 10,000 | |
 | Forbruksavgift | 0,000 | 0,000 | |
 | Enova-avgift | 1,000 | 1,000 | |
-| Energiledd dag med avgifter | 13,100 | 13,100 | |
-| Energiledd natt/helg med avgifter | 13,100 | 13,100 | |
+| Energiledd dag med avgifter | 11,000 | 11,000 | |
+| Energiledd natt/helg med avgifter | 11,000 | 11,000 | |
 | Strømstøtteterskel | 77,000 | 77,000 | |
 | Norgespris | 40,000 | 40,000 | |
 
@@ -829,8 +1041,8 @@ Fastleddet følger sikringsstørrelsen, ikke målt effekt. Sikringsrad: ikke val
 
 | Linje | Beregnet (kr) | Faktura (kr) | Fakturaens sats |
 | --- | ---: | ---: | --- |
-| Energiledd dag, 6,100 kWh | 0,74 | | |
-| Energiledd natt/helg, 3,300 kWh | 0,40 | | |
+| Energiledd dag, 6,100 kWh | 0,61 | | |
+| Energiledd natt/helg, 3,300 kWh | 0,33 | | |
 | Forbruksavgift og Enova-avgift | 0,09 | | |
 | Fastledd (kapasitetsledd) | ukjent: mangler kildebekreftet trinn eller sikringsvalg for måneden, så fastleddet er ikke regnet | | |
 | **Sum nettleie** | ukjent: fastleddet er ikke regnet | | |
@@ -846,7 +1058,7 @@ Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du
 | --- | --- |
 | Timer bokført | 4 av 720 |
 | kWh uten pris | 0,000 |
-| kWh med delvis pris | 9,400 |
+| kWh med delvis pris | 0,000 |
 | Avvist kWh (sprang, målerbytte, duplikat) | 0,000 |
 | Ufullstendig avregning | nei |
 
@@ -944,7 +1156,284 @@ Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du
 | --- | --- |
 | Timer bokført | 4 av 720 |
 | kWh uten pris | 0,000 |
-| kWh med delvis pris | 9,400 |
+| kWh med delvis pris | 0,000 |
+| Avvist kWh (sprang, målerbytte, duplikat) | 0,000 |
+| Ufullstendig avregning | nei |
+
+## Konklusjon
+
+- [ ] Alle linjer matcher (avrundingsavvik på øre-nivå er normalt)
+- [ ] Avvik som bør undersøkes:
+
+## Kreditering
+
+Hvordan vil du krediteres? (fornavn / alias / handle / anonymt)
+
+---
+
+Personvern: rapporten har ikke navn, adresse, målepunkt-ID, sensornavn eller navnet du har gitt anlegget. Dato og time for effekttoppene er med, og de kan si noe om når noen er hjemme. Fjern tabellen hvis du ikke vil dele det. Ikke legg til navn, adresse, kundenummer, fakturanummer eller KID.
+~~~
+""",
+    "ingen_maalinger": """\
+**Fakturaverifisering for juni 2026**
+
+Marker alt i feltet under, kopier, og lim inn i et nytt issue.
+
+~~~markdown
+## Oppsett
+
+- **Nettselskap:** Testnett Døgnmaks
+- **Prisområde:** NO5
+- **Avgiftssone:** standard
+- **Boligtype:** Bolig
+- **Avtale i måneden:** spotpris med strømstøtte
+- **Energiledd fra:** nettselskapets prisliste
+- **Fastledd-metode:** snitt av de tre høyeste døgnmaksene i måneden (`TRE_DØGNMAX_MND`)
+- **Periode:** juni 2026
+- **Integrasjonsversjon:** 1.2.3
+- **Spotpris fra sensoren:** inkl. mva
+
+## Forbruk
+
+Ingen målinger i måneden, så det finnes ikke noe forbruk å kontrollere.
+
+## Effekttopper
+
+Ingen målinger i måneden, så det finnes ingen topper og ikke noe effektgrunnlag.
+
+## Satser brukt
+
+| Sats (øre/kWh) | Uten mva | Med mva | Merknad |
+| --- | ---: | ---: | --- |
+| Energiledd dag, uten avgifter | 30,000 | 37,500 | |
+| Energiledd natt/helg, uten avgifter | 20,000 | 25,000 | |
+| Forbruksavgift | 7,130 | 8,913 | |
+| Enova-avgift | 1,000 | 1,250 | |
+| Energiledd dag med avgifter | 38,130 | 47,662 | |
+| Energiledd natt/helg med avgifter | 28,130 | 35,162 | |
+| Strømstøtteterskel | 77,000 | 96,250 | |
+| Norgespris | 40,000 | 50,000 | |
+
+- **Mva:** 25 %
+- Satsene er de som gjaldt ved månedens slutt.
+- Kronene i neste tabell er bokført time for time med satsen integrasjonen hadde da, og er ikke regnet ut fra satsene over.
+
+## Beregnet og faktura
+
+| Linje | Beregnet (kr) | Faktura (kr) | Fakturaens sats |
+| --- | ---: | ---: | --- |
+| Energiledd dag | mangler grunnlag: ingen målinger i måneden | | |
+| Energiledd natt/helg | mangler grunnlag: ingen målinger i måneden | | |
+| Forbruksavgift og Enova-avgift | mangler grunnlag: ingen målinger i måneden | | |
+| Fastledd (kapasitetsledd) | mangler grunnlag: ingen målinger i måneden | | |
+| **Sum nettleie** | mangler grunnlag: ingen målinger i måneden | | |
+| Strømstøtte | mangler grunnlag: ingen målinger i måneden | | |
+
+Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
+
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+
+## Datakvalitet
+
+| Kontroll | Verdi |
+| --- | --- |
+| Timer bokført | 0 av 720 |
+| kWh uten pris | 0,000 |
+| kWh med delvis pris | 0,000 |
+| Avvist kWh (sprang, målerbytte, duplikat) | 0,000 |
+| Ufullstendig avregning | nei |
+
+## Konklusjon
+
+- [ ] Alle linjer matcher (avrundingsavvik på øre-nivå er normalt)
+- [ ] Avvik som bør undersøkes:
+
+## Kreditering
+
+Hvordan vil du krediteres? (fornavn / alias / handle / anonymt)
+
+---
+
+Personvern: rapporten har ikke navn, adresse, målepunkt-ID, sensornavn eller navnet du har gitt anlegget. Dato og time for effekttoppene er med, og de kan si noe om når noen er hjemme. Fjern tabellen hvis du ikke vil dele det. Ikke legg til navn, adresse, kundenummer, fakturanummer eller KID.
+~~~
+""",
+    "delvis_pris": """\
+**Fakturaverifisering for juni 2026**
+
+Marker alt i feltet under, kopier, og lim inn i et nytt issue.
+
+~~~markdown
+## Oppsett
+
+- **Nettselskap:** Testnett Døgnmaks
+- **Prisområde:** NO5
+- **Avgiftssone:** standard
+- **Boligtype:** Bolig
+- **Avtale i måneden:** spotpris med strømstøtte
+- **Energiledd fra:** nettselskapets prisliste
+- **Fastledd-metode:** snitt av de tre høyeste døgnmaksene i måneden (`TRE_DØGNMAX_MND`)
+- **Periode:** juni 2026
+- **Integrasjonsversjon:** 1.2.3
+- **Spotpris fra sensoren:** inkl. mva
+
+## Forbruk
+
+| Kategori | kWh |
+| --- | ---: |
+| Dag | 6,100 |
+| Natt/helg | 3,300 |
+| **Totalt** | **9,400** |
+
+## Effekttopper
+
+### Tre høyeste døgnmakser
+
+| Dato | Time | kW |
+| --- | --- | ---: |
+| 21.06.2026 | kl. 17-18 | 6,600 |
+| 10.06.2026 | kl. 18-19 | 5,400 |
+| 14.06.2026 | kl. 08-09 | 4,200 |
+
+- **Effektgrunnlag:** 5,400 kW (snitt av de tre)
+- **Trinn:** 5-10 kW
+
+## Satser brukt
+
+| Sats (øre/kWh) | Uten mva | Med mva | Merknad |
+| --- | ---: | ---: | --- |
+| Energiledd dag, uten avgifter | 30,000 | 37,500 | |
+| Energiledd natt/helg, uten avgifter | 20,000 | 25,000 | |
+| Forbruksavgift | 7,130 | 8,913 | |
+| Enova-avgift | 1,000 | 1,250 | |
+| Energiledd dag med avgifter | 38,130 | 47,662 | |
+| Energiledd natt/helg med avgifter | 28,130 | 35,162 | |
+| Strømstøtteterskel | 77,000 | 96,250 | |
+| Norgespris | 40,000 | 50,000 | |
+
+- **Mva:** 25 %
+- Satsene er de som gjaldt ved månedens slutt.
+- Kronene i neste tabell er bokført time for time med satsen integrasjonen hadde da, og er ikke regnet ut fra satsene over.
+
+## Beregnet og faktura
+
+| Linje | Beregnet (kr) | Faktura (kr) | Fakturaens sats |
+| --- | ---: | ---: | --- |
+| Energiledd dag, 6,100 kWh | 2,29 | | |
+| Energiledd natt/helg, 3,300 kWh | 0,82 | | |
+| Forbruksavgift og Enova-avgift | 0,96 | | |
+| Fastledd (kapasitetsledd) | 300,00 | | |
+| **Sum nettleie** | **304,07** | | |
+| Strømstøtte (delbeløp: 4,300 kWh uten spotpris er ikke med) | -4,76 | | |
+
+Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
+
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+
+## Datakvalitet
+
+| Kontroll | Verdi |
+| --- | --- |
+| Timer bokført | 4 av 720 |
+| kWh uten pris | 4,300 |
+| kWh med delvis pris | 0,000 |
+| Avvist kWh (sprang, målerbytte, duplikat) | 0,000 |
+| Ufullstendig avregning | nei |
+
+## Konklusjon
+
+- [ ] Alle linjer matcher (avrundingsavvik på øre-nivå er normalt)
+- [ ] Avvik som bør undersøkes:
+
+## Kreditering
+
+Hvordan vil du krediteres? (fornavn / alias / handle / anonymt)
+
+---
+
+Personvern: rapporten har ikke navn, adresse, målepunkt-ID, sensornavn eller navnet du har gitt anlegget. Dato og time for effekttoppene er med, og de kan si noe om når noen er hjemme. Fjern tabellen hvis du ikke vil dele det. Ikke legg til navn, adresse, kundenummer, fakturanummer eller KID.
+~~~
+""",
+    "delvis_pris_norgespris": """\
+**Fakturaverifisering for juni 2026**
+
+Marker alt i feltet under, kopier, og lim inn i et nytt issue.
+
+~~~markdown
+## Oppsett
+
+- **Nettselskap:** Testnett Døgnmaks
+- **Prisområde:** NO5
+- **Avgiftssone:** standard
+- **Boligtype:** Bolig
+- **Avtale i måneden:** Norgespris
+- **Energiledd fra:** nettselskapets prisliste
+- **Fastledd-metode:** snitt av de tre høyeste døgnmaksene i måneden (`TRE_DØGNMAX_MND`)
+- **Periode:** juni 2026
+- **Integrasjonsversjon:** 1.2.3
+- **Spotpris fra sensoren:** inkl. mva
+
+## Forbruk
+
+| Kategori | kWh |
+| --- | ---: |
+| Dag | 6,100 |
+| Natt/helg | 3,300 |
+| **Totalt** | **9,400** |
+
+## Effekttopper
+
+### Tre høyeste døgnmakser
+
+| Dato | Time | kW |
+| --- | --- | ---: |
+| 21.06.2026 | kl. 17-18 | 6,600 |
+| 10.06.2026 | kl. 18-19 | 5,400 |
+| 14.06.2026 | kl. 08-09 | 4,200 |
+
+- **Effektgrunnlag:** 5,400 kW (snitt av de tre)
+- **Trinn:** 5-10 kW
+
+## Satser brukt
+
+| Sats (øre/kWh) | Uten mva | Med mva | Merknad |
+| --- | ---: | ---: | --- |
+| Energiledd dag, uten avgifter | 30,000 | 37,500 | |
+| Energiledd natt/helg, uten avgifter | 20,000 | 25,000 | |
+| Forbruksavgift | 7,130 | 8,913 | |
+| Enova-avgift | 1,000 | 1,250 | |
+| Energiledd dag med avgifter | 38,130 | 47,662 | |
+| Energiledd natt/helg med avgifter | 28,130 | 35,162 | |
+| Strømstøtteterskel | 77,000 | 96,250 | |
+| Norgespris | 40,000 | 50,000 | |
+
+- **Mva:** 25 %
+- Satsene er de som gjaldt ved månedens slutt.
+- Kronene i neste tabell er bokført time for time med satsen integrasjonen hadde da, og er ikke regnet ut fra satsene over.
+
+## Beregnet og faktura
+
+| Linje | Beregnet (kr) | Faktura (kr) | Fakturaens sats |
+| --- | ---: | ---: | --- |
+| Energiledd dag, 6,100 kWh | 2,29 | | |
+| Energiledd natt/helg, 3,300 kWh | 0,82 | | |
+| Forbruksavgift og Enova-avgift | 0,96 | | |
+| Fastledd (kapasitetsledd) | 300,00 | | |
+| **Sum nettleie** | **304,07** | | |
+| Norgespris-kompensasjon (delbeløp: 1,400 kWh uten spotpris er ikke med) | -12,00 | | |
+
+Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
+
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+
+Norgespris-kompensasjonen er (Norgespris - spotpris) ganger kWh, med samme fortegn som på BKKs faktura.
+
+## Datakvalitet
+
+| Kontroll | Verdi |
+| --- | --- |
+| Timer bokført | 4 av 720 |
+| kWh uten pris | 1,400 |
+| kWh med delvis pris | 0,000 |
 | Avvist kWh (sprang, målerbytte, duplikat) | 0,000 |
 | Ufullstendig avregning | nei |
 
@@ -970,7 +1459,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 ~~~markdown
 ## Oppsett
 
-- **Nettselskap:** BKK
+- **Nettselskap:** Testnett Døgnmaks
 - **Prisområde:** NO5
 - **Avgiftssone:** standard
 - **Boligtype:** Bolig
@@ -1003,11 +1492,11 @@ Ikke arkivert for denne måneden. Måneden ble lukket av en eldre versjon av int
 
 | Linje | Beregnet (kr) | Faktura (kr) | Fakturaens sats |
 | --- | ---: | ---: | --- |
-| Energiledd dag, 6,100 kWh | 2,19 | | |
-| Energiledd natt/helg, 3,300 kWh | 0,43 | | |
+| Energiledd dag, 6,100 kWh | 2,29 | | |
+| Energiledd natt/helg, 3,300 kWh | 0,82 | | |
 | Forbruksavgift og Enova-avgift | 0,96 | | |
-| Fastledd (kapasitetsledd) | 415,00 | | |
-| **Sum nettleie** | **418,58** | | |
+| Fastledd (kapasitetsledd) | 300,00 | | |
+| **Sum nettleie** | **304,07** | | |
 | Strømstøtte | -8,78 | | |
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.

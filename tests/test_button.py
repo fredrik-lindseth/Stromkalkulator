@@ -104,7 +104,7 @@ class TestAsyncPress:
 
     def test_uten_data_gir_rapport_uten_none(self):
         _, _, (args, _) = _trykk(None)
-        assert "(forrige måned ikke tilgjengelig)" in args[1]
+        assert "ingen lukket måned" in args[1]
         assert "None" not in args[1]
 
     def test_varselteksten_har_ingen_identifikator(self):

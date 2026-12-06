@@ -348,7 +348,10 @@ Varselet `tariff_ubekreftet_{entry_id}` reises **kun** når entryets lagrede
 energiledd faktisk avviker fra det `dso.py` sier i dag. «I dag» er
 tariffversjonen som gjelder på dagens lokale dato, og katalogtallene i
 varselet er de samme. En versjon som først gjelder fra en senere dato, teller
-ikke før den dagen, og en tariff med sesongperioder gir ikke varselet. Et varsel hos en bruker
+ikke før den dagen, og en tariff med sesongperioder gir ikke varselet. Det
+sjekkes ved oppstart, når innstillingene endres, og av den daglige vakten fem
+over midnatt, så en versjon som tar over mens Home Assistant kjører, reiser
+eller fjerner varselet samme natt. Et varsel hos en bruker
 som allerede ligger riktig er en falsk positiv, og falske positiver er grunnen
 til at forrige runde med vakthold ble avvist to ganger.
 

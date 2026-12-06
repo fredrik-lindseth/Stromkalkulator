@@ -700,6 +700,7 @@ Data-dicten inneholder blant annet disse feltene:
 | `previous_month_sikringstrinn`        | dict \| None  | Sikringsraden en `OV_TREFASE`-måned ble regnet med: `nummer`, `id`, `label` og `kr_mnd`. `None` for andre metoder og uten gyldig valg.                                                                                          |
 | `previous_month_satser`               | dict \| None  | Satsene uten mva ved månedens slutt: energiledd dag og natt, forbruksavgift, Enova, strømstøtteterskel og Norgespris (`None` uten vedtatt sats), pluss `mva_sats`, `tariffmodus` og `sats_byttet`.                              |
 | `previous_month_datakvalitet`         | dict \| None  | `timer_i_maaneden`, `bokforte_intervaller`, `kwh_uten_pris`, `kwh_delvis_pris`, `avvist_kwh` og `avregning_ufullstendig` for måneden, slik boken hadde dem da den lukket måneden.                                               |
+| `previous_month_fastledd_segmenter`   | list \| None  | Tariffsegmentene i forrige måneds fastledd når tariffen byttet i måneden, hvert med `fra`, `til` (dagen etter siste dag), `dager`, `andel`, `metode`, `grunnlag_kw` (`None` for `OV_TREFASE`), `trinn` og `kr_mnd` (`None` når beløpet er ukjent). `None` for en måned med én tariff. Fakturarapporten viser delingen.                                    |
 
 Kronefeltene deler opp den samlede kostnaden for energiledd og avgifter.
 `monthly_energiledd_dag_kr + monthly_energiledd_natt_kr + monthly_avgifter_kr`
@@ -737,13 +738,17 @@ langtidsstatistikk. Feltene `monthly_energiledd_dag_kr`,
 
 ### Forrige måneds verifiseringsgrunnlag
 
-De seks `previous_month_*`-feltene i tabellen over er det en fakturakontroll
+De seks `previous_month_*`-feltene fra `previous_month_fastledd_metode` til
+`previous_month_datakvalitet` i tabellen over er det en fakturakontroll
 trenger ut over kronene: hvilken metode og hvilke topper fastleddet ble regnet
 av, hvilke satser som gjaldt, og hvor fullstendig bokføringen var. De arkiveres
 ved månedsskiftet og lagres som egne nøkler i Store-filen. Nøklene er additive.
 En fil uten dem lastes uten feil og gir `None`, som betyr «ikke arkivert», aldri
 null. Et skadet felt gir også `None`, ikke en delvis verdi. Etter et
 flermånedersgap arkiveres ingenting, og feltene er `None`.
+`previous_month_fastledd_segmenter` lagres ikke for seg. Det regnes av
+fastledd-snapshotet (se [D](#d-persistens-og-migrering)), så det følger en sen
+hale og overlever en omstart uten egen nøkkel.
 
 Toppgrunnlaget og effektgrunnlaget regnes med samme regel og samme tariff som
 fastleddet for den lukkede måneden. En sen hale inn i måneden retter dem
@@ -814,7 +819,11 @@ dato. Måneden deles i segmenter der en versjon tar over (`tariffsegmenter` i
   månedens.
 - `OV_TREFASE`: brukerens valgte id slås opp i hver versjon. Id-en betyr samme
   rad i alle versjoner, men prisen er versjonens. Finnes den ikke i en versjon
-  i måneden, er beløpet ukjent og varselet `sikringstrinn_mangler` reises.
+  i måneden, er beløpet ukjent og varselet `sikringstrinn_mangler` reises, ved
+  oppstart og av den daglige vakten like etter midnatt.
+- Fakturarapporten viser hvert segment for seg med periode, grunnlag, trinn,
+  sats og andel av måneden, summen, og at fordelingen på dager er en antakelse
+  som nettselskapets faktura avgjør.
 - `FEM_VEKTET_ÅR`: ukestoppene samles også når en versjon som begynner innen
   tolv måneder bruker metoden, for den versjonens første faktura ser tolv
   måneder bakover.

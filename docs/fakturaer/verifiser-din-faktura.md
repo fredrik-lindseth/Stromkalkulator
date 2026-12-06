@@ -45,6 +45,8 @@ Står forbruksavgiften og Enova-avgiften på egne linjer, legger du dem sammen. 
 
 Kronene er bokført time for time med satsen integrasjonen hadde da. De er ikke regnet ut fra satsene i forrige seksjon, så kWh ganger sats trenger ikke gi akkurat samme beløp.
 
+Byttet nettselskapet tariff midt i måneden, viser rapporten en egen tabell under linjene med hver tariffperiode, grunnlaget, trinnet, satsen og hvor stor del av måneden den gjaldt. Integrasjonen deler fastleddet etter antall dager. Det er en antakelse, og fakturaen kan ha delt det annerledes eller brukt én tariff for hele måneden. **Trinn** under effekttoppene er da trinnet ved månedens slutt.
+
 Står det tekst i stedet for et beløp, eller i parentes bak navnet på linjen, betyr det:
 
 - «mangler grunnlag»: det fantes ingen målinger, eller ingen effekttopper, å regne linjen av.

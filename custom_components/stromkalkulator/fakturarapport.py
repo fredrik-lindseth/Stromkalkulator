@@ -86,6 +86,13 @@ UKJENT_FASTLEDD: Final = (
 )
 UKJENTE_KRONER: Final = "ukjent: arkivet er fra en eldre versjon uten bokførte kroner"
 
+# Står under fordelingen når tariffen byttet midt i måneden. Ingen faktura i
+# arkivet viser hvordan et slikt bytte avregnes, så delingen er integrasjonens.
+DAGFORDELING_ANTAKELSE: Final = (
+    "Fordelingen på dager er en antakelse integrasjonen gjør, og det er nettselskapets faktura "
+    "som avgjør hvordan et tariffbytte midt i måneden avregnes."
+)
+
 PERSONVERN: Final = (
     "Personvern: rapporten har ikke navn, adresse, målepunkt-ID, sensornavn eller navnet du har gitt anlegget. "
     "Dato og time for effekttoppene er med, og de kan si noe om når noen er hjemme. "
@@ -192,6 +199,22 @@ def _nettleielinjer(data: Mapping[str, Any]) -> dict[str, float | str]:
     }
 
 
+def _fordel_ore(sum_kr: float, deler: list[float]) -> list[float]:
+    """Del en sum i kroner på delene, rundet til øre, så de rundede delene gir summen.
+
+    Hver del rundet for seg kan bomme med ett øre på summen. Øret som mangler
+    eller er til overs, går til delene med størst avrundingsrest, så tabellen
+    summerer til beløpet på fastleddlinjen.
+    """
+    ore = [del_ * 100 for del_ in deler]
+    hele = [int(verdi // 1) for verdi in ore]
+    rest = round(sum_kr * 100) - sum(hele)
+    rekkefolge = sorted(range(len(deler)), key=lambda i: ore[i] - hele[i], reverse=True)
+    for i in rekkefolge[: max(rest, 0)]:
+        hele[i] += 1
+    return [verdi / 100 for verdi in hele]
+
+
 def _ingen_maalinger(data: Mapping[str, Any]) -> bool:
     """Om boken ikke har en eneste time for måneden. Krever arkivert datakvalitet."""
     kvalitet = data.get("previous_month_datakvalitet")
@@ -260,6 +283,11 @@ class _Rapport:
         self.boligtype = entry_data.get(CONF_BOLIGTYPE, BOLIGTYPE_BOLIG)
         self.norgespris_fra = self._norgespris_fra_i_maaneden()
         self.ingen_maalinger = _ingen_maalinger(data)
+        # Tariffsegmentene i fastleddet, bare når tariffen byttet i måneden.
+        segmenter = data.get("previous_month_fastledd_segmenter")
+        self.fastleddsegmenter: list[Mapping[str, Any]] = (
+            list(segmenter) if isinstance(segmenter, list) and len(segmenter) > 1 else []
+        )
 
     def tekst(self) -> str:
         seksjoner = (
@@ -426,7 +454,13 @@ class _Rapport:
                 f"- **Effektgrunnlag:** {_tall(float(grunnlag), 3)} kW "
                 f"({_GRUNNLAGSTEKST.get(self.metode, 'etter metoden')})"
             )
-        linjer.append(f"- **Trinn:** {trinn or 'ikke tilgjengelig'}")
+        if self.fastleddsegmenter:
+            linjer.append(
+                f"- **Trinn ved månedens slutt:** {trinn or 'ikke tilgjengelig'}. Tariffen byttet i måneden, "
+                "se fordelingen under Beregnet og faktura."
+            )
+        else:
+            linjer.append(f"- **Trinn:** {trinn or 'ikke tilgjengelig'}")
         if vektet:
             linjer.append("- Ukestoppene er fra de siste tolv månedene, så datoene kan ligge før måneden.")
         return "\n".join(linjer)
@@ -536,7 +570,45 @@ class _Rapport:
             merknader.append(
                 "Norgespris-kompensasjonen er (Norgespris - spotpris) ganger kWh, med samme fortegn som på BKKs faktura."
             )
+        if self.fastleddsegmenter:
+            merknader.append(self._fastleddfordeling(linjer["fastledd"]))
         return "\n".join(rader) + "\n\n" + "\n\n".join(merknader)
+
+    def _fastleddfordeling(self, fastledd: float | str) -> str:
+        """Hvordan fastleddet er delt når tariffen byttet midt i måneden."""
+        segmenter = self.fastleddsegmenter
+        dager_totalt = sum(int(segment["dager"]) for segment in segmenter)
+        kjent = isinstance(fastledd, float) and all(
+            isinstance(segment["kr_mnd"], int | float) for segment in segmenter
+        )
+        andeler = (
+            _fordel_ore(fastledd, [float(s["kr_mnd"]) * float(s["andel"]) for s in segmenter])
+            if kjent and isinstance(fastledd, float)
+            else None
+        )
+        rader = [
+            "| Periode | Dager | Andel av måneden | Grunnlag | Trinn | Sats (kr/mnd) | Andel av fastleddet (kr) |",
+            "| --- | ---: | ---: | --- | --- | ---: | ---: |",
+        ]
+        for nummer, segment in enumerate(segmenter):
+            siste_dag = date.fromisoformat(segment["til"]) - timedelta(days=1)
+            periode = f"{_dato(segment['fra'])}-{siste_dag.strftime('%d.%m.%Y')}"
+            grunnlag = segment.get("grunnlag_kw")
+            grunnlagstekst = "sikringsstørrelse" if grunnlag is None else f"{_tall(float(grunnlag), 3)} kW"
+            sats = segment["kr_mnd"]
+            satstekst = _tall(float(sats), 2) if isinstance(sats, int | float) else "ukjent"
+            andelstekst = _tall(andeler[nummer], 2) if andeler is not None else "ukjent"
+            rader.append(
+                f"| {periode} | {segment['dager']} | {segment['dager']}/{dager_totalt} | {grunnlagstekst} | "
+                f"{segment['trinn']} | {satstekst} | {andelstekst} |"
+            )
+        sumtekst = f"**{_tall(fastledd, 2)}**" if isinstance(fastledd, float) else "ukjent"
+        rader.append(f"| **Sum** | {dager_totalt} | | | | | {sumtekst} |")
+        innledning = (
+            f"Nettselskapet byttet tariff i måneden, og fastleddet er delt på {len(segmenter)} tariffer "
+            "etter antall dager med hver av dem, med de samme effekttoppene."
+        )
+        return "\n".join([innledning, "", *rader, "", DAGFORDELING_ANTAKELSE])
 
     def _stotterader(self) -> list[str]:
         rader = []

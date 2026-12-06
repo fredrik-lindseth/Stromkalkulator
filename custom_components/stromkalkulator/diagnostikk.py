@@ -268,6 +268,10 @@ BEREGNING_UTELATT: dict[str, str] = {
     # katalogdata for visning og sier ingenting om denne oppdateringen.
     "tariff_gjelder_fra": "står som gyldig_fra i tarifforigin",
     "neste_tariff": "katalogdata for visning, ikke en del av beregningen",
+    # Segmentene forklarer et fastledd som ble delt på to tariffer i måneden.
+    # Beløpet står som previous_month_kapasitetsledd, og delingen vises i
+    # fakturarapporten.
+    "previous_month_fastledd_segmenter": "vises i fakturarapporten, beløpet står som previous_month_kapasitetsledd",
     "sist_energi_okning": "står i vakthold-seksjonen",
     "energi_frossen_terskel_timer": "står i vakthold-seksjonen",
     # De to under har entity-id og kildeidentitet i seg. De vises der de hører

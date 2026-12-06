@@ -579,3 +579,80 @@ def test_segmentandelen_er_dager_og_ikke_timer():
         Fastleddsegment(date(2027, 3, 28), date(2027, 4, 1), tariff),
     )
     assert segmentandeler(segmenter) == (27 / 31, 4 / 31)
+
+
+# ---------------------------------------------------------------------------
+# Ukjent segment gjør hele måneden ukjent
+# ---------------------------------------------------------------------------
+
+UKJENT_SEGMENT = {
+    # Sikringsbasert fastledd fra den 20., og brukeren har ikke valgt rad.
+    "manglende-sikringsvalg": (
+        {"kapasitetstrinn": [], "fastledd_metode": "OV_TREFASE", "fastledd_sikringstrinn": RADER_NY},
+        None,
+    ),
+    # En tariff uten trinntabell for en trinnbasert metode. Valideringen
+    # slipper den ikke inn, men kjøretiden skal likevel ikke regne et delbeløp.
+    "tom-trinntabell": ({"kapasitetstrinn": []}, "inntil_63a"),
+    # Kilden oppgir bare beløp til og med 5 kW, og grunnlaget er 7 kW.
+    "grunnlag-over-kildegrensen": (
+        {"kapasitetstrinn": TRINN_NY, "kjent_fastledd_maks_kw": 5},
+        "inntil_63a",
+    ),
+}
+
+
+@pytest.mark.parametrize("aarsak", list(UKJENT_SEGMENT))
+def test_ukjent_segment_gjor_hele_maaneden_ukjent(coord_module, katalog, aarsak):
+    """Et kjent delbeløp ser ut som et riktig fastledd og er det ikke.
+
+    Februar har kjent tariff til den 20. og en ukjent etter. Både inneværende
+    måned og den arkiverte skal stå som ukjent, ikke som 19/28 av det kjente.
+    """
+    gammel, _, _, _ = MODELLER["TRE_DØGNMAX_MND"]
+    ny, sikring = UKJENT_SEGMENT[aarsak]
+    katalog(gammel, {"gyldig_fra": "2027-02-20", **ny})
+    coord = _coordinator(coord_module, _kl("2027-02-10T12:00"), sikring=sikring)
+    _topper(coord_module, coord, "2027-02")
+
+    for kl in ("2027-02-10T12:00", "2027-02-25T12:00"):
+        data = _run_update(coord_module, coord, now=_kl(kl))
+        assert data["kapasitetsledd"] == 0, kl
+        assert data["monthly_accumulated_cost_kapasitetsledd_kr"] == 0, kl
+        assert data["fastledd_ukjent"] or data["fastledd_mangler_sikringsvalg"], kl
+
+    mars = _run_update(coord_module, coord, now=_kl("2027-03-01T00:01"))
+    assert mars["previous_month_fastledd_grunnlag_bekreftet"] is False
+    assert mars["previous_month_kapasitetsledd"] is None
+
+
+def test_standardverdiene_for_fastleddet_kommer_fra_tariffoppslaget(coord_module, katalog, monkeypatch):
+    """Metoden og flaggene med standardverdi leses fra den normaliserte tariffen, ett sted.
+
+    Oppslaget byttes her mot ett med andre standardverdier. Leser
+    coordinatoren sine egne standarder ved siden av, følger den ikke med.
+    """
+    import dataclasses
+
+    from stromkalkulator import tariff as tariffmodul
+
+    ekte = tariffmodul._normaliser
+    monkeypatch.setattr(
+        tariffmodul,
+        "_normaliser",
+        lambda grunnlag: dataclasses.replace(
+            ekte(grunnlag), fastledd_metode="MND_MAX", terskel_inkludert=False, kildegrense_inkludert=False
+        ),
+    )
+    gammel, _, _, _ = MODELLER["TRE_DØGNMAX_MND"]
+    katalog({**gammel, "kjent_fastledd_maks_kw": 10})
+    coord = _coordinator(coord_module, _kl("2027-02-10T12:00"))
+    tariff = coord._fastleddtariff()
+    assert (tariff.metode, tariff.terskel_inkludert, tariff.kildegrense_inkludert) == (
+        "MND_MAX",
+        False,
+        False,
+    )
+    # Tallene er katalogens egne, med heltall der katalogen har heltall.
+    assert tariff.trinn == tuple(TRINN_GAMMEL)
+    assert tariff.kildegrense_kw == 10

@@ -258,8 +258,10 @@ etter sikring, eller når en kommende versjon gjør det, så valget kan tas før
 den tar over. Radene er fra den samme tariffen. Id-en som lagres på entryet,
 betyr samme rad i alle versjoner (valideringen i `test_dso_data_validation.py`
 krever det), og prisen hentes fra versjonen for fakturamåneden. Varselet
-`sikringstrinn_mangler` reises ved oppstart når en tariff i inneværende
-fakturamåned fakturerer etter sikring og valget ikke finnes i den.
+`sikringstrinn_mangler` reises når en tariff i inneværende fakturamåned
+fakturerer etter sikring og valget ikke finnes i den. Det sjekkes ved oppstart
+og av den daglige vakten fem over midnatt, så en versjon som tar over mens Home
+Assistant kjører, gir varselet samme natt.
 
 **Sesong-DSO.** Har tariffen på datoen `energiledd_perioder`, gjelder
 periodene, også for `manual`. En fast dag- og nattsats gir ikke mening for et selskap som

@@ -742,6 +742,65 @@ class TestRetting:
         oppforing = skriver.Katalog.les(res.tekst).data["testnett"]
         assert any("kontrollert" in f for f in feil_i_tariffversjoner("testnett", oppforing))
 
+    def _retting_i_versjonen(self, gammel: float = 0.35, ny: float = 0.36) -> dict[str, Any]:
+        return _forslag(
+            "testnett",
+            [_felt(["tariffversjoner", 0, "energiledd_dag_eks_mva"], gammel, ny)],
+            endring="retting",
+            gyldig_fra="2027-01-01",
+            tariff_sti=["tariffversjoner", 0],
+        )
+
+    def test_retting_i_en_versjon_setter_forslag_fra_til_rettingens_referanse(self):
+        """Feltet skal vise hvor tallene som står der kom fra, ikke hvor versjonen først kom fra."""
+        gammel_referanse = f"fri-nettleie:testnett@{'a' * 40}"
+        kilde = '                "kilde": "https://example.invalid/prisliste",\n'
+        assert SYNTETISK.count(kilde) == 1
+        tekst = SYNTETISK.replace(kilde, f'{kilde}                "forslag_fra": "{gammel_referanse}",\n')
+        res = _skriv(tekst, self._retting_i_versjonen())
+        versjon = skriver.Katalog.les(res.tekst).data["testnett"]["tariffversjoner"][0]
+        assert versjon["forslag_fra"] == f"fri-nettleie:testnett@{SHA}"
+        assert versjon["kilde"] == "https://example.invalid/prisliste"
+        assert versjon["energiledd_dag_eks_mva"] == 0.36
+        assert gammel_referanse not in res.tekst
+        tillagt = [linje for linje in res.tekst.splitlines() if linje not in tekst.splitlines()]
+        assert tillagt == [
+            f'                "forslag_fra": "fri-nettleie:testnett@{SHA}",',
+            '                "energiledd_dag_eks_mva": 0.36,',
+        ]
+        assert res.rapport["forslag"][0]["forslag_fra"] == f"fri-nettleie:testnett@{SHA}"
+
+    def test_retting_i_en_versjon_uten_forslag_fra_faar_feltet_etter_kilden(self):
+        """Versjonen er ført inn for hånd. Kontrolldatoen under kilden fjernes, og sporet settes inn der."""
+        res = _skriv(SYNTETISK, self._retting_i_versjonen())
+        linjer = res.tekst.splitlines()
+        i = linjer.index('                "kilde": "https://example.invalid/prisliste",')
+        assert linjer[i + 1] == f'                "forslag_fra": "fri-nettleie:testnett@{SHA}",'
+        assert linjer[i + 2] == '                "energiledd_dag_eks_mva": 0.36,'
+        versjon = skriver.Katalog.les(res.tekst).data["testnett"]["tariffversjoner"][0]
+        assert versjon["forslag_fra"] == f"fri-nettleie:testnett@{SHA}"
+        assert "kontrollert" not in versjon
+
+    def test_ny_kjoring_etter_retting_i_versjonen_endrer_ingenting(self):
+        forste = _skriv(SYNTETISK, self._retting_i_versjonen())
+        andre = _skriv(forste.tekst, self._retting_i_versjonen())
+        assert not andre.endret and andre.tekst == forste.tekst
+
+    def test_retting_som_alt_er_gjort_rorer_ikke_forslag_fra(self):
+        gammel_referanse = f"fri-nettleie:testnett@{'a' * 40}"
+        kilde = '                "kilde": "https://example.invalid/prisliste",\n'
+        tekst = SYNTETISK.replace(kilde, f'{kilde}                "forslag_fra": "{gammel_referanse}",\n')
+        res = _skriv(tekst, self._retting_i_versjonen(gammel=0.30, ny=0.35))
+        assert not res.endret and res.tekst == tekst
+
+    def test_retting_i_toppnivaaet_faar_ikke_forslag_fra(self):
+        res = _skriv(
+            SYNTETISK,
+            _forslag("testnett", [_felt(["energiledd_natt_eks_mva"], 0.2, 0.21)], endring="retting"),
+        )
+        assert "forslag_fra" not in res.tekst
+        assert "forslag_fra" not in res.rapport["forslag"][0]
+
     @pytest.mark.parametrize("hale", [",  # lest mot prislisten", ", # lest", ",# lest", ","])
     def test_kontrolldatoen_fjernes_ogsaa_med_kommentar_paa_linjen(self, hale):
         gml = '                "kontrollert": "2026-12-05",\n'

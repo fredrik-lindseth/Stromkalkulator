@@ -85,7 +85,7 @@ CI samler gjentatte funn i saken merket `pris-drift`. En fullstendig kjøring de
 
 Avvik som kan uttrykkes som nye tall i dso.py, blir en pull request per nettselskap og gyldighetsdato, på grenen `satser/<dso_id>/<gyldig_fra>` med etiketten `satser`. `scripts/satsforslag.py` lager forslagene, `scripts/dso_skriver.py` fører dem inn i dso.py, og `scripts/sats_pr.py` legger endringen på grenen og åpner PR-en. Jobbens commit rører bare dso.py.
 
-En ny tariff legges inn som tariffversjon med `forslag_fra` satt til `fri-nettleie:<slug>@<sha>`, tom `kilde` og uten `kontrollert`. Valideringen krever `kontrollert` og en https-adresse til nettselskapets egen prisliste i `kilde` på hver versjon, så PR-en er rød til satsene er kontrollert. Retter jobben tall i en versjon som alt er kontrollert, fjerner skriveren `kontrollert`, fordi datoen gjaldt de gamle tallene, og PR-en er rød på samme måte. En retting i toppnivået har ingen kontrolldato og dermed ingen port, og åpnes derfor som utkast.
+En ny tariff legges inn som tariffversjon med `forslag_fra` satt til `fri-nettleie:<slug>@<sha>`, tom `kilde` og uten `kontrollert`. Valideringen krever `kontrollert` og en https-adresse til nettselskapets egen prisliste i `kilde` på hver versjon, så PR-en er rød til satsene er kontrollert. Retter jobben tall i en versjon som alt er kontrollert, fjerner skriveren `kontrollert`, fordi datoen gjaldt de gamle tallene, og PR-en er rød på samme måte. `forslag_fra` settes da til commiten rettingen kom fra, og `kilde` står urørt. En retting i toppnivået har ingen kontrolldato og dermed ingen port, og åpnes derfor som utkast.
 
 Kontrollen gjøres i PR-grenen:
 

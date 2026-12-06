@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import urllib.error
 import urllib.request
@@ -50,6 +51,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from enum import IntEnum
+from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -82,8 +84,9 @@ get_mva_sats = _const.get_mva_sats
 GITHUB_API = "https://api.github.com/repos/kraftsystemet/fri-nettleie/contents/tariffer"
 RAW_BASE = "https://raw.githubusercontent.com/kraftsystemet/fri-nettleie/main/tariffer"
 TOLERANSE = 0.001  # NOK/kWh, 0,1 øre
-# Fastledd lagres avrundet til hele kroner per måned, og fri-nettleie oppgir
-# årspris. 1 krone slack dekker avrundingen uten å skjule ekte prisendringer.
+# Fastledd lagres per måned, som oftest i hele kroner og noen steder med øre
+# eller tiere fra prislisten, og fri-nettleie oppgir årspris. 1 krone slack
+# dekker avrundingen uten å skjule ekte prisendringer.
 TOLERANSE_FASTLEDD = 1.0  # kr/mnd
 
 
@@ -422,13 +425,35 @@ def deres_metode(tariff: dict[str, Any]) -> str:
     return str((tariff.get("fastledd") or {}).get("metode", ""))
 
 
-def kr_mnd(aar_eks_mva: float, mva_faktor: float) -> int:
-    """kr/år eks. mva -> kr/mnd inkl. mva, slik dso.py lagrer det.
+def mnd_inkl_mva(aar_eks_mva: float, mva_faktor: float) -> Fraction:
+    """kr/år eks. mva -> kr/mnd inkl. mva, eksakt og uten avrunding.
 
-    Halve kroner rundes opp. Innebygd round() gjør bankers rounding og ville
-    gitt 232 der vi lagrer 233.
+    Regnes som brøk fra tallene slik de er skrevet. Med flyttall blir
+    9278,4 / 12 * 1,25 litt under 966,5 og rundes ned, enda det eksakte svaret
+    er en halv krone og skal rundes opp.
     """
-    return int(Decimal(aar_eks_mva / 12 * mva_faktor).quantize(Decimal(1), ROUND_HALF_UP))
+    return Fraction(str(aar_eks_mva)) / 12 * Fraction(str(mva_faktor))
+
+
+def rund_halv_opp(verdi: Fraction, desimaler: int) -> Decimal:
+    """Rund til `desimaler` plasser, med halvparten bort fra null.
+
+    Innebygd round() gjør bankers rounding og ville gitt 232 der prislistene
+    skriver 233.
+    """
+    skalert = abs(verdi) * 10**desimaler
+    heltall = math.floor(skalert + Fraction(1, 2))
+    return Decimal(-heltall if verdi < 0 else heltall).scaleb(-desimaler)
+
+
+def kr_mnd(aar_eks_mva: float, mva_faktor: float) -> int:
+    """kr/år eks. mva -> kr/mnd inkl. mva, rundet til hele kroner.
+
+    Brukes til å sammenligne trinnpriser med én krones slingring. De fleste
+    oppføringer i dso.py har hele kroner, men noen har øre fra prislisten, så
+    et nytt tall til dso.py skal ikke tas herfra.
+    """
+    return int(rund_halv_opp(mnd_inkl_mva(aar_eks_mva, mva_faktor), 0))
 
 
 def deres_trinn(tariff: dict[str, Any], mva_faktor: float) -> list[tuple[float, int]] | None:

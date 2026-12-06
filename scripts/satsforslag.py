@@ -22,10 +22,21 @@ bare en linje under `ufullstendig`. Meldingene gjengir aldri tekst fra filen.
 Bare udempede avvik blir forslag. Et avvik som ikke kan uttrykkes som nye tall
 i felt vi alt har (metodebytte, et trinn fri-nettleie mangler), står under
 `ikke_forslag`. Har metoden byttet, foreslås heller ikke fastleddet, fordi
-prisene da hører til en annen modell.
+prisene da hører til en annen modell. Oppgir fri-nettleie ingen metode, står
+fastleddet under `ufullstendig` av samme grunn.
+
+Fastledd regnes eksakt fra kr/år eks. mva til kr/mnd inkl. mva og rundes én
+gang, til øre med halvparten opp. Er dagens tall det eksakte tallet rundet til
+sin egen presisjon (hele kroner, tiere eller øre), er forskjellen avrunding og
+blir ikke et forslag.
+
+Et nettselskap der forslaget ikke kan lages, for eksempel fordi en sti ikke
+treffer tallet vakten leste, står under `ufullstendig` med grunnen, og de
+andre behandles som vanlig.
 
 Utdata er deterministisk: samme filer, samme dato og samme katalog gir
-byte-lik JSON.
+byte-lik JSON. Exit-koden er 2 når noe står under `ufullstendig`,
+`avviste_filer` eller `ugyldige_filnavn`, ellers 0, også når det er forslag.
 
 Bruk:
     python scripts/satsforslag.py --mappe fri-nettleie/tariffer --sha <sha>
@@ -46,6 +57,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -235,21 +247,132 @@ def _slaa_opp(entry: Any, sti: sjekk.Sti) -> Any:
     return entry
 
 
-def ny_verdi(verdi: sjekk.Feltverdi, mva_sats: float) -> float:
-    """Tallet dso.py skal ha, regnet fra fri-nettleies råverdi."""
+class IkkeSjekket(Exception):
+    """Et nettselskap kan ikke gis forslag. Meldingen er grunnen."""
+
+
+def _som_tall(verdi: Decimal) -> float:
+    """Hele tall som int og resten som float, slik dso.py skriver dem."""
+    return int(verdi) if verdi == verdi.to_integral_value() else float(verdi)
+
+
+def eksakt_verdi(verdi: sjekk.Feltverdi, mva_sats: float) -> Fraction:
+    """Tallet dso.py skal ha, eksakt, regnet fra fri-nettleies råverdi."""
     if verdi.omregning == sjekk.OMREGNING_ORE:
-        # Via Decimal, så 28.77 blir 0.2877 og ikke 0.28770000000000001.
-        return float(Decimal(str(verdi.raa)) / 100)
+        return Fraction(str(verdi.raa)) / 100
     if verdi.omregning == sjekk.OMREGNING_AAR_TIL_MND:
-        return sjekk.kr_mnd(verdi.raa, 1 + mva_sats)
+        return sjekk.mnd_inkl_mva(verdi.raa, 1 + mva_sats)
     if verdi.omregning in (sjekk.OMREGNING_INGEN, sjekk.OMREGNING_UTLEDET):
-        return verdi.raa
+        return Fraction(str(verdi.raa))
     raise ValueError(f"ukjent omregning: {verdi.omregning}")
+
+
+def ny_verdi(verdi: sjekk.Feltverdi, mva_sats: float) -> float:
+    """Tallet som foreslås for dso.py.
+
+    Fastledd i kr/mnd rundes én gang, til øre med halvparten opp, fra den
+    eksakte omregningen. dso.py lagrer øre der prislisten har øre (162,50 hos
+    Nettselskapet), så hele kroner ville gjort et riktig tall feil. Energiledd
+    og tall uten omregning står med de desimalene fri-nettleie har.
+    """
+    eksakt = eksakt_verdi(verdi, mva_sats)
+    if verdi.omregning == sjekk.OMREGNING_AAR_TIL_MND:
+        return _som_tall(sjekk.rund_halv_opp(eksakt, 2))
+    return _som_tall(Decimal(eksakt.numerator) / Decimal(eksakt.denominator))
+
+
+def bare_avrunding(gammel: float, eksakt: Fraction) -> bool:
+    """Er dagens tall det eksakte tallet rundet opp eller ned til sin egen presisjon?
+
+    Prislistene runder ulikt: Etna skriver 623,70 der omregningen gir 623,625,
+    Modalen 78,13 for 78,125, og de fleste hele kroner. Ligger dagens tall
+    nærmere det eksakte enn én enhet på sin siste desimal, er forskjellen
+    avrunding og ikke en ny pris.
+    """
+    eksponent = Decimal(str(gammel)).normalize().as_tuple().exponent
+    desimaler = max(0, -eksponent) if isinstance(eksponent, int) else 0
+    return abs(Fraction(str(gammel)) - eksakt) < Fraction(1, 10**desimaler)
 
 
 def _stinokkel(sti: list[str | int]) -> list[tuple[int, int, str]]:
     """Sorteringsnøkkel der indekser sorteres som tall og navn som tekst."""
     return [(0, ledd, "") if isinstance(ledd, int) else (1, 0, ledd) for ledd in sti]
+
+
+Gruppenokkel = tuple[str, str, str, str | None]
+
+
+def _behandle(
+    resultat: sjekk.Resultat, filer: dict[str, Tariffil], paa: date
+) -> tuple[list[tuple[Gruppenokkel, dict[str, Any]]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Feltendringer, ikke-forslag og ufullstendige rader for ett nettselskap.
+
+    Kaster IkkeSjekket når noe ved nettselskapet gjør at ingen av forslagene
+    kan stoles på, så de andre feltene ikke slipper ut alene.
+    """
+    felt: list[tuple[Gruppenokkel, dict[str, Any]]] = []
+    ikke_forslag: list[dict[str, Any]] = []
+    ufullstendig: list[dict[str, Any]] = []
+    udempede = [f for f in resultat.funn if f.teller]
+    metodebytte = any(f.felt == sjekk.FELT_METODE and f.utfall is sjekk.Utfall.AVVIK for f in udempede)
+    for funn in udempede:
+        rad = {"dso_id": resultat.dso_id, "slug": resultat.slug, "felt": funn.felt, "signatur": funn.signatur}
+        if funn.utfall is sjekk.Utfall.UFULLSTENDIG:
+            ufullstendig.append({**rad, "grunn": "vakten fikk ikke kontrollert feltet"})
+            continue
+        slug = resultat.slug
+        assert slug is not None  # et avvik krever en fil å avvike fra
+        data = filer[slug].data
+        if funn.felt == sjekk.FELT_FASTLEDD:
+            kundegruppe = funn.verdier[0].kundegruppe if funn.verdier else "husholdning"
+            tariff = sjekk.aktiv_tariff(data, paa, kundegruppe)
+            if tariff is None or not sjekk.deres_metode(tariff):
+                # Uten metode vet vi ikke hvilken modell prisene hører til.
+                ufullstendig.append({**rad, "grunn": "fri-nettleie oppgir ingen fastledd-metode"})
+                continue
+        if not funn.verdier:
+            ikke_forslag.append({**rad, "grunn": "kan ikke uttrykkes som nye tall i eksisterende felt"})
+            continue
+        if metodebytte and funn.felt == sjekk.FELT_FASTLEDD:
+            ikke_forslag.append(
+                {**rad, "grunn": "fastledd-metoden avviker, prisene hører til en annen modell"}
+            )
+            continue
+        entry = sjekk.DSO_LIST[resultat.dso_id]
+        for verdi in funn.verdier:
+            tariff = sjekk.aktiv_tariff(data, paa, verdi.kundegruppe)
+            assert tariff is not None  # vakten fant avviket i nettopp denne tariffen
+            try:
+                gammel = _slaa_opp(entry, verdi.sti)
+            except (KeyError, IndexError, TypeError):
+                raise IkkeSjekket(f"stien {list(verdi.sti)} finnes ikke i oppføringen") from None
+            if gammel != verdi.vaar:
+                raise IkkeSjekket(f"stien {list(verdi.sti)} peker på {gammel}, vakten leste {verdi.vaar}")
+            mva_sats = get_mva_sats_ved(
+                sjekk.resolve_avgiftssone(entry), date.fromisoformat(tariff["gyldig_fra"])
+            )
+            if verdi.omregning == sjekk.OMREGNING_AAR_TIL_MND:
+                if bare_avrunding(gammel, eksakt_verdi(verdi, mva_sats)):
+                    continue
+            elif Fraction(str(gammel)) == eksakt_verdi(verdi, mva_sats):
+                continue
+            felt.append(
+                (
+                    (resultat.dso_id, slug, tariff["gyldig_fra"], tariff.get("gyldig_til")),
+                    {
+                        "sti": list(verdi.sti),
+                        "kundegruppe": verdi.kundegruppe,
+                        "gammel": gammel,
+                        "ny": ny_verdi(verdi, mva_sats),
+                        "raaverdi": verdi.raa,
+                        "raaenhet": verdi.raa_enhet,
+                        "omregning": verdi.omregning,
+                        "omregnet": verdi.omregning in (sjekk.OMREGNING_AAR_TIL_MND, sjekk.OMREGNING_UTLEDET),
+                        "mva_sats": mva_sats if verdi.omregning == sjekk.OMREGNING_AAR_TIL_MND else None,
+                    },
+                )
+            )
+    return felt, ikke_forslag, ufullstendig
 
 
 def lag_forslag(
@@ -290,7 +413,8 @@ def lag_forslag(
                     "dso_id": dso_id,
                     "slug": slug,
                     "felt": "inndata",
-                    "signatur": "filen er avvist, se avviste_filer",
+                    "signatur": "filen er avvist",
+                    "grunn": "se avviste_filer",
                 }
             )
             continue
@@ -306,57 +430,24 @@ def lag_forslag(
     grupper: dict[tuple[str, str, str, str | None], list[dict[str, Any]]] = defaultdict(list)
     ikke_forslag: list[dict[str, Any]] = []
     for resultat in resultater:
-        udempede = [f for f in resultat.funn if f.teller]
-        metodebytte = any(f.felt == sjekk.FELT_METODE and f.utfall is sjekk.Utfall.AVVIK for f in udempede)
-        for funn in udempede:
-            rad = {
-                "dso_id": resultat.dso_id,
-                "slug": resultat.slug,
-                "felt": funn.felt,
-                "signatur": funn.signatur,
-            }
-            if funn.utfall is sjekk.Utfall.UFULLSTENDIG:
-                ufullstendig.append(rad)
-                continue
-            if not funn.verdier:
-                ikke_forslag.append({**rad, "grunn": "kan ikke uttrykkes som nye tall i eksisterende felt"})
-                continue
-            if metodebytte and funn.felt == sjekk.FELT_FASTLEDD:
-                ikke_forslag.append(
-                    {**rad, "grunn": "fastledd-metoden avviker, prisene hører til en annen modell"}
-                )
-                continue
-            slug = resultat.slug
-            assert slug is not None  # et avvik krever en fil å avvike fra
-            data = filer[slug].data
-            entry = sjekk.DSO_LIST[resultat.dso_id]
-            for verdi in funn.verdier:
-                tariff = sjekk.aktiv_tariff(data, paa, verdi.kundegruppe)
-                assert tariff is not None  # vakten fant avviket i nettopp denne tariffen
-                gammel = _slaa_opp(entry, verdi.sti)
-                if gammel != verdi.vaar:
-                    raise RuntimeError(
-                        f"{resultat.dso_id}: {verdi.sti} peker på {gammel}, vakten leste {verdi.vaar}"
-                    )
-                mva_sats = get_mva_sats_ved(
-                    sjekk.resolve_avgiftssone(entry), date.fromisoformat(tariff["gyldig_fra"])
-                )
-                ny = ny_verdi(verdi, mva_sats)
-                if ny == gammel:
-                    continue
-                grupper[(resultat.dso_id, slug, tariff["gyldig_fra"], tariff.get("gyldig_til"))].append(
-                    {
-                        "sti": list(verdi.sti),
-                        "kundegruppe": verdi.kundegruppe,
-                        "gammel": gammel,
-                        "ny": ny,
-                        "raaverdi": verdi.raa,
-                        "raaenhet": verdi.raa_enhet,
-                        "omregning": verdi.omregning,
-                        "omregnet": verdi.omregning in (sjekk.OMREGNING_AAR_TIL_MND, sjekk.OMREGNING_UTLEDET),
-                        "mva_sats": mva_sats if verdi.omregning == sjekk.OMREGNING_AAR_TIL_MND else None,
-                    }
-                )
+        try:
+            endringer, ikke, mangler = _behandle(resultat, filer, paa)
+        except IkkeSjekket as grunn:
+            # Ett nettselskap som ikke lar seg behandle, skal ikke stoppe resten.
+            ufullstendig.append(
+                {
+                    "dso_id": resultat.dso_id,
+                    "slug": resultat.slug,
+                    "felt": "forslag",
+                    "signatur": "forslaget kunne ikke lages",
+                    "grunn": str(grunn),
+                }
+            )
+            continue
+        for nokkel, rad in endringer:
+            grupper[nokkel].append(rad)
+        ikke_forslag.extend(ikke)
+        ufullstendig.extend(mangler)
 
     forslag = []
     for (dso_id, slug, gyldig_fra, gyldig_til), felt in sorted(grupper.items(), key=lambda g: g[0][:3]):
@@ -419,12 +510,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[!] {feil}", file=sys.stderr)
             return 2
 
-    tekst = til_json(lag_forslag(args.mappe, args.dato, date.today(), args.sha, filter_ids))
+    resultat = lag_forslag(args.mappe, args.dato, date.today(), args.sha, filter_ids)
+    tekst = til_json(resultat)
     if args.json_ut:
         args.json_ut.write_text(tekst, encoding="utf-8")
     else:
         sys.stdout.write(tekst)
-    return 0
+    return exit_kode(resultat)
+
+
+def exit_kode(resultat: dict[str, Any]) -> int:
+    """2 når noe ikke ble sjekket, som i vakten. Forslag alene er ikke en feil."""
+    ikke_sjekket = resultat["ufullstendig"] or resultat["avviste_filer"] or resultat["ugyldige_filnavn"]
+    return 2 if ikke_sjekket else 0
 
 
 if __name__ == "__main__":

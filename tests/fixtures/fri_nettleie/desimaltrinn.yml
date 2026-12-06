@@ -1,0 +1,59 @@
+# Trinn med øre i dso.py og fri-nettleies pris for samme trinn.
+# katalog: kapasitetstrinn slik dso.py hadde dem da regelen for presisjon ble satt (desember 2026).
+# raa: kraftsystemet/fri-nettleie tariffer/<slug>.yml @ 42d18e8dc4bda4c38faf2ecff1ba6129c7712363, CC BY 4.0, aktiv tariff 2026-12-05.
+nettselskap:
+  etna_nett:
+    slug: etna
+    mva_faktor: 1.25
+    trinn:
+      - {indeks: 2, katalog: 623.7, raa: 5986.8}
+      - {indeks: 3, katalog: 768.8, raa: 7380}
+      - {indeks: 4, katalog: 1015.3, raa: 9747.6}
+      - {indeks: 5, katalog: 1269.2, raa: 12184.8}
+  foie:
+    slug: foie
+    mva_faktor: 1.25
+    trinn:
+      - {indeks: 1, katalog: 387.5, raa: 3720}
+      - {indeks: 3, katalog: 862.5, raa: 8280}
+      - {indeks: 4, katalog: 1087.5, raa: 10440}
+      - {indeks: 5, katalog: 1393.8, raa: 13380}
+      - {indeks: 6, katalog: 1856.3, raa: 17820}
+      - {indeks: 7, katalog: 3062.5, raa: 29400}
+  glitre:
+    slug: glitre
+    mva_faktor: 1.25
+    trinn:
+      - {indeks: 6, katalog: 2062.5, raa: 19800}
+  ke_nett:
+    slug: kenett
+    mva_faktor: 1.25
+    trinn:
+      - {indeks: 0, katalog: 262.5, raa: 2520}
+      - {indeks: 1, katalog: 387.5, raa: 3720}
+      - {indeks: 6, katalog: 2637.5, raa: 25320}
+      - {indeks: 7, katalog: 3512.5, raa: 33720}
+  modalen_kraftlag:
+    slug: mostraum
+    mva_faktor: 1.25
+    trinn:
+      - {indeks: 0, katalog: 78.13, raa: 750}
+      - {indeks: 1, katalog: 128.75, raa: 1236}
+      - {indeks: 2, katalog: 218.75, raa: 2100}
+      - {indeks: 3, katalog: 308.75, raa: 2964}
+      - {indeks: 4, katalog: 398.75, raa: 3828}
+      - {indeks: 5, katalog: 488.13, raa: 4686}
+  nettselskapet:
+    slug: nettselskapet
+    mva_faktor: 1.25
+    trinn:
+      - {indeks: 0, katalog: 162.5, raa: 1560}
+      - {indeks: 2, katalog: 512.5, raa: 4920}
+      - {indeks: 3, katalog: 762.5, raa: 7320}
+      - {indeks: 4, katalog: 987.5, raa: 9480}
+      - {indeks: 5, katalog: 1237.5, raa: 11880}
+  norgesnett:
+    slug: glitre
+    mva_faktor: 1.25
+    trinn:
+      - {indeks: 6, katalog: 2062.5, raa: 19800}

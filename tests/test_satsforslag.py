@@ -16,6 +16,8 @@ import importlib
 import json
 import sys
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal, localcontext
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -282,8 +284,16 @@ class TestForslag:
                 "slug": None,
                 "felt": sjekk.FELT_MATCH,
                 "signatur": "ingen match i fri-nettleie",
+                "grunn": "vakten fikk ikke kontrollert feltet",
             }
         ]
+
+    def test_ufullstendig_gir_exit_to(self, katalog):
+        assert satsforslag.main(["--mappe", str(ENDRET_DAGSATS), "--dso", "bkk,fjellnett"]) == 2
+
+    def test_bare_forslag_gir_exit_null(self, katalog, capsys):
+        assert satsforslag.main(["--mappe", str(ENDRET_DAGSATS), "--dso", "bkk", "--dato", "2026-12-05"]) == 0
+        assert len(json.loads(capsys.readouterr().out)["forslag"]) == 1
 
 
 class TestDeterministiskUtdata:
@@ -314,7 +324,8 @@ class TestInndata:
                 "dso_id": "bkk",
                 "slug": "bkk",
                 "felt": "inndata",
-                "signatur": "filen er avvist, se avviste_filer",
+                "signatur": "filen er avvist",
+                "grunn": "se avviste_filer",
             }
         ]
         (avvist,) = resultat["avviste_filer"]
@@ -447,3 +458,176 @@ def test_utsnittene_har_kildelinje_med_lisens():
         forste = sti.read_text().split("\n", 1)[0]
         assert satsforslag.KILDELINJE.fullmatch(forste), sti
         assert yaml.safe_load(sti.read_text())["tariffer"], sti
+
+
+PRISER = yaml.safe_load((FIXTURER / "fastleddpriser.yml").read_text())["priser"]
+DESIMALTRINN = yaml.safe_load((FIXTURER / "desimaltrinn.yml").read_text())["nettselskap"]
+
+
+def _desimalfasit(raa: float, faktor: str, kvantum: str) -> Decimal:
+    """Uavhengig fasit: desimalregning med rikelig presisjon, rundet én gang."""
+    with localcontext() as ctx:
+        ctx.prec = 60
+        eksakt = Decimal(str(raa)) * Decimal(faktor) / Decimal(12)
+    return eksakt.quantize(Decimal(kvantum), ROUND_HALF_UP)
+
+
+def _fastleddverdi(raa: float) -> sjekk.Feltverdi:
+    return sjekk.Feltverdi(("kapasitetstrinn", 0, 1), 0, raa, "kr/år eks. mva", sjekk.OMREGNING_AAR_TIL_MND)
+
+
+class TestOmregningAvFastledd:
+    """Fra kr/år eks. mva til kr/mnd inkl. mva: eksakt, og rundet én gang."""
+
+    @pytest.mark.parametrize("faktor", ["1.25", "1.0"])
+    def test_hele_kroner_for_hver_pris_hos_fri_nettleie(self, faktor):
+        """Alle 2262 terskler ved 42d18e8 (1404 ulike priser), med og uten mva."""
+        avvik = [p for p in PRISER if sjekk.kr_mnd(p, float(faktor)) != _desimalfasit(p, faktor, "1")]
+        assert avvik == []
+
+    @pytest.mark.parametrize("faktor", ["1.25", "1.0"])
+    def test_ore_for_hver_pris_hos_fri_nettleie(self, faktor):
+        mva = float(faktor) - 1
+        avvik = [
+            p
+            for p in PRISER
+            if Decimal(str(satsforslag.ny_verdi(_fastleddverdi(p), mva))) != _desimalfasit(p, faktor, "0.01")
+        ]
+        assert avvik == []
+
+    @pytest.mark.parametrize("raa,forventet", [(9278.4, 967), (9230.4, 962)])
+    def test_halve_kroner_flyttall_bommet_paa(self, raa, forventet):
+        """Etna og Fjellnett: eksakt en halv krone, som flyttall regnet litt under."""
+        assert int(Decimal(raa / 12 * 1.25).quantize(Decimal(1), ROUND_HALF_UP)) == forventet - 1
+        assert sjekk.kr_mnd(raa, 1.25) == forventet
+
+    def test_forslaget_har_ore_ikke_hele_kroner(self):
+        """1560 kr/år eks. mva er 162,50 kr/mnd, som Nettselskapets prisliste."""
+        assert satsforslag.ny_verdi(_fastleddverdi(1560), 0.25) == 162.5
+        assert satsforslag.ny_verdi(_fastleddverdi(750), 0.25) == 78.13
+        assert satsforslag.ny_verdi(_fastleddverdi(1488), 0.25) == 155
+        assert isinstance(satsforslag.ny_verdi(_fastleddverdi(1488), 0.25), int)
+
+    @pytest.mark.parametrize(
+        "dso_id,trinn",
+        [(dso_id, t) for dso_id, data in DESIMALTRINN.items() for t in data["trinn"]],
+        ids=lambda v: str(v.get("indeks")) if isinstance(v, dict) else v,
+    )
+    def test_desimaltrinnene_i_katalogen_blir_staende(self, dso_id, trinn):
+        """De sju nettselskapene med øre i trinnene skal ikke få forslag om å runde dem.
+
+        Katalogverdien er prislistens tall, rundet til tiere, øre eller ikke
+        rundet. Forskjellen mot eksakt omregning er avrunding, ikke en ny pris.
+        """
+        faktor = DESIMALTRINN[dso_id]["mva_faktor"]
+        eksakt = sjekk.mnd_inkl_mva(trinn["raa"], faktor)
+        assert eksakt != int(eksakt) or trinn["katalog"] == int(eksakt)
+        assert satsforslag.bare_avrunding(trinn["katalog"], eksakt)
+        ny = satsforslag.ny_verdi(_fastleddverdi(trinn["raa"]), faktor - 1)
+        assert abs(Fraction(str(ny)) - eksakt) <= Fraction(1, 200)
+
+    def test_alle_sju_er_med(self):
+        assert sorted(DESIMALTRINN) == [
+            "etna_nett",
+            "foie",
+            "glitre",
+            "ke_nett",
+            "modalen_kraftlag",
+            "nettselskapet",
+            "norgesnett",
+        ]
+
+    @pytest.mark.parametrize(
+        "gammel,eksakt,svar",
+        [
+            (162.5, Fraction(325, 2), True),
+            (163, Fraction(325, 2), True),
+            (162, Fraction(325, 2), True),
+            (623.7, Fraction("623.625"), True),
+            (78.13, Fraction("78.125"), True),
+            (161.9, Fraction(325, 2), False),
+            (164, Fraction(325, 2), False),
+            (150, Fraction(325, 2), False),
+            (78.14, Fraction("78.125"), False),
+        ],
+    )
+    def test_bare_avrunding(self, gammel, eksakt, svar):
+        assert satsforslag.bare_avrunding(gammel, eksakt) is svar
+
+
+class TestPresisjonIForslaget:
+    """Nettselskapets utsnitt: 1560 kr/år eks. mva gir 162,50 kr/mnd."""
+
+    def test_feil_trinn_faar_orepresis_ny_verdi(self, katalog):
+        katalog["nettselskapet"]["kapasitetstrinn"][0] = (2, 150)
+        (forslag,) = _forslag(filter_ids={"nettselskapet"})["forslag"]
+        (felt,) = forslag["felt"]
+        assert (felt["sti"], felt["gammel"], felt["ny"], felt["raaverdi"]) == (
+            ["kapasitetstrinn", 0, 1],
+            150,
+            162.5,
+            1560,
+        )
+
+    @pytest.mark.parametrize("gammel", [162.5, 163, 162])
+    def test_avrundet_trinn_gir_ikke_forslag(self, katalog, gammel):
+        """162,50 er riktig, og 162 og 163 er det samme tallet rundet."""
+        katalog["nettselskapet"]["kapasitetstrinn"][0] = (2, gammel)
+        # Et annet trinn langt unna holder vakten i gang, så feltet faktisk vurderes.
+        katalog["nettselskapet"]["kapasitetstrinn"][1] = (5, 250)
+        (forslag,) = _forslag(filter_ids={"nettselskapet"})["forslag"]
+        assert [f["sti"] for f in forslag["felt"]] == [["kapasitetstrinn", 1, 1]]
+
+
+class TestFastleddUtenMetode:
+    """Uten oppgitt metode vet vi ikke hvilken modell prisene gjelder."""
+
+    def _uten_metode(self, tmp_path: Path, slug: str) -> Path:
+        return _kopier_utsnitt(
+            tmp_path, slug, lambda t: "\n".join(linje for linje in t.split("\n") if "metode:" not in linje)
+        )
+
+    def test_sikringstrinn(self, katalog, tmp_path):
+        katalog["alut"]["fastledd_sikringstrinn"][1]["kr_mnd"] = 425
+        resultat = _forslag(self._uten_metode(tmp_path, "alut"), filter_ids={"alut"})
+        assert resultat["forslag"] == []
+        assert [(r["felt"], r["grunn"]) for r in resultat["ufullstendig"]] == [
+            ("fastledd", "fri-nettleie oppgir ingen fastledd-metode")
+        ]
+
+    def test_lineaer(self, katalog, tmp_path):
+        katalog["fjellnett"]["fastledd_lineaer"]["sats_kw_aar_eks_mva"] = 534
+        resultat = _forslag(self._uten_metode(tmp_path, "fjellnett"), filter_ids={"fjellnett"})
+        assert resultat["forslag"] == []
+        assert [(r["felt"], r["grunn"]) for r in resultat["ufullstendig"]] == [
+            ("fastledd", "fri-nettleie oppgir ingen fastledd-metode")
+        ]
+
+    def test_energileddet_foreslaas_fortsatt(self, katalog, tmp_path):
+        katalog["alut"]["energiledd_dag_eks_mva"] = 0.13
+        katalog["alut"]["fastledd_sikringstrinn"][1]["kr_mnd"] = 425
+        resultat = _forslag(self._uten_metode(tmp_path, "alut"), filter_ids={"alut"})
+        (forslag,) = resultat["forslag"]
+        assert [f["sti"] for f in forslag["felt"]] == [["energiledd_dag_eks_mva"]]
+
+
+class TestEttNettselskapStopperIkkeResten:
+    def test_sti_som_ikke_treffer_gir_ufullstendig(self, katalog):
+        """Dictformat der min i neste trinn ikke er lik max: grensen står ulikt to steder."""
+        katalog["bkk"]["kapasitetstrinn"] = [
+            {"min": 0, "max": 3, "pris": 155},
+            {"min": 3.01, "max": 999, "pris": 250},
+        ]
+        katalog["alut"]["fastledd_sikringstrinn"][1]["kr_mnd"] = 380
+        resultat = _forslag(filter_ids={"alut", "bkk"})
+        assert [f["dso_id"] for f in resultat["forslag"]] == ["alut"]
+        (rad,) = resultat["ufullstendig"]
+        assert (rad["dso_id"], rad["felt"]) == ("bkk", "forslag")
+        assert rad["grunn"] == "stien ['kapasitetstrinn', 1, 'min'] peker på 3.01, vakten leste 3"
+
+    def test_exit_koden_viser_det(self, katalog):
+        katalog["bkk"]["kapasitetstrinn"] = [
+            {"min": 0, "max": 3, "pris": 155},
+            {"min": 3.01, "max": 999, "pris": 250},
+        ]
+        assert satsforslag.main(["--mappe", str(UTSNITT), "--dso", "bkk", "--dato", "2026-12-05"]) == 2

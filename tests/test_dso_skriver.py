@@ -691,6 +691,55 @@ class TestRetting:
         assert data["tariffversjoner"][0]["kapasitetstrinn"][1] == (math.inf, 450)
         assert data["kapasitetstrinn"][1] == (math.inf, 400)
 
+    def test_retting_i_en_kontrollert_versjon_fjerner_kontrolldatoen(self):
+        """Datoen gjaldt de gamle tallene. Uten den er versjonen rød i valideringen til den er kontrollert."""
+        res = _skriv(
+            SYNTETISK,
+            _forslag(
+                "testnett",
+                [_felt(["tariffversjoner", 0, "energiledd_dag_eks_mva"], 0.35, 0.36)],
+                endring="retting",
+                gyldig_fra="2027-01-01",
+                tariff_sti=["tariffversjoner", 0],
+            ),
+        )
+        versjon = skriver.Katalog.les(res.tekst).data["testnett"]["tariffversjoner"][0]
+        assert "kontrollert" not in versjon
+        assert versjon["energiledd_dag_eks_mva"] == 0.36
+        assert versjon["kilde"] == "https://example.invalid/prisliste"
+        fjernet = [linje for linje in SYNTETISK.splitlines() if linje not in res.tekst.splitlines()]
+        assert fjernet == [
+            '                "kontrollert": "2026-12-05",',
+            '                "energiledd_dag_eks_mva": 0.35,',
+        ]
+        assert skriver.MERKNAD_KONTROLLERT in res.rapport["merknader"]
+        assert skriver.MERKNAD_KONTROLLERT in res.rapport["forslag"][0]["merknader"]
+        oppforing = skriver.Katalog.les(res.tekst).data["testnett"]
+        assert any("kontrollert" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_retting_som_alt_er_gjort_i_versjonen_rorer_ikke_kontrolldatoen(self):
+        forslag = _forslag(
+            "testnett",
+            [_felt(["tariffversjoner", 0, "energiledd_dag_eks_mva"], 0.30, 0.35)],
+            endring="retting",
+            gyldig_fra="2027-01-01",
+            tariff_sti=["tariffversjoner", 0],
+        )
+        res = _skriv(SYNTETISK, forslag)
+        assert not res.endret and res.tekst == SYNTETISK
+        assert skriver.MERKNAD_KONTROLLERT not in res.rapport["merknader"]
+
+    def test_retting_i_toppnivaaet_har_ingen_kontrolldato_aa_fjerne(self):
+        res = _skriv(
+            SYNTETISK,
+            _forslag("testnett", [_felt(["energiledd_natt_eks_mva"], 0.2, 0.21)], endring="retting"),
+        )
+        assert (
+            skriver.Katalog.les(res.tekst).data["testnett"]["tariffversjoner"][0]["kontrollert"]
+            == "2026-12-05"
+        )
+        assert skriver.MERKNAD_KONTROLLERT not in res.rapport["merknader"]
+
     def test_retting_som_alt_er_gjort_gir_ingen_endring(self):
         naa = EKTE_DATA["bkk"]["energiledd_dag_eks_mva"]
         res = _skriv(EKTE, _forslag("bkk", [_felt(["energiledd_dag_eks_mva"], 0.1, naa)], endring="retting"))
@@ -933,6 +982,18 @@ class TestKapasitetstrinnUtenKilde:
         forslag = _forslag("bkk", [_felt(["kapasitetstrinn", 10, 1], 100, 120)], endring=endring)
         with pytest.raises(skriver.MaaForesForHaand, match="for hånd"):
             _skriv(_frosset(), forslag)
+
+    @pytest.mark.parametrize("endring", ["ny_versjon", "retting"])
+    def test_feil_form_paa_trinnet_sier_at_formatet_ikke_stemmer(self, endring):
+        """BKK har trinnene som (grense, pris). En sti med «pris» endrer ikke antallet."""
+        gammel = EKTE_DATA["bkk"]["kapasitetstrinn"][0][1]
+        forslag = _forslag(
+            "bkk", [_felt(["kapasitetstrinn", 0, "pris"], gammel, gammel + 10)], endring=endring
+        )
+        with pytest.raises(skriver.MaaForesForHaand) as feil:
+            _skriv(_frosset(), forslag)
+        assert "tuppelformat" in str(feil.value) and "Formatet stemmer ikke" in str(feil.value)
+        assert "antall kapasitetstrinn" not in str(feil.value)
 
     def test_trinntabell_for_ny_boligtype_maa_fores_inn_for_haand(self):
         forslag = _forslag("bkk", [_felt(["kapasitetstrinn_per_boligtype", "fritidsbolig", 0, 1], 100, 120)])

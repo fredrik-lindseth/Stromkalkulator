@@ -362,6 +362,14 @@ class TestNyPr:
         assert any("bare" in r["grunn"] and DSO in r["grunn"] for r in utfall.til_issue)
         assert utfall.dekket == []
 
+    def test_retting_i_en_versjon_er_ikke_utkast(self, repo, gh):
+        """Skriveren fjerner kontrolldatoen, så valideringen holder PR-en rød. Utkast trengs ikke."""
+        arbeid, _ = repo
+        f = _forslag(endring="retting", gyldig_fra="2027-01-01", tariff_sti=["tariffversjoner", 0])
+        _jobb(arbeid, gh).kjor(_data(f))
+        (pr,) = gh.prer
+        assert pr["isDraft"] is False
+
     def test_retting_aapnes_som_utkast(self, repo, gh):
         arbeid, _ = repo
         _jobb(arbeid, gh).kjor(_data(_forslag(endring="retting", gyldig_fra="2026-01-01")))
@@ -414,9 +422,10 @@ class TestOmkjoring:
         tekst = _fil_paa_gren(origin, GREN)
         assert "0.4001" in tekst and "0.3968" not in tekst
         assert SHA_B in tekst
-        assert [k[0] for k in gh.skrivekall()] == ["rediger"]
+        assert [k[0] for k in gh.skrivekall()] == ["rediger", "kommenter"]
         (pr,) = gh.prer
         assert "0.4001" in pr["body"]
+        assert "Kryssene i sjekklisten er tatt bort" in pr["kommentarer"][-1]
 
     def test_main_som_flytter_seg_gir_ny_gren_fra_main(self, repo, gh):
         arbeid, origin = repo
@@ -870,11 +879,14 @@ class TestPrTekst:
         assert "- [ ] PR-en er markert klar for review." in tekst
         assert "`kontrollert` i versjonen" not in tekst
 
-    def test_retting_i_versjon_sier_at_kontrolldatoen_er_gammel(self):
+    def test_retting_i_versjon_sier_at_kontrolldatoen_er_fjernet(self):
+        merknad = importlib.import_module("dso_skriver").MERKNAD_KONTROLLERT
         f = _forslag(endring="retting", gyldig_fra="2027-01-01", tariff_sti=["tariffversjoner", 0])
-        tekst = sats_pr.pr_tekst(sats_pr.grupper(_data(f))[0], {}, TEST_KATALOG["bkk"])
-        assert "den datoen gjelder ikke de nye tallene" in tekst
-        assert "- [ ] `kontrollert` i versjonen er satt til datoen du kontrollerte." in tekst
+        tekst = sats_pr.pr_tekst(sats_pr.grupper(_data(f))[0], {"merknader": [merknad]}, TEST_KATALOG["bkk"])
+        assert "Kontrolldatoen er fjernet fordi tallene er endret, så PR-en er rød" in tekst
+        assert f"- {sats_pr.trygg_tekst(merknad)}" in tekst
+        assert "`kontrollert` i versjonen er satt til datoen du kontrollerte" in tekst
+        assert "utkast" not in tekst and "markert klar for review" not in tekst
 
 
 class TestUskadeligTekst:
@@ -1097,7 +1109,7 @@ class TestKommandolinjen:
         assert kode == 0
         utfall = json.loads((tmp_path / "utfall.json").read_text())
         assert utfall["aktiv"] is False and utfall["dekket"] == [] and utfall["grupper"] == []
-        assert "SATS_PR_TOKEN" in (tmp_path / "sammendrag.md").read_text()
+        assert "Appen til sats-PR-ene" in (tmp_path / "sammendrag.md").read_text()
         assert "aktiv=false" in utdata.read_text() and "dekket=\n" in utdata.read_text()
 
     @pytest.mark.parametrize(
@@ -1112,6 +1124,193 @@ class TestKommandolinjen:
         forslagsfil = tmp_path / "forslag.json"
         forslagsfil.write_text(json.dumps(_data()), encoding="utf-8")
         assert sats_pr.main(["--forslag", str(forslagsfil), *argv]) == 2
+
+
+# ---------------------------------------------------------------------------
+# Rettinger etter reviewen
+
+
+def _rebase_merge(arbeid: Path, gren: str) -> None:
+    """Grenen havner på main slik en rebase-merge gjør det: commiten med markørene ligger på main."""
+    _git(arbeid, "fetch", "-q", "origin")
+    _git(arbeid, "merge", "-q", "--ff-only", f"origin/{gren}")
+    _git(arbeid, "push", "-q", "origin", "main")
+
+
+class TestBareCommitsUtenforMain:
+    def test_jobbcommit_paa_main_gjor_ikke_eierens_gren_til_jobbens(self, repo, gh, tmp_path):
+        arbeid, origin = repo
+        _jobb(arbeid, gh).kjor(_data(_forslag()))
+        _rebase_merge(arbeid, GREN)
+        assert "Satsforslag-avtrykk" in _git(arbeid, "log", "-1", "--format=%B", "main")
+
+        # Eieren lager grenen for neste dato selv, med én commit uten markører.
+        gren = "satser/bkk/2027-07-01"
+        klone = tmp_path / "eier"
+        _git(tmp_path, "clone", "-q", str(origin), str(klone))
+        _git(klone, "checkout", "-q", "-b", gren)
+        (klone / "README.md").write_text("eierens\n")
+        _git(klone, "commit", "-q", "-am", "Eierens egen")
+        _git(klone, "push", "-q", "origin", gren)
+        eiers = _git(klone, "rev-parse", "HEAD")
+        gh.kall.clear()
+
+        utfall = _jobb(arbeid, gh).kjor(_data(_forslag(0.41, gyldig_fra="2027-07-01")))
+        assert [g.handling for g in utfall.grupper] == ["eier_har_skrevet_om"]
+        assert _fjernhode(origin, gren) == eiers
+        assert gh.skrivekall() == []
+        assert any("uten satsjobbens commit" in r["grunn"] for r in utfall.til_issue)
+
+    def test_flytting_tar_ikke_med_main_sine_commits_fra_en_merge(self, repo, gh, tmp_path):
+        arbeid, origin = repo
+        _jobb(arbeid, gh).kjor(_data(_forslag()))
+        _flytt_main(arbeid)
+        # Eieren trykker «Update branch» (merger main inn) og kontrollerer.
+        klone = tmp_path / "eier"
+        _git(tmp_path, "clone", "-q", str(origin), str(klone))
+        _git(klone, "checkout", "-q", "-B", GREN, f"origin/{GREN}")
+        _git(klone, "merge", "-q", "--no-edit", "origin/main")
+        (klone / DSO).write_text(_kontrollert((klone / DSO).read_text(encoding="utf-8")), encoding="utf-8")
+        _git(klone, "commit", "-q", "-am", "Kontrollert mot prislisten")
+        _git(klone, "push", "-q", "origin", GREN)
+        _flytt_main(arbeid, "0.31", "0.32")
+
+        utfall = _jobb(arbeid, gh).kjor(_data(_forslag()))
+        assert [g.handling for g in utfall.grupper] == ["flytt"]
+        hode = _fjernhode(origin, GREN)
+        assert _git(origin, "rev-list", "--count", f"main..{hode}") == "2", (
+            "jobbens commit og eierens, ingenting annet"
+        )
+        tekst = _fil_paa_gren(origin, GREN)
+        assert '"kontrollert": "2026-12-10",' in tekst and '"energiledd_dag_eks_mva": 0.32,' in tekst
+
+
+class TestSjekklisten:
+    def test_bevar_kryss(self):
+        gammel = "- [x] Tallene stemmer.\n- [ ] Datoen stemmer.\n- [X] Fjernet punkt."
+        ny = "- [ ] Tallene stemmer.\n- [ ] Datoen stemmer.\n- [ ] Nytt punkt."
+        assert (
+            sats_pr.bevar_kryss(gammel, ny)
+            == "- [x] Tallene stemmer.\n- [ ] Datoen stemmer.\n- [ ] Nytt punkt."
+        )
+
+    def test_kryss_staar_naar_main_flytter_seg(self, repo, gh):
+        arbeid, _ = repo
+        _jobb(arbeid, gh).kjor(_data(_forslag()))
+        (pr,) = gh.prer
+        pr["body"] = pr["body"].replace("- [ ] Tallene i tabellen", "- [x] Tallene i tabellen")
+        _flytt_main(arbeid)
+        gh.kall.clear()
+
+        utfall = _jobb(arbeid, gh).kjor(_data(_forslag()))
+        assert [g.handling for g in utfall.grupper] == ["oppdater"]
+        assert "- [x] Tallene i tabellen stemmer med prislisten." in pr["body"]
+        assert gh.skrivekall("rediger") == [], "teksten er lik, så den skrives ikke på nytt"
+
+    def test_kryss_tas_bort_naar_tallene_endrer_seg(self, repo, gh):
+        arbeid, _ = repo
+        _jobb(arbeid, gh).kjor(_data(_forslag()))
+        (pr,) = gh.prer
+        pr["body"] = pr["body"].replace("- [ ] Tallene i tabellen", "- [x] Tallene i tabellen")
+
+        _jobb(arbeid, gh).kjor(_data(_forslag(0.4001)))
+        assert "- [ ] Tallene i tabellen stemmer med prislisten." in pr["body"]
+        assert "Kryssene i sjekklisten er tatt bort" in pr["kommentarer"][-1]
+
+
+class TestNullstillingKanHentesTilbake:
+    def test_eierens_arbeid_ligger_paa_egen_gren_og_kommentaren_sier_hvordan(self, repo, gh, tmp_path):
+        arbeid, origin = repo
+        _jobb(arbeid, gh).kjor(_data(_forslag(0.3968)))
+        eiers = _eier_redigerer(tmp_path, origin, GREN, _kontrollert)
+
+        _jobb(arbeid, gh).kjor(_data(_forslag(0.4001)))
+        assert _fjernhode(origin, "satser-forrige/bkk/2027-01-01") == eiers
+        kommentar = gh.prer[0]["kommentarer"][-1]
+        assert "git fetch origin satser-forrige/bkk/2027-01-01" in kommentar
+        assert f"git cherry-pick {eiers}" in kommentar
+
+
+class TestGamlePrer:
+    def test_gammel_pr_listes_hver_kjoring_og_i_utdataene(self, repo, gh, tmp_path, monkeypatch):
+        arbeid, _ = repo
+        _jobb(arbeid, gh).kjor(_data(_forslag()))
+        gh.prer[0]["createdAt"] = "2026-11-10T06:00:00Z"
+        nummer = gh.prer[0]["number"]
+
+        forste = _jobb(arbeid, gh).kjor(_data(_forslag()))
+        andre = _jobb(arbeid, gh).kjor(_data(_forslag()))
+        assert forste.eskalert == [nummer] and andre.eskalert == []
+        assert [r["pr"] for r in andre.gamle] == [nummer] and andre.gamle[0]["dager"] == 27
+        assert "lenger enn grensen" in sats_pr.sammendrag(andre)
+
+        utdata = tmp_path / "out"
+        monkeypatch.setenv("GITHUB_OUTPUT", str(utdata))
+        args = sats_pr.lag_parser().parse_args(["--forslag", "x", "--sammendrag", str(tmp_path / "s.md")])
+        sats_pr.skriv_utdata(andre, args)
+        assert f"gamle_prer=#{nummer}\n" in utdata.read_text()
+
+    def test_ny_pr_er_ikke_gammel(self, repo, gh):
+        arbeid, _ = repo
+        utfall = _jobb(arbeid, gh).kjor(_data(_forslag()))
+        assert utfall.gamle == []
+
+
+class TestToFaser:
+    def test_publiseringen_kjorer_verken_skriver_eller_rundtur(self, repo, gh):
+        arbeid, origin = repo
+
+        def nei(*_: Any) -> Any:
+            raise AssertionError("publiseringen skal ikke kjøre dette")
+
+        forb = _jobb(arbeid, None).forbered(_data(_forslag()))
+        rundtur = sats_pr.Forberedelse.fra_json(json.loads(json.dumps(forb.til_json())))
+        utfall = _jobb(arbeid, gh, skriver=nei, rundtur=nei).publiser(rundtur)
+        assert [g.handling for g in utfall.grupper] == ["opprett"]
+        assert _fjernhode(origin, GREN) is not None
+
+    def test_planen_kontrolleres_paa_nytt(self):
+        post = {
+            "dso_id": "bkk",
+            "gyldig_fra": "2027-01-01",
+            "gren": "satser/bkk/2027-01-01/../../main",
+            "endring": "ny_versjon",
+            "avtrykk": "a" * 64,
+            "sha": SHA_A,
+            "dso_tekst": "",
+            "tittel": "",
+            "tekst": "",
+            "melding": "",
+            "utkast": False,
+            "diff": "",
+        }
+        with pytest.raises(sats_pr.Feil, match="gren"):
+            sats_pr.Forberedelse.fra_json({"base": SHA_A, "poster": [post]})
+
+    def test_forberedelsen_nekter_med_token_i_miljoet(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("GH_TOKEN", "hemmelig")
+        forslagsfil = tmp_path / "forslag.json"
+        forslagsfil.write_text(json.dumps(_data()), encoding="utf-8")
+        assert sats_pr.main(["--forbered", str(tmp_path / "plan"), "--forslag", str(forslagsfil)]) == 2
+        assert not (tmp_path / "plan").exists()
+
+    def test_publiseringen_tar_ikke_forslag_eller_fri_nettleie(self, tmp_path):
+        assert sats_pr.main(["--publiser", str(tmp_path), "--forslag", "x", "--repo", "eier/repo"]) == 2
+        assert sats_pr.main(["--publiser", str(tmp_path), "--mappe", "x", "--repo", "eier/repo"]) == 2
+
+    def test_skriveren_faar_ikke_tokenet(self, tmp_path, monkeypatch):
+        for navn in ("GH_TOKEN", "GITHUB_TOKEN", "SATS_PR_APP_PRIVATE_KEY"):
+            monkeypatch.setenv(navn, "hemmelig")
+        script = tmp_path / "skriver.py"
+        script.write_text(
+            "import json, os, sys\n"
+            f"open({str(tmp_path / 'miljo.json')!r}, 'w').write(json.dumps(dict(os.environ)))\n"
+            "sys.exit(1)\n"
+        )
+        sats_pr.SkriverCli(script=script)([_forslag()], "bkk", DSO_TEKST)
+        miljo = json.loads((tmp_path / "miljo.json").read_text())
+        assert "hemmelig" not in miljo.values()
+        assert "PATH" in miljo
 
 
 # ---------------------------------------------------------------------------
@@ -1135,18 +1334,56 @@ class TestWorkflow:
         for steg in wf["jobs"]["sjekk-fri-nettleie"]["steps"]:
             assert "${{" not in steg.get("run", ""), steg["name"]
 
-    def test_pr_delen_bruker_egen_hemmelighet_og_ingen_lagret_token(self, wf):
-        steg = {s["name"]: s for s in wf["jobs"]["sjekk-fri-nettleie"]["steps"]}
-        assert steg["Checkout"]["with"]["persist-credentials"] is False
-        pr = steg["Åpne eller oppdater sats-PR-er"]
-        assert pr["env"]["SATS_PR_TOKEN"] == "${{ secrets.SATS_PR_TOKEN }}"
-        assert "scripts/sats_pr.py" in pr["run"]
-        assert pr["continue-on-error"] is True
+    @staticmethod
+    def _steg(wf: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        return {s["name"]: s for s in wf["jobs"]["sjekk-fri-nettleie"]["steps"]}
 
-    def test_actions_er_pinnet_som_i_de_andre_workflowene(self, wf):
-        andre = "".join(
-            sti.read_text(encoding="utf-8") for sti in WORKFLOW.parent.glob("*.yml") if sti != WORKFLOW
-        )
+    def test_tokenet_kommer_fra_appen_og_ligger_bare_i_publiseringen(self, wf):
+        steg = self._steg(wf)
+        assert steg["Checkout"]["with"]["persist-credentials"] is False
+        token = steg["Hent token for sats-PR-ene"]
+        assert token["uses"].startswith("actions/create-github-app-token@")
+        assert token["with"]["permission-contents"] == "write"
+        assert token["with"]["permission-pull-requests"] == "write"
+        assert {k for k in token["with"] if k.startswith("permission-")} == {
+            "permission-contents",
+            "permission-pull-requests",
+        }
+        hvor = [
+            navn
+            for navn, s in steg.items()
+            if "steps.token.outputs.token" in json.dumps(s) or "SATS_PR_APP_PRIVATE_KEY" in json.dumps(s)
+        ]
+        assert hvor == ["Hent token for sats-PR-ene", "Åpne eller oppdater sats-PR-er"]
+        publiser = steg["Åpne eller oppdater sats-PR-er"]
+        assert "--publiser" in publiser["run"] and "python3 scripts/sats_pr.py" in publiser["run"]
+        assert "uv run" not in publiser["run"] and "pip" not in publiser["run"]
+        assert publiser["continue-on-error"] is True
+
+    def test_stegene_som_leser_fri_nettleie_har_ingen_token(self, wf):
+        steg = self._steg(wf)
+        for navn in (
+            "Hent fri-nettleie",
+            "Lag satsforslag",
+            "Forbered sats-PR-er",
+            "Kjør sjekk mot fri-nettleie",
+        ):
+            tekst = json.dumps(steg[navn])
+            assert "token" not in tekst.lower() and "secrets." not in tekst, navn
+        assert "--forbered" in steg["Forbered sats-PR-er"]["run"]
+
+    def test_ingen_upinnet_installasjon(self):
+        tekst = WORKFLOW.read_text(encoding="utf-8")
+        assert "pip install" not in tekst
+        assert "setup-python" not in tekst
+
+    def test_actions_er_pinnet_paa_commit(self, wf):
         for steg in wf["jobs"]["sjekk-fri-nettleie"]["steps"]:
             if "uses" in steg:
-                assert f"uses: {steg['uses']}" in andre, steg["uses"]
+                assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", steg["uses"]), steg["uses"]
+
+    def test_gamle_sats_prer_feller_jobben(self, wf):
+        feil = next(
+            s for s in wf["jobs"]["sjekk-fri-nettleie"]["steps"] if s["name"].startswith("Feil jobben")
+        )
+        assert "steps.satspr.outputs.gamle_prer != ''" in feil["if"]

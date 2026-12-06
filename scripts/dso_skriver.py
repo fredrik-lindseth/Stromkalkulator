@@ -11,7 +11,10 @@ fra hverandre:
   eksisterende linje røres.
 - `retting`: et tall i en tariff som alt står i dso.py, er galt. Tallet byttes
   på stedet, og ingenting annet på linjen endres. Står det en kommentar på
-  linjen, meldes den tilbake, fordi den kan beskrive det gamle tallet.
+  linjen, meldes den tilbake, fordi den kan beskrive det gamle tallet. Er
+  tariffen en versjon med `kontrollert`, fjernes den linjen: datoen gjaldt de
+  gamle tallene, og uten den er versjonen ukontrollert til eieren har lest
+  prislisten på nytt.
 
 Posisjonene finnes med `ast` og teksten spleises. Ingen regex går over filen.
 Fra forslaget skrives bare tall, ISO-datoer og en kilde bygget av slug og
@@ -50,7 +53,8 @@ endringen må føres inn for hånd.
 Rapporten er deterministisk JSON med det neste ledd trenger til PR-teksten:
 feltene som er skrevet, feltene som er videreført uendret, merknadene fra
 forslaget (som ørepresisjon), merknad om helligdager som er ført videre uten
-kilde og kommentarene som står på linjer med byttede tall. Er forslaget
+kilde, merknad når kontrolldatoen er fjernet, og kommentarene som står på
+linjer med byttede tall. Er forslaget
 avvist, sier rapporten hvorfor (`avvist`) og om det skal føres inn for hånd
 (`for_haand`).
 """
@@ -147,6 +151,11 @@ SANNHET = ("sannhetsverdi", None, None)
 # datoregningen (dagen før gyldig_fra) unna kanten av det date kan uttrykke.
 FORSTE_DATO = date(2000, 1, 1)
 SISTE_DATO = date(2100, 12, 31)
+
+MERKNAD_KONTROLLERT = (
+    "kontrolldatoen er fjernet fordi tallene er endret. Versjonen må kontrolleres mot prislisten på nytt, "
+    "og kontrollert settes til datoen det ble gjort."
+)
 
 MERKNAD_HELLIGDAGER = (
     "helligdager_ekstra er ført videre fra tariffen før, uten kilde for den nye perioden. "
@@ -666,6 +675,18 @@ class Plan:
     rapport: list[dict[str, Any]] = field(default_factory=list)
 
 
+def _slett_linjen(katalog: Katalog, nokkel: ast.expr, verdinode: ast.expr, feltsted: str) -> Tekstendring:
+    """Fjern en nøkkel som står alene på sin linje, med kommentaren på linjen."""
+    linje = nokkel.lineno
+    if verdinode.end_lineno != linje or katalog.linje(linje)[: nokkel.col_offset].strip():
+        raise Avvist(f"{feltsted}: kontrollert står ikke alene på én linje og kan ikke fjernes")
+    assert verdinode.end_col_offset is not None
+    etter = katalog.linje(linje).encode("utf-8")[verdinode.end_col_offset :].decode("utf-8").strip()
+    if not (etter in ("", ",") or etter.startswith(("#", ", #", ",#"))):
+        raise Avvist(f"{feltsted}: linjen med kontrollert har mer enn feltet og kan ikke fjernes")
+    return Tekstendring(katalog.linjestart[linje - 1], katalog.linjestart[linje], "", -1)
+
+
 def _tariff_dagen_for(oppforing: dict[str, Any], gyldig_fra: date) -> Sti:
     """Stien til tariffen som gjelder dagen før datoen: () for toppnivået."""
     sti: Sti = ()
@@ -691,6 +712,18 @@ def _finnes_ikke(tariff: dict[str, Any], f: Felt, sted: str) -> Avvist:
         if f.rel[0] == "kapasitetstrinn_per_boligtype":
             tabell = (tabell or {}).get(f.rel[1]) if isinstance(tabell, dict) else None
         antall = len(tabell) if isinstance(tabell, list) else 0
+        trinn_ledd = 2 if f.rel[0] == "kapasitetstrinn_per_boligtype" else 1
+        indeks = f.rel[trinn_ledd] if len(f.rel) > trinn_ledd else None
+        if isinstance(tabell, list) and isinstance(indeks, int) and 0 <= indeks < antall:
+            # Trinnet finnes, men leddet passer ikke formen det står på: (grense, pris)
+            # leses med 0 og 1, {"min", "max", "pris"} med navn. Antallet er det samme.
+            form = (
+                "tuppelformat (grense, pris)" if isinstance(tabell[indeks], tuple | list) else "tabellformat"
+            )
+            return MaaForesForHaand(
+                f"{sted}: forslaget peker på {f.rel[trinn_ledd + 1 :]!r} i trinn {indeks + 1}, men trinnet står i "
+                f"{form} i dso.py. Formatet stemmer ikke, så endringen må føres inn for hånd etter prislisten."
+            )
         return MaaForesForHaand(
             f"{sted}: forslaget endrer antall kapasitetstrinn (dso.py har {antall} her). "
             "Det kan ikke skrives automatisk og må føres inn for hånd etter prislisten."
@@ -820,6 +853,17 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
                     "innlinjekommentar": kommentar_paa_linjen(katalog.tekst, node.lineno),
                 }
             )
+        kontrollert_fjernet = False
+        if forslag.tariff_sti and rapport_felt:
+            # Tallene i en kontrollert versjon er byttet, og datoen gjaldt de gamle.
+            # Uten den er versjonen ukontrollert, og valideringen holder PR-en rød.
+            funnet = barn(tariffnode, "kontrollert")
+            if funnet is not None and funnet[1] is not None:
+                plan.endringer.append(_slett_linjen(katalog, funnet[1], funnet[0], feltsted=sted))
+                versjon = dict(data_ved(plan.forventet[dso_id], forslag.tariff_sti))
+                versjon.pop("kontrollert", None)
+                plan.forventet[dso_id] = sett_data(plan.forventet[dso_id], forslag.tariff_sti, versjon)
+                kontrollert_fjernet = True
         if nye:
             ankerlinje, innrykk = _etter_siste_tariffelt(tariffnode)
             tekst = "".join(
@@ -844,13 +888,10 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
                 for linje in kommentarer_over(katalog, funnet[1]):
                     if linje not in kommentarer:
                         kommentarer.append(linje)
-        plan.rapport.append(
-            {
-                **_forslag_rapport(forslag, "skrevet"),
-                "felt": rapport_felt,
-                "kommentarer_over": kommentarer,
-            }
-        )
+        rapport = _forslag_rapport(forslag, "skrevet")
+        if kontrollert_fjernet:
+            rapport["merknader"] = sorted({*rapport["merknader"], MERKNAD_KONTROLLERT})
+        plan.rapport.append({**rapport, "felt": rapport_felt, "kommentarer_over": kommentarer})
 
     versjoner = oppforing.get("tariffversjoner", [])
     siste = max((v["gyldig_fra"] for v in versjoner), default=None)

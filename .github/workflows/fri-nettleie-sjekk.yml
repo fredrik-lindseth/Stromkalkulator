@@ -21,14 +21,16 @@ name: Sjekk fri-nettleie
 # nettselskap og gyldighetsdato (scripts/sats_pr.py). Det en PR ikke kan
 # uttrykke, går til issue-flyten: ufullstendige kontroller, metodebytte,
 # utløpte unntak, endret antall kapasitetstrinn og alt skriveren avviser.
-# PR-delen trenger hemmeligheten SATS_PR_TOKEN, fordi en PR laget med
-# GITHUB_TOKEN ikke starter CI. Uten den står PR-delen stille, og issue-flyten
-# går som før. Oppsettet står i docs/contributing.md.
+# PR-delen trenger en GitHub App (hemmelighetene SATS_PR_APP_CLIENT_ID og
+# SATS_PR_APP_PRIVATE_KEY), fordi en PR laget med GITHUB_TOKEN ikke starter
+# CI. Uten den står PR-delen stille, og issue-flyten går som før. Oppsettet
+# står i docs/contributing.md.
 #
 # Jobben feiler når issue-flyten har noe å melde. Et rødt vakthold som bare
 # feiler i CI blir ikke sett (den sto rød i fire uker høsten 2026), så issuet
 # bumpes med en kommentar hver kjøring og eskaleres til repo-eier etter tre
-# uker. Det samme gjelder sats-PR-er som står åpne. Issuer lukkes kun av en
+# uker. En sats-PR som har stått åpen i tre uker, gir rød jobb hver uke til den
+# er merget eller lukket. Issuer lukkes kun av en
 # fullstendig kjøring (uten --dso-filter) der ingenting står igjen til
 # issue-flyten.
 on:
@@ -51,7 +53,7 @@ on:
         type: boolean
         default: false
 
-# GITHUB_TOKEN skriver bare issues. Grener og PR-er skrives med SATS_PR_TOKEN,
+# GITHUB_TOKEN skriver bare issues. Grener og PR-er skrives med appens token,
 # som har sine egne, smale rettigheter. pull-requests: read trengs for at
 # tørrkjøringen kan lese PR-ene uten den hemmeligheten.
 permissions:
@@ -72,28 +74,26 @@ jobs:
     name: Sjekk pris-drift mot fri-nettleie
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # Scriptene kjøres i det låste unit-miljøet fra uv.lock, som også har
+      # pyyaml. Ingen pakke installeres uten hash fra låsefilen.
+      UV_PROJECT_ENVIRONMENT: .venv-unit
     steps:
-      # Hele historikken, fordi sats-PR-ene sammenlignes med grenene de
-      # allerede har. Ingen lagrede credentials: pushen går gjennom gh med
-      # SATS_PR_TOKEN, og en lagret GITHUB_TOKEN ville gått foran den.
+      # Actions er pinnet på commit-SHA med taggen som kommentar, fordi jobben
+      # henter et token med skrivetilgang. Hele historikken trengs fordi
+      # sats-PR-ene sammenlignes med grenene de allerede har. Ingen lagrede
+      # credentials: pushen går gjennom gh med appens token, og en lagret
+      # GITHUB_TOKEN ville gått foran det.
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
-      - name: Installer avhengigheter
-        run: pip install pyyaml
-
       # dso_skriver.py kontrollerer resultatet med samme ruff som `just check`,
       # fra det låste kvalitetsmiljøet.
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.1.0
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           enable-cache: true
 
@@ -113,7 +113,7 @@ jobs:
             ARGS+=(--dso "$DSO_FILTER")
           fi
           set +e
-          python scripts/sjekk_mot_fri_nettleie.py "${ARGS[@]}" 2>&1 | tee avvik.txt
+          uv run --frozen --python 3.13 --group unit python scripts/sjekk_mot_fri_nettleie.py "${ARGS[@]}" 2>&1 | tee avvik.txt
           KODE="${PIPESTATUS[0]}"
           set -e
           echo "kode=$KODE" >> "$GITHUB_OUTPUT"
@@ -128,14 +128,14 @@ jobs:
             echo "fullstendig=$(jq -r '.fullstendig' resultat.json)"
           } >> "$GITHUB_OUTPUT"
 
-      # Forslagene lages fra en klone, så commit-SHA-en i PR-en er den filene
-      # faktisk ble lest fra. Filene er ekstern inndata: satsforslag.py
-      # kontrollerer dem før noe blir et forslag. PR-ene går mot main, så
-      # PR-delen kjører bare fra main.
+      # PR-delen er delt i to. Henting, forslag og forberedelse leser
+      # fri-nettleie og skriver dso.py, og har ikke tokenet. Publiseringen har
+      # tokenet og kjører verken skriveren eller satsforslag, bare planen
+      # forberedelsen har laget. PR-ene går mot main, så PR-delen kjører bare
+      # fra main.
       #
-      # De tre PR-stegene har continue-on-error: feiler ett av dem, går
-      # issue-flyten videre som om PR-delen sto stille, og jobben feiler til
-      # slutt.
+      # PR-stegene har continue-on-error: feiler ett av dem, går issue-flyten
+      # videre som om PR-delen sto stille, og jobben feiler til slutt.
       - name: Hent fri-nettleie
         id: fri
         if: github.ref == 'refs/heads/main'
@@ -144,6 +144,8 @@ jobs:
           git clone --depth 1 --quiet https://github.com/kraftsystemet/fri-nettleie.git "$RUNNER_TEMP/fri-nettleie"
           echo "sha=$(git -C "$RUNNER_TEMP/fri-nettleie" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # Filene er ekstern inndata: satsforslag.py kontrollerer dem før noe
+      # blir et forslag.
       - name: Lag satsforslag
         id: forslag
         if: steps.fri.outcome == 'success'
@@ -158,7 +160,7 @@ jobs:
             ARGS+=(--dso "$DSO_FILTER")
           fi
           set +e
-          python scripts/satsforslag.py "${ARGS[@]}"
+          uv run --frozen --python 3.13 --group unit python scripts/satsforslag.py "${ARGS[@]}"
           KODE=$?
           set -e
           # 2 betyr at noe ikke ble sjekket. Det står i forslag.json og går til
@@ -167,6 +169,29 @@ jobs:
             echo "::error::satsforslag.py endte med exit $KODE"
             exit 1
           fi
+
+      # Skriver dso.py for hvert forslag, går rundt med satsforslag og lager
+      # PR-tekst og commit-melding. Grenene hentes uten token, så det krever
+      # at repoet er offentlig. sats_pr.py nekter å forberede med et token i
+      # miljøet.
+      - name: Forbered sats-PR-er
+        id: forbered
+        if: steps.forslag.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          DSO_FILTER: ${{ inputs.dso }}
+        run: |
+          ARGS=(
+            --forbered "$RUNNER_TEMP/sats-plan"
+            --forslag forslag.json
+            --mappe "$RUNNER_TEMP/fri-nettleie/tariffer"
+            --repo "$GITHUB_REPOSITORY"
+          )
+          if [ -n "$DSO_FILTER" ]; then
+            ARGS+=(--dso "$DSO_FILTER")
+          fi
+          uv run --frozen --python 3.13 --group unit python scripts/sats_pr.py "${ARGS[@]}"
 
       - name: Sørg for at etikettene finnes
         if: inputs.torrkjoring != true
@@ -186,21 +211,47 @@ jobs:
             --description "Satsendring fra fri-nettleie som venter på kontroll mot prislisten" \
             --force
 
+      # Hemmeligheter kan ikke stå i en if, så det avgjøres her om appen er
+      # satt opp. Bare svaret går videre, ikke verdien.
+      - name: Er appen satt opp
+        id: app
+        env:
+          KLIENT_ID: ${{ secrets.SATS_PR_APP_CLIENT_ID }}
+        run: |
+          if [ -n "$KLIENT_ID" ]; then
+            echo "finnes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "finnes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Kortlevd installasjonstoken for appen, med bare de to rettighetene og
+      # bare dette repoet. Det trekkes tilbake når jobben er ferdig.
+      - name: Hent token for sats-PR-ene
+        id: token
+        if: steps.app.outputs.finnes == 'true' && steps.forbered.outcome == 'success' && inputs.torrkjoring != true
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.SATS_PR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SATS_PR_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # Det eneste steget med tokenet. Kjører med runnerens python3 og bare
+      # standardbiblioteket: ingen pakker, ingen skriver, ingen fri-nettleie.
+      # I tørrkjøringen leses PR-ene med GITHUB_TOKEN, som bare kan lese dem.
       - name: Åpne eller oppdater sats-PR-er
         id: satspr
-        if: steps.forslag.outcome == 'success'
+        if: steps.forbered.outcome == 'success'
         continue-on-error: true
         shell: bash
         env:
-          SATS_PR_TOKEN: ${{ secrets.SATS_PR_TOKEN }}
-          LESETOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ inputs.torrkjoring == true && github.token || steps.token.outputs.token }}
           TORRKJORING: ${{ inputs.torrkjoring }}
-          DSO_FILTER: ${{ inputs.dso }}
           EIER: ${{ github.repository_owner }}
         run: |
           ARGS=(
-            --forslag forslag.json
-            --mappe "$RUNNER_TEMP/fri-nettleie/tariffer"
+            --publiser "$RUNNER_TEMP/sats-plan"
             --repo "$GITHUB_REPOSITORY"
             --utfall sats-pr.json
             --sammendrag sats-pr-sammendrag.md
@@ -208,20 +259,14 @@ jobs:
             --eier "$EIER"
             --eskaler-etter-dager "$ESKALER_ETTER_DAGER"
           )
-          if [ -n "$DSO_FILTER" ]; then
-            ARGS+=(--dso "$DSO_FILTER")
-          fi
           if [ "$TORRKJORING" = "true" ]; then
             ARGS+=(--dry-run)
-            export GH_TOKEN="${SATS_PR_TOKEN:-$LESETOKEN}"
-          else
-            export GH_TOKEN="$SATS_PR_TOKEN"
           fi
           # git henter og pusher gjennom gh, med tokenet over.
           if [ -n "$GH_TOKEN" ]; then
             gh auth setup-git
           fi
-          python scripts/sats_pr.py "${ARGS[@]}"
+          python3 scripts/sats_pr.py "${ARGS[@]}"
 
       # Hva issue-flyten skal melde: alt vakten ikke fikk sjekket, og avvikene
       # som ikke er dekket av en åpen sats-PR. Uten PR-delen er ingenting
@@ -373,21 +418,32 @@ jobs:
             gh issue close "$NR"
           done
 
-      - name: Feil jobben ved funn til issue eller feil i sats-PR-delen
+      # En åpen sats-PR bærer avviket i stedet for issuet. Er den eldre enn
+      # grensen, ender jobben rød hver uke til den er merget eller lukket, slik
+      # issuet ville gjort.
+      - name: Feil jobben ved funn til issue, gamle sats-PR-er eller feil i sats-PR-delen
         if: >-
           steps.fri.outcome == 'failure'
           || steps.forslag.outcome == 'failure'
+          || steps.forbered.outcome == 'failure'
+          || steps.token.outcome == 'failure'
           || steps.satspr.outcome == 'failure'
+          || (steps.satspr.outputs.gamle_prer != '' && inputs.torrkjoring != true)
           || (steps.vurder.outputs.trenger_issue == 'true' && inputs.torrkjoring != true && github.event_name != 'push')
         env:
           STATUS: ${{ steps.sjekk.outputs.status }}
           KODE: ${{ steps.sjekk.outputs.kode }}
           BERORTE: ${{ steps.vurder.outputs.berorte }}
-          PR_DEL: ${{ steps.fri.outcome }} ${{ steps.forslag.outcome }} ${{ steps.satspr.outcome }}
+          PR_DEL: ${{ steps.fri.outcome }} ${{ steps.forslag.outcome }} ${{ steps.forbered.outcome }} ${{ steps.token.outcome }} ${{ steps.satspr.outcome }}
           TRENGER: ${{ steps.vurder.outputs.trenger_issue }}
+          GAMLE: ${{ steps.satspr.outputs.gamle_prer }}
+          TORRKJORING: ${{ inputs.torrkjoring }}
         run: |
           if [[ " $PR_DEL " == *" failure "* ]]; then
-            echo "::error::Sats-PR-delen feilet (henting, forslag, PR: $PR_DEL). Issue-flyten gikk som uten PR-delen."
+            echo "::error::Sats-PR-delen feilet (henting, forslag, forberedelse, token, PR: $PR_DEL). Issue-flyten gikk som uten PR-delen."
+          fi
+          if [ -n "$GAMLE" ] && [ "$TORRKJORING" != "true" ]; then
+            echo "::error::Sats-PR-er har stått åpne i over $ESKALER_ETTER_DAGER dager: $GAMLE. Satsen når ikke brukerne før de er kontrollert, merget og sluppet, eller lukket."
           fi
           if [ "$TRENGER" = "true" ]; then
             echo "::error::Fri-nettleie-vakten endte med status $STATUS (exit $KODE). Til issue: ${BERORTE:-ingen}. Se issue med etiketten 'pris-drift'."

@@ -19,26 +19,45 @@ Avtrykket dekker bare tallene (felt, gammel og ny verdi, datoer, endringstype),
 ikke fri-nettleies commit-SHA. Uten det ville hver ny commit i fri-nettleie,
 også om et annet nettselskap, gitt ny kilde i versjonen og en ny force-push.
 
+Jobbens commit letes bare etter blant commitene på grenen som ikke ligger på
+main. En sats-PR som er merget med rebase eller squash, legger en commit med
+markørene på main, og den sier ingenting om en annen gren.
+
 Ved hver kjøring sammenlignes grenen med det jobben ville skrevet nå:
 
 - Ingen gren: grenen pushes og PR-en opprettes.
 - Bare jobbens commit, samme dso.py: ingenting røres.
 - Bare jobbens commit, annen dso.py: grenen skrives på nytt (main har flyttet
-  seg, eller forslaget er endret) og PR-teksten oppdateres.
+  seg, eller forslaget er endret). PR-teksten skrives bare på nytt når den er
+  endret, og kryss eieren har satt i sjekklisten, står så lenge tallene er de
+  samme.
 - Eieren har lagt commits oppå, og forslaget er uendret: står dso.py på main
   likt, røres ingenting. Har main flyttet seg, lages jobbens commit på nytt og
   eierens commits legges oppå med cherry-pick, så kontrolldato, kilde og
   rettinger følger med. Går det ikke rent, står grenen urørt.
 - Forslaget er endret etter at eieren har redigert: tallene eieren
-  kontrollerte, gjelder ikke lenger. Grenen skrives på nytt fra main, og en
-  kommentar sier hvilken commit eierens arbeid ligger på.
+  kontrollerte, gjelder ikke lenger. Det gamle grenhodet tas vare på i
+  `satser-forrige/<dso_id>/<gyldig_fra>`, grenen skrives på nytt fra main, og
+  en kommentar sier hvordan eierens commits hentes tilbake.
 - Eieren har lukket PR-en uten merge, og forslaget er det samme: den åpnes
   ikke igjen. Avviket går til issue-flyten, der et unntak i KJENTE_AVVIK er
   riktig vei om avviket er villet.
 
 En åpen sats-PR uten forslag lukkes og grenen slettes, men bare når
 nettselskapet ble kontrollert uten hull, og bare når eieren ikke har rørt
-grenen. PR-er fra forker ignoreres, selv om grennavnet passer.
+grenen. PR-er fra forker ignoreres, selv om grennavnet passer. En åpen
+sats-PR eldre enn grensen (21 dager) får etikett og kommentar første gang, og
+står i `gamle` hver kjøring etter det, så workflowen ender rød til den er
+merget eller lukket.
+
+Kjøringen er delt i to faser, så tokenet aldri er i nærheten av det som leser
+fri-nettleie. `--forbered` kjører skriveren og rundturen og skriver planen
+(ny dso.py, PR-tekst og commit-melding per gren) til en mappe. Den henter
+grenene uten token og nekter å kjøre med et token i miljøet. `--publiser`
+leser planen og tilstanden på GitHub og pusher, oppretter, endrer og lukker.
+Den kjører verken skriveren eller satsforslag, trenger bare
+standardbiblioteket, og kontrollerer grennavn og avtrykk i planen på nytt.
+Underprosessene skriveren og rundturen får uansett et miljø uten token.
 
 Alt jobben ikke kan gjøre til en PR, går til issue-flyten med grunnen: rader
 satsforslag melder som ufullstendig eller ikke-forslag, avviste filer, forslag
@@ -55,8 +74,9 @@ kodespenn, så de verken nevner noen eller blir lenker.
 
 Bruk:
     python scripts/sats_pr.py --dry-run --forslag forslag.json
-    python scripts/sats_pr.py --forslag forslag.json --mappe fri-nettleie/tariffer \\
-        --repo eier/repo --utfall sats-pr.json
+    python scripts/sats_pr.py --forbered plan/ --forslag forslag.json --mappe fri-nettleie/tariffer \\
+        --repo eier/repo
+    python3 scripts/sats_pr.py --publiser plan/ --repo eier/repo --utfall sats-pr.json
 
 `--dry-run` uten `--repo` gjør ingen nettkall og skriver planen, PR-teksten og
 diffen. Med `--repo` leser tørrkjøringen også grenene og PR-ene, men skriver
@@ -88,6 +108,8 @@ from typing import Any, Protocol
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DSO_RELATIV = "custom_components/stromkalkulator/dso.py"
 GREN_PREFIKS = "satser/"
+# Der en gren tas vare på før jobben skriver over eierens arbeid i den.
+FORRIGE_PREFIKS = "satser-forrige/"
 ETIKETT = "satser"
 ETIKETT_ESKALERT = "pris-drift-eskalert"
 STANDARD_REPO = "fredrik-lindseth/Stromkalkulator"
@@ -128,6 +150,8 @@ SKRIVER_AVVIST = 1
 SKRIVER_FOR_HAAND = 3
 
 INCIDENT_006 = "docs/incidents/006-kapasitetstrinn-uten-kilde.md"
+# Begynnelsen på skriverens merknad når den har fjernet kontrollert i en versjon.
+KONTROLL_FJERNET = "kontrolldatoen er fjernet fordi tallene er endret"
 
 
 class Feil(Exception):
@@ -447,6 +471,7 @@ def pr_tekst(
     sha = sha or gruppe.sha
     ny_versjon = gruppe.endring == ENDRING_NY_VERSJON
     i_versjon = any(f["tariff_sti"] for f in gruppe.forslag)
+    kontroll_fjernet = any(str(m).startswith(KONTROLL_FJERNET) for m in rapport.get("merknader") or [])
     deler: list[str] = []
 
     if ny_versjon:
@@ -467,16 +492,20 @@ def pr_tekst(
             f"med fri-nettleie. Tallene er byttet på stedet i {hvor} i dso.py, og ingen annen linje er "
             "endret."
         )
-        deler.append(
-            "En retting har ingen kontrollport i testene, så PR-en er åpnet som utkast. Marker den klar "
-            "for review først når tallene er kontrollert mot prislisten."
-            + (
-                " Versjonen har `kontrollert` fra en tidligere kontroll, og den datoen gjelder ikke de "
-                "nye tallene."
-                if i_versjon
-                else ""
+        if i_versjon:
+            deler.append(
+                "Kontrolldatoen er fjernet fordi tallene er endret, så PR-en er rød til versjonen er "
+                "kontrollert på nytt. Den feilen er ventet og betyr at kontrollen gjenstår, ikke at jobben "
+                "har feilet."
+                if kontroll_fjernet
+                else "Versjonen har ingen `kontrollert`, så PR-en er rød til den er kontrollert."
             )
-        )
+        else:
+            deler.append(
+                "En retting i toppnivået har ingen kontrolldato og dermed ingen kontrollport i testene, så "
+                "PR-en er åpnet som utkast. Marker den klar for review først når tallene er kontrollert mot "
+                "prislisten."
+            )
 
     deler.append("\n".join(_tabell(gruppe, oppforing)))
     deler.extend(_omregning(gruppe))
@@ -540,8 +569,12 @@ def pr_tekst(
                 "- [ ] Kommentarene ved de endrede tallene beskriver de nye tallene, med kilde og dato."
             )
         if i_versjon:
-            sjekk.append("- [ ] `kontrollert` i versjonen er satt til datoen du kontrollerte.")
-        sjekk.append("- [ ] PR-en er markert klar for review.")
+            sjekk.append(
+                "- [ ] `kontrollert` i versjonen er satt til datoen du kontrollerte, og `kilde` er adressen "
+                "til prislisten."
+            )
+        else:
+            sjekk.append("- [ ] PR-en er markert klar for review.")
     deler.append("Kontroll:\n" + "\n".join(sjekk))
 
     deler.append(
@@ -610,6 +643,15 @@ def _siste_linje(tekst: str) -> str:
     return linjer[-1].removeprefix("[!] ") if linjer else "ingen melding"
 
 
+# Det som kan gi skrivetilgang til GitHub. Underprosessene som leser
+# fri-nettleie og skriver dso.py, får et miljø uten disse.
+_HEMMELIG = re.compile(r"TOKEN|PRIVATE_KEY|^GH_|^GITHUB_PAT")
+
+
+def miljo_uten_token() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if not _HEMMELIG.search(k)}
+
+
 @dataclass
 class SkriverCli:
     """dso_skriver.py som egen prosess, med dso.py og rapporten i en midlertidig mappe.
@@ -647,6 +689,7 @@ class SkriverCli:
                 capture_output=True,
                 encoding="utf-8",
                 check=False,
+                env=miljo_uten_token(),
             )
             if svar.returncode == 0:
                 if not rapportfil.exists():
@@ -705,6 +748,7 @@ class RundturCli:
                 capture_output=True,
                 encoding="utf-8",
                 check=False,
+                env=miljo_uten_token(),
             )
             if svar.returncode not in (0, 2) or not ut.exists():
                 raise Feil(f"satsforslag.py svarte {svar.returncode}: {_siste_linje(svar.stderr)}")
@@ -775,9 +819,11 @@ class Git:
     def blob(self, commit: str, sti: str) -> str:
         return self._kjor("rev-parse", f"{commit}:{sti}").strip()
 
-    def logg(self, hode: str, antall: int = 50) -> list[Commit]:
-        """Commitene bakover langs første forelder, nyeste først."""
-        ut = self._kjor("log", "--first-parent", f"-n{antall}", "--format=%H%x1f%P%x1f%B%x1e", hode)
+    def logg(self, hode: str, *, utenom: str, antall: int = 50) -> list[Commit]:
+        """Commitene bakover langs første forelder, nyeste først, uten dem som ligger på `utenom`."""
+        ut = self._kjor(
+            "log", "--first-parent", f"-n{antall}", "--format=%H%x1f%P%x1f%B%x1e", hode, f"^{utenom}"
+        )
         commits = []
         for post in ut.split("\x1e"):
             if not post.strip():
@@ -786,9 +832,9 @@ class Git:
             commits.append(Commit(sha, tuple(foreldre.split()), melding))
         return commits
 
-    def commits_etter(self, fra: str, til: str) -> list[str]:
-        """Commitene i fra..til uten merger, eldste først."""
-        return self._kjor("rev-list", "--reverse", "--no-merges", f"{fra}..{til}").split()
+    def commits_etter(self, fra: str, til: str, *, utenom: str) -> list[str]:
+        """Commitene i fra..til uten merger og uten det som ligger på `utenom`, eldste først."""
+        return self._kjor("rev-list", "--reverse", "--no-merges", f"{fra}..{til}", f"^{utenom}").split()
 
     def endrede_filer(self, fra: str, til: str) -> list[str]:
         return sorted(self._kjor("diff-tree", "-r", "--name-only", "--no-commit-id", fra, til).split())
@@ -834,6 +880,10 @@ class Git:
             f"{commit}:refs/heads/{gren}",
         )
 
+    def tving(self, commit: str, gren: str) -> None:
+        """Sett en gren til commiten uansett hva den sto på. Bare for kopien av eierens arbeid."""
+        self._kjor("push", "--force", self.remote, f"{commit}:refs/heads/{gren}")
+
     def slett(self, gren: str, forventet: str) -> None:
         self._kjor(
             "push", f"--force-with-lease=refs/heads/{gren}:{forventet}", self.remote, f":refs/heads/{gren}"
@@ -870,7 +920,7 @@ class Gh:
             "--limit",
             "500",
             "--json",
-            "number,state,headRefName,headRefOid,isCrossRepository,createdAt,labels,isDraft",
+            "number,state,headRefName,headRefOid,isCrossRepository,createdAt,labels,isDraft,title,body",
         )
         return list(json.loads(ut))
 
@@ -990,6 +1040,85 @@ def vurder(tilstand: Grentilstand, nytt_avtrykk: str, robot_dso: str | None, ny_
 
 
 @dataclass
+class Planpost:
+    """Én gren slik forberedelsen har laget den: ny dso.py, PR-tekst og commit-melding.
+
+    Alt her er regnet ut uten token. Publiseringen leser bare dette og
+    tilstanden på GitHub, og kjører verken skriveren eller satsforslag.
+    """
+
+    dso_id: str
+    gyldig_fra: str
+    gren: str
+    endring: str
+    avtrykk: str
+    sha: str
+    dso_tekst: str
+    tittel: str
+    tekst: str
+    melding: str
+    # Bare en retting i toppnivået. Den har ingen kontrolldato som kan holde PR-en rød.
+    utkast: bool = False
+    diff: str = ""
+
+    def til_json(self) -> dict[str, Any]:
+        return dict(self.__dict__)
+
+    @classmethod
+    def fra_json(cls, data: dict[str, Any]) -> Planpost:
+        post = cls(**{k: data[k] for k in cls.__dataclass_fields__})
+        # Planen er en fil mellom to steg. Grennavn og avtrykk kontrolleres på nytt.
+        if post.gren != grennavn(post.dso_id, post.gyldig_fra) or not re.fullmatch(
+            r"[0-9a-f]{64}", post.avtrykk
+        ):
+            raise Feil(f"planen har en gren som ikke stemmer med nettselskap og dato: {post.gren!r}")
+        if (
+            not SHA_MONSTER.fullmatch(post.sha)
+            or post.endring not in (ENDRING_NY_VERSJON, ENDRING_RETTING)
+            or not isinstance(post.utkast, bool)
+        ):
+            raise Feil(f"planen for {post.gren} har ugyldig commit-SHA eller endring")
+        return post
+
+
+@dataclass
+class Forberedelse:
+    """Det publiseringen trenger. Lagres som plan.json mellom de to stegene i workflowen."""
+
+    base: str | None
+    poster: list[Planpost] = field(default_factory=list)
+    til_issue: list[dict[str, Any]] = field(default_factory=list)
+    # Alle grener med forslag, også de som stoppet, så PR-ene deres ikke lukkes.
+    alle_grener: list[str] = field(default_factory=list)
+    med_hull: list[str] = field(default_factory=list)
+    filter_ids: list[str] | None = None
+
+    def til_json(self) -> dict[str, Any]:
+        return {
+            "base": self.base,
+            "poster": [p.til_json() for p in self.poster],
+            "til_issue": self.til_issue,
+            "alle_grener": self.alle_grener,
+            "med_hull": self.med_hull,
+            "filter_ids": self.filter_ids,
+        }
+
+    @classmethod
+    def fra_json(cls, data: dict[str, Any]) -> Forberedelse:
+        base = data.get("base")
+        if base is not None and not SHA_MONSTER.fullmatch(str(base)):
+            raise Feil("planen har en base som ikke er en commit-SHA")
+        return cls(
+            base=base,
+            poster=[Planpost.fra_json(p) for p in data.get("poster", [])],
+            til_issue=list(data.get("til_issue", [])),
+            alle_grener=[str(g) for g in data.get("alle_grener", [])],
+            med_hull=[str(d) for d in data.get("med_hull", [])],
+            filter_ids=data.get("filter_ids"),
+        )
+
+
+@dataclass
 class Gruppeutfall:
     dso_id: str
     gyldig_fra: str
@@ -1014,6 +1143,8 @@ class Utfall:
     lukket: list[dict[str, Any]] = field(default_factory=list)
     beholdt: list[dict[str, Any]] = field(default_factory=list)
     eskalert: list[int] = field(default_factory=list)
+    # Åpne sats-PR-er eldre enn grensen. Så lenge listen ikke er tom, ender jobben rød.
+    gamle: list[dict[str, Any]] = field(default_factory=list)
     dekket: list[str] = field(default_factory=list)
     melding: str = ""
 
@@ -1037,6 +1168,7 @@ class Utfall:
             "lukket": self.lukket,
             "beholdt": self.beholdt,
             "eskalert": self.eskalert,
+            "gamle": self.gamle,
             "dekket": self.dekket,
         }
 
@@ -1070,13 +1202,36 @@ def til_issue_fra_forslag(data: dict[str, Any], filter_ids: set[str] | None) -> 
     return rader
 
 
+_AVKRYSSET = re.compile(r"^- \[[xX]\] (.+)$", re.MULTILINE)
+
+
+def bevar_kryss(gammel: str, ny: str) -> str:
+    """Den nye PR-teksten med kryssene eieren har satt i den gamle, for punkter som står likt i begge."""
+    krysset = set(_AVKRYSSET.findall(gammel or ""))
+    return "\n".join(
+        f"- [x] {linje[6:]}" if linje.startswith("- [ ] ") and linje[6:] in krysset else linje
+        for linje in ny.split("\n")
+    )
+
+
+def _dso_fra_gren(gren: str) -> str:
+    return gren.removeprefix(GREN_PREFIKS).split("/", 1)[0]
+
+
 @dataclass
 class Satsjobb:
-    """Hele kjøringen. git, gh, skriveren og rundturen settes inn utenfra, så testene kan bytte dem."""
+    """Hele kjøringen, i to deler.
+
+    `forbered` leser forslagene, kjører skriveren og rundturen og lager
+    planen. Den trenger ikke tokenet og skal ikke ha det. `publiser` leser
+    planen og tilstanden på GitHub og pusher, oppretter, endrer og lukker. Den
+    kjører verken skriveren eller satsforslag. git, gh, skriveren og
+    rundturen settes inn utenfra, så testene kan bytte dem.
+    """
 
     git: Git | None
     gh: Gh | None
-    skriver: Skriver
+    skriver: Skriver | None
     rundtur: Rundtur | None
     dso_list: dict[str, Any]
     repo: str = STANDARD_REPO
@@ -1090,71 +1245,54 @@ class Satsjobb:
     # Filen tørrkjøringen uten GitHub skriver forslagene inn i (en kopi).
     dso_fil: Path = REPO_ROOT / DSO_RELATIV
 
-    def _dso_tekst(self) -> str:
-        return self.dso_fil.read_text(encoding="utf-8")
-
     def kjor(self, data: dict[str, Any], filter_ids: set[str] | None = None) -> Utfall:
-        utfall = Utfall(aktiv=True, torrkjoring=self.torrkjoring)
-        utfall.til_issue = til_issue_fra_forslag(data, filter_ids)
-        if self.git is not None and self.gh is not None:
-            base = self.git.sha(self.base)
-            self.git.hent_grener(self.base_gren)
-            self._krev_hovedgren(base)
-            prer = [
-                p
-                for p in self.gh.pr_liste()
-                if str(p.get("headRefName", "")).startswith(GREN_PREFIKS) and not p.get("isCrossRepository")
-            ]
-        else:
-            base = None
-            prer = []
-        dato = str(data.get("dato", self.i_dag.isoformat()))
+        return self.publiser(self.forbered(data, filter_ids))
 
-        alle = grupper(data, filter_ids)
-        for gruppe in alle:
+    # -- forberedelsen, uten token ----------------------------------------
+
+    def forbered(self, data: dict[str, Any], filter_ids: set[str] | None = None) -> Forberedelse:
+        forb = Forberedelse(base=None, til_issue=til_issue_fra_forslag(data, filter_ids))
+        forb.filter_ids = sorted(filter_ids) if filter_ids else None
+        # Et nettselskap med hull i kontrollen kan mangle forslag fordi det ikke
+        # ble sjekket. Da sier fraværet ingenting, og PR-en blir stående.
+        forb.med_hull = sorted(
+            {str(r.get("dso_id")) for liste in ("ufullstendig", "ikke_forslag") for r in data.get(liste, [])}
+        )
+        if self.git is not None:
+            forb.base = self.git.sha(self.base)
+            self.git.hent_grener(self.base_gren)
+            self._krev_hovedgren(forb.base)
+            main_tekst = self.git.fil(forb.base, DSO_RELATIV)
+        else:
+            main_tekst = self.dso_fil.read_text(encoding="utf-8")
+        dato = str(data.get("dato", self.i_dag.isoformat()))
+        for gruppe in grupper(data, filter_ids):
             try:
-                g = self._behandle(gruppe, base, prer, dato)
+                forb.alle_grener.append(gruppe.gren)
+                post = self._planlegg(gruppe, main_tekst, dato)
             except Feil as feil:
-                utfall.til_issue.append(
+                forb.til_issue.append(
                     {"dso_id": gruppe.dso_id, "felt": "sats-pr", "grunn": f"jobben stoppet: {feil}"}
                 )
-                g = Gruppeutfall(gruppe.dso_id, gruppe.gyldig_fra, gruppe.gren, "feil")
-            if isinstance(g, dict):
-                utfall.til_issue.append(g)
                 continue
-            utfall.grupper.append(g)
-            if not self.torrkjoring and base is not None and not g.dekket and g.handling in GRUNN_UTEN_PR:
-                utfall.til_issue.append(
-                    {"dso_id": gruppe.dso_id, "felt": "sats-pr", "grunn": GRUNN_UTEN_PR[g.handling]}
-                )
+            if isinstance(post, dict):
+                forb.til_issue.append(post)
+            else:
+                forb.poster.append(post)
+        return forb
 
-        if base is not None:
-            self._lukk_uten_forslag(prer, alle, data, filter_ids, utfall)
-            self._eskaler(prer, filter_ids, utfall)
-        utfall.dekket = self._dekket(alle, utfall)
-        return utfall
-
-    # -- én gren -----------------------------------------------------------
-
-    def _oppforing(self, dso_id: str) -> dict[str, Any]:
-        return dict(self.dso_list.get(dso_id) or {})
-
-    def _behandle(
-        self, gruppe: Gruppe, base: str | None, prer: list[dict[str, Any]], dato: str
-    ) -> Gruppeutfall | dict[str, Any]:
+    def _planlegg(self, gruppe: Gruppe, main_tekst: str, dato: str) -> Planpost | dict[str, Any]:
         gren = gruppe.gren  # kontrollerer dso_id og gyldig_fra før noe brukes
-        oppforing = self._oppforing(gruppe.dso_id)
-        tilstand = self._tilstand(gren, prer) if base is not None else None
-        robot = tilstand.robot if tilstand else None
+        oppforing = dict(self.dso_list.get(gruppe.dso_id) or {})
+        robot = self._robotcommit(gren) if self.git is not None else None
         # Samme tall som sist: behold fri-nettleie-commiten fra grenen, så
         # kilden i versjonen og dermed filen er den samme.
         sha = robot.fri_nettleie_sha if robot and robot.avtrykk == gruppe.avtrykk else gruppe.sha
         if not SHA_MONSTER.fullmatch(sha):
             raise Feil(f"fri-nettleie-commiten {sha!r} er ikke 40 heksadesimale tegn")
-        forslag = med_sha(gruppe.forslag, sha)
-
-        main_tekst = self.git.fil(base, DSO_RELATIV) if self.git is not None and base else self._dso_tekst()
-        skrevet = self.skriver(forslag, gruppe.dso_id, main_tekst)
+        if self.skriver is None:
+            raise Feil("forberedelsen trenger skriveren")
+        skrevet = self.skriver(med_sha(gruppe.forslag, sha), gruppe.dso_id, main_tekst)
         if skrevet.tekst is None:
             for_haand = skrevet.kode == SKRIVER_FOR_HAAND
             return {
@@ -1187,29 +1325,107 @@ class Satsjobb:
                         "så endringen går ikke rundt"
                     ),
                 }
-
-        tittel = pr_tittel(gruppe, oppforing)
-        tekst = pr_tekst(gruppe, skrevet.rapport, oppforing, self.repo, sha)
-        g = Gruppeutfall(
-            gruppe.dso_id,
-            gruppe.gyldig_fra,
-            gruppe.gren,
-            "plan",
-            tittel=tittel,
-            tekst=tekst,
+        return Planpost(
+            dso_id=gruppe.dso_id,
+            gyldig_fra=gruppe.gyldig_fra,
+            gren=gren,
+            endring=gruppe.endring,
+            avtrykk=gruppe.avtrykk,
+            sha=sha,
+            dso_tekst=skrevet.tekst,
+            tittel=pr_tittel(gruppe, oppforing),
+            tekst=pr_tekst(gruppe, skrevet.rapport, oppforing, self.repo, sha),
+            melding=commit_melding(gruppe, oppforing, sha, _blob_sha(skrevet.tekst)),
+            utkast=gruppe.endring == ENDRING_RETTING and not any(f["tariff_sti"] for f in gruppe.forslag),
             diff=str(skrevet.rapport.get("diff", "")),
         )
-        if tilstand is None or self.git is None or base is None:
-            return g
 
-        robot_dso = self.git.fil(robot.sha, DSO_RELATIV) if robot else None
-        handling = vurder(tilstand, gruppe.avtrykk, robot_dso, skrevet.tekst)
+    # -- publiseringen, med token -----------------------------------------
+
+    def publiser(self, forb: Forberedelse) -> Utfall:
+        utfall = Utfall(aktiv=True, torrkjoring=self.torrkjoring, til_issue=list(forb.til_issue))
+        filter_ids = set(forb.filter_ids) if forb.filter_ids else None
+        prer: list[dict[str, Any]] = []
+        base = forb.base
+        if self.git is not None and self.gh is not None:
+            if base is None or self.git.sha(self.base) != base:
+                raise Feil("planen er laget fra en annen commit enn den publiseringen står på")
+            self.git.hent_grener(self.base_gren)
+            self._krev_hovedgren(base)
+            prer = [
+                p
+                for p in self.gh.pr_liste()
+                if str(p.get("headRefName", "")).startswith(GREN_PREFIKS) and not p.get("isCrossRepository")
+            ]
+        for post in forb.poster:
+            g = Gruppeutfall(
+                post.dso_id,
+                post.gyldig_fra,
+                post.gren,
+                "plan",
+                tittel=post.tittel,
+                tekst=post.tekst,
+                diff=post.diff,
+            )
+            if self.git is not None and self.gh is not None and base is not None:
+                try:
+                    self._publiser_post(g, post, base, prer)
+                except Feil as feil:
+                    utfall.til_issue.append(
+                        {"dso_id": post.dso_id, "felt": "sats-pr", "grunn": f"jobben stoppet: {feil}"}
+                    )
+                    g.handling, g.pr = "feil", None
+                if not self.torrkjoring and not g.dekket and g.handling in GRUNN_UTEN_PR:
+                    utfall.til_issue.append(
+                        {
+                            "dso_id": post.dso_id,
+                            "felt": "sats-pr",
+                            "grunn": GRUNN_UTEN_PR[Handling(g.handling)],
+                        }
+                    )
+            utfall.grupper.append(g)
+
+        if self.git is not None and self.gh is not None and base is not None:
+            self._lukk_uten_forslag(prer, forb, filter_ids, utfall)
+            self._gamle_og_eskalering(prer, filter_ids, utfall)
+        utfall.dekket = self._dekket(forb, utfall)
+        return utfall
+
+    def _publiser_post(self, g: Gruppeutfall, post: Planpost, base: str, prer: list[dict[str, Any]]) -> None:
+        assert self.git is not None
+        tilstand = self._tilstand(post.gren, prer)
+        robot_dso = self.git.fil(tilstand.robot.sha, DSO_RELATIV) if tilstand.robot else None
+        handling = vurder(tilstand, post.avtrykk, robot_dso, post.dso_tekst)
         g.handling = handling.value
         g.pr = int(tilstand.aapen_pr["number"]) if tilstand.aapen_pr else None
-        if self.torrkjoring:
-            return g
-        self._utfor(g, gruppe, oppforing, tilstand, handling, base, skrevet.tekst, sha)
-        return g
+        if not self.torrkjoring:
+            self._utfor(g, post, tilstand, handling, base)
+
+    def _hovedref(self) -> str:
+        assert self.git is not None
+        return f"refs/remotes/{self.git.remote}/{self.base_gren}"
+
+    def _robotcommit(self, gren: str) -> Robotcommit | None:
+        """Jobbens commit på grenen, lett etter bare blant commitene som ikke ligger på hovedgrenen.
+
+        En sats-PR som er merget med rebase eller squash, legger en commit med
+        markørene på main. Den sier ingenting om en annen gren, og regnes ikke
+        med.
+        """
+        assert self.git is not None
+        hode = self.git.fjerngren(gren)
+        if hode is None:
+            return None
+        for commit in self.git.logg(hode, utenom=self._hovedref()):
+            markorer = les_markorer(commit.melding)
+            if MARKOR_AVTRYKK in markorer:
+                ren = (
+                    len(commit.foreldre) == 1
+                    and markorer.get(MARKOR_DSO) == self.git.blob(commit.sha, DSO_RELATIV)
+                    and self.git.endrede_filer(commit.foreldre[0], commit.sha) == [DSO_RELATIV]
+                )
+                return Robotcommit(commit.sha, markorer[MARKOR_AVTRYKK], markorer.get(MARKOR_SHA, ""), ren)
+        return None
 
     def _tilstand(self, gren: str, prer: list[dict[str, Any]]) -> Grentilstand:
         assert self.git is not None
@@ -1218,109 +1434,84 @@ class Satsjobb:
         aapen = next((p for p in for_grenen if p.get("state") == "OPEN"), None)
         if hode is None:
             return Grentilstand(None, None, False, aapen, False)
-        robot = None
-        for commit in self.git.logg(hode):
-            markorer = les_markorer(commit.melding)
-            if MARKOR_AVTRYKK in markorer:
-                ren = (
-                    len(commit.foreldre) == 1
-                    and markorer.get(MARKOR_DSO) == self.git.blob(commit.sha, DSO_RELATIV)
-                    and self.git.endrede_filer(commit.foreldre[0], commit.sha) == [DSO_RELATIV]
-                )
-                robot = Robotcommit(commit.sha, markorer[MARKOR_AVTRYKK], markorer.get(MARKOR_SHA, ""), ren)
-                break
+        robot = self._robotcommit(gren)
         avvist = any(p.get("state") == "CLOSED" and p.get("headRefOid") == hode for p in for_grenen)
         return Grentilstand(hode, robot, robot is not None and robot.sha != hode, aapen, avvist)
 
+    def _eierens_commits(self, tilstand: Grentilstand) -> list[str]:
+        """Commitene eieren har lagt oppå jobbens, uten det som kom inn fra main ved en merge."""
+        assert self.git is not None and tilstand.robot is not None and tilstand.hode is not None
+        return self.git.commits_etter(tilstand.robot.sha, tilstand.hode, utenom=self._hovedref())
+
     def _utfor(
-        self,
-        g: Gruppeutfall,
-        gruppe: Gruppe,
-        oppforing: dict[str, Any],
-        tilstand: Grentilstand,
-        handling: Handling,
-        base: str,
-        ny_tekst: str,
-        sha: str,
+        self, g: Gruppeutfall, post: Planpost, tilstand: Grentilstand, handling: Handling, base: str
     ) -> None:
         assert self.git is not None and self.gh is not None
+        utkast = post.utkast
         if handling in PUSHER:
-            melding = commit_melding(gruppe, oppforing, sha, _blob_sha(ny_tekst))
-            commit = self.git.lag_commit(base, DSO_RELATIV, ny_tekst, melding)
+            commit = self.git.lag_commit(base, DSO_RELATIV, post.dso_tekst, post.melding)
             endret = self.git.endrede_filer(base, commit)
             if endret != [DSO_RELATIV]:
                 raise Feil(f"jobbens commit rører {endret}, bare {DSO_RELATIV} er lov")
             hode = commit
+            eierens: list[str] = []
+            if (
+                tilstand.robot is not None
+                and tilstand.hode is not None
+                and tilstand.hode != tilstand.robot.sha
+            ):
+                eierens = self._eierens_commits(tilstand)
             if handling == Handling.FLYTT:
-                assert tilstand.robot is not None and tilstand.hode is not None
-                flyttet = self.git.plukk(self.git.commits_etter(tilstand.robot.sha, tilstand.hode), commit)
+                flyttet = self.git.plukk(eierens, commit)
                 if flyttet is None:
                     g.handling = Handling.FLYTT_KONFLIKT.value
                     return
                 hode = flyttet
-            self.git.push(hode, gruppe.gren, tilstand.hode)
+            forrige = None
+            if handling == Handling.NULLSTILL and tilstand.hode is not None:
+                # Eierens arbeid forsvinner fra PR-grenen. Det tas vare på i en egen gren.
+                forrige = grennavn(post.dso_id, post.gyldig_fra).replace(GREN_PREFIKS, FORRIGE_PREFIKS, 1)
+                self.git.tving(tilstand.hode, forrige)
+            self.git.push(hode, post.gren, tilstand.hode)
             if g.pr is None:
-                g.pr = self.gh.opprett(
-                    gruppe.gren,
-                    self.base_gren,
-                    g.tittel,
-                    g.tekst,
-                    utkast=gruppe.endring == ENDRING_RETTING,
-                )
-            else:
-                self.gh.rediger(g.pr, g.tittel, g.tekst)
-                if handling == Handling.NULLSTILL:
-                    self.gh.kommenter(
-                        g.pr,
-                        "Tallene i forslaget er endret siden forrige kjøring, så grenen er laget på nytt fra "
-                        f"main og kontrollen må gjøres på nytt. Det som sto i grenen før, ligger på "
-                        f"{tilstand.hode}.",
-                    )
+                g.pr = self.gh.opprett(post.gren, self.base_gren, post.tittel, post.tekst, utkast=utkast)
+                return
+            samme_tall = tilstand.robot is not None and tilstand.robot.avtrykk == post.avtrykk
+            gammel_tekst = str((tilstand.aapen_pr or {}).get("body") or "")
+            # Kryssene i sjekklisten gjelder tallene. Er tallene de samme, står de.
+            ny_tekst = bevar_kryss(gammel_tekst, post.tekst) if samme_tall else post.tekst
+            if (post.tittel, ny_tekst) != (str((tilstand.aapen_pr or {}).get("title") or ""), gammel_tekst):
+                self.gh.rediger(g.pr, post.tittel, ny_tekst)
+            if not samme_tall and handling in (Handling.NULLSTILL, Handling.OPPDATER):
+                self.gh.kommenter(g.pr, nullstillingskommentar(tilstand, forrige, eierens))
         elif g.pr is None and handling == Handling.UENDRET:
             # Grenen står, men PR-en mangler (for eksempel merget uten at forslaget forsvant).
-            g.pr = self.gh.opprett(
-                gruppe.gren,
-                self.base_gren,
-                g.tittel,
-                g.tekst,
-                utkast=gruppe.endring == ENDRING_RETTING,
-            )
+            g.pr = self.gh.opprett(post.gren, self.base_gren, post.tittel, post.tekst, utkast=utkast)
 
     def _krev_hovedgren(self, base: str) -> None:
         """PR-ene går mot hovedgrenen. En base utenfor den ville tatt med commits som aldri har vært der."""
         assert self.git is not None
-        hoved = f"refs/remotes/{self.git.remote}/{self.base_gren}"
-        if not self.git.er_forfar(base, hoved):
+        if not self.git.er_forfar(base, self._hovedref()):
             raise Feil(
                 f"basen {base[:12]} ligger ikke på {self.base_gren}. Kjør jobben fra {self.base_gren}."
             )
 
-    # -- PR-er uten forslag og eskalering ---------------------------------
+    # -- PR-er uten forslag, gamle PR-er og eskalering ---------------------
 
     def _lukk_uten_forslag(
-        self,
-        prer: list[dict[str, Any]],
-        alle: list[Gruppe],
-        data: dict[str, Any],
-        filter_ids: set[str] | None,
-        utfall: Utfall,
+        self, prer: list[dict[str, Any]], forb: Forberedelse, filter_ids: set[str] | None, utfall: Utfall
     ) -> None:
         assert self.git is not None and self.gh is not None
-        aktive = {g.gren for g in alle}
-        # Et nettselskap med hull i kontrollen kan mangle forslag fordi det ikke
-        # ble sjekket. Da sier fraværet ingenting, og PR-en blir stående.
-        med_hull = {
-            r.get("dso_id") for liste in ("ufullstendig", "ikke_forslag") for r in data.get(liste, [])
-        }
+        aktive = set(forb.alle_grener)
         for pr in prer:
             gren = str(pr["headRefName"])
             if pr.get("state") != "OPEN" or gren in aktive:
                 continue
-            dso_id = gren.removeprefix(GREN_PREFIKS).split("/", 1)[0]
+            dso_id = _dso_fra_gren(gren)
             if filter_ids and dso_id not in filter_ids:
                 continue
             rad = {"dso_id": dso_id, "gren": gren, "pr": pr["number"]}
-            if dso_id in med_hull:
+            if dso_id in forb.med_hull:
                 utfall.beholdt.append({**rad, "grunn": "nettselskapet ble ikke kontrollert uten hull"})
                 continue
             tilstand = self._tilstand(gren, prer)
@@ -1339,18 +1530,23 @@ class Satsjobb:
                 self.git.slett(gren, tilstand.hode)
             utfall.lukket.append(rad)
 
-    def _eskaler(self, prer: list[dict[str, Any]], filter_ids: set[str] | None, utfall: Utfall) -> None:
+    def _gamle_og_eskalering(
+        self, prer: list[dict[str, Any]], filter_ids: set[str] | None, utfall: Utfall
+    ) -> None:
+        """Åpne sats-PR-er eldre enn grensen: listes hver kjøring, og får etikett og kommentar første gang."""
         assert self.gh is not None
         for pr in prer:
             if pr.get("state") != "OPEN":
                 continue
-            dso_id = str(pr["headRefName"]).removeprefix(GREN_PREFIKS).split("/", 1)[0]
-            if filter_ids and dso_id not in filter_ids:
+            gren = str(pr["headRefName"])
+            if filter_ids and _dso_fra_gren(gren) not in filter_ids:
                 continue
-            etiketter = {e.get("name") for e in pr.get("labels", [])}
             opprettet = datetime.fromisoformat(str(pr["createdAt"]).replace("Z", "+00:00")).date()
             dager = (self.i_dag - opprettet).days
-            if ETIKETT_ESKALERT in etiketter or dager < self.eskaler_etter_dager:
+            if dager < self.eskaler_etter_dager:
+                continue
+            utfall.gamle.append({"pr": int(pr["number"]), "gren": gren, "dager": dager})
+            if ETIKETT_ESKALERT in {e.get("name") for e in pr.get("labels", [])}:
                 continue
             utfall.eskalert.append(int(pr["number"]))
             if self.torrkjoring:
@@ -1360,17 +1556,41 @@ class Satsjobb:
             self.gh.kommenter(
                 int(pr["number"]),
                 f"{hvem}sats-PR-en har stått åpen i {dager} dager. Satsen når ikke brukerne før den er "
-                "kontrollert, merget og sluppet. Er avviket villet, lukk PR-en og før det opp i KJENTE_AVVIK.",
+                "kontrollert, merget og sluppet. Den ukentlige jobben ender rød til PR-en er merget eller "
+                "lukket. Er avviket villet, lukk PR-en og før det opp i KJENTE_AVVIK.",
             )
 
-    def _dekket(self, alle: list[Gruppe], utfall: Utfall) -> list[str]:
+    def _dekket(self, forb: Forberedelse, utfall: Utfall) -> list[str]:
         """Nettselskapene der hvert forslag har en åpen PR og ingenting står igjen til issue-flyten."""
         i_issue = {r.get("dso_id") for r in utfall.til_issue}
         per_dso: dict[str, list[bool]] = {}
         for g in utfall.grupper:
             per_dso.setdefault(g.dso_id, []).append(g.dekket)
-        med_forslag = {g.dso_id for g in alle}
+        med_forslag = {_dso_fra_gren(g) for g in forb.alle_grener}
         return sorted(d for d in med_forslag if d not in i_issue and per_dso.get(d) and all(per_dso[d]))
+
+
+def nullstillingskommentar(tilstand: Grentilstand, forrige: str | None, eierens: list[str]) -> str:
+    """Kommentaren når tallene er endret: hva som skjedde, og hvordan det gamle hentes tilbake."""
+    deler = [
+        "Tallene i forslaget er endret siden forrige kjøring, så grenen er laget på nytt fra main, og "
+        "kontrollen må gjøres på nytt. Kryssene i sjekklisten er tatt bort av samme grunn."
+    ]
+    if forrige and tilstand.hode:
+        deler.append(
+            f"Det som sto i grenen før, ligger på commit {tilstand.hode} og på grenen `{forrige}`. "
+            f"Hent det med `git fetch origin {forrige}`."
+        )
+        if eierens:
+            deler.append(
+                "Endringene som var gjort i grenen, legges tilbake oppå den nye med "
+                f"`git cherry-pick {' '.join(eierens)}`, og tallene må da leses mot prislisten igjen."
+            )
+        else:
+            deler.append(
+                f"Endringene lå i selve commiten. `git diff HEAD {tilstand.hode} -- {DSO_RELATIV}` viser dem."
+            )
+    return "\n\n".join(deler)
 
 
 def _blob_sha(tekst: str) -> str:
@@ -1409,8 +1629,15 @@ def sammendrag(utfall: Utfall) -> str:
                     for r in rader
                 )
             )
+    if utfall.gamle:
+        deler.append(
+            "Sats-PR-er som har stått åpne lenger enn grensen. Jobben ender rød til de er merget eller lukket:\n"
+            + "\n".join(f"- #{r['pr']} {kode(r['gren'])}, {r['dager']} dager" for r in utfall.gamle)
+        )
     if utfall.eskalert:
-        deler.append("Eskalert etter lang tid åpen: " + ", ".join(f"#{n}" for n in utfall.eskalert))
+        deler.append(
+            "Eskalert for første gang i denne kjøringen: " + ", ".join(f"#{n}" for n in utfall.eskalert)
+        )
     if utfall.til_issue:
         deler.append(issue_tekst(utfall))
     if utfall.torrkjoring:
@@ -1457,6 +1684,8 @@ def skriv_utdata(utfall: Utfall, args: argparse.Namespace) -> None:
         with open(sti, "a", encoding="utf-8") as ut:
             ut.write(f"aktiv={'true' if utfall.aktiv else 'false'}\n")
             ut.write(f"dekket={','.join(utfall.dekket)}\n")
+            gamle = " ".join("#" + str(r["pr"]) for r in utfall.gamle)
+            ut.write(f"gamle_prer={gamle}\n")
 
 
 def _last_dso_list() -> dict[str, Any]:
@@ -1466,9 +1695,26 @@ def _last_dso_list() -> dict[str, Any]:
     return dict(sjekk.DSO_LIST)
 
 
+TOKENVARIABLER = ("GH_TOKEN", "GITHUB_TOKEN", "SATS_PR_TOKEN", "GH_ENTERPRISE_TOKEN")
+PLANFIL = "plan.json"
+
+
 def lag_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--forslag", type=Path, required=True, help="JSON fra satsforslag.py")
+    fase = p.add_mutually_exclusive_group()
+    fase.add_argument(
+        "--forbered",
+        type=Path,
+        metavar="MAPPE",
+        help="bare forberedelsen: skriv planen til MAPPE/plan.json. Kjører uten token og nekter med det.",
+    )
+    fase.add_argument(
+        "--publiser",
+        type=Path,
+        metavar="MAPPE",
+        help="bare publiseringen: les MAPPE/plan.json og push, opprett, endre og lukk. Kjører ikke skriveren.",
+    )
+    p.add_argument("--forslag", type=Path, help="JSON fra satsforslag.py. Kreves uten --publiser")
     p.add_argument("--mappe", type=Path, help="tariffer/ i klonen av fri-nettleie, for rundturen")
     p.add_argument("--repo", help="eier/navn på GitHub. Kreves uten --dry-run")
     p.add_argument("--base", default="HEAD", help="commiten grenene lages fra (default: HEAD)")
@@ -1489,31 +1735,57 @@ def lag_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _bruksfeil(args: argparse.Namespace) -> str | None:
+    if args.repo is not None and not REPO_MONSTER.fullmatch(args.repo):
+        return f"--repo må være eier/navn, ikke {args.repo!r}"
+    if args.publiser is not None:
+        if args.forslag is not None or args.mappe is not None:
+            return "--publiser leser bare planen. --forslag og --mappe hører til forberedelsen"
+        if not args.repo:
+            return "--publiser krever --repo"
+        return None
+    if args.forslag is None:
+        return "--forslag kreves"
+    if args.forbered is not None:
+        tokens = [navn for navn in TOKENVARIABLER if os.environ.get(navn)]
+        if tokens:
+            return f"forberedelsen skal kjøre uten token, men {', '.join(tokens)} er satt"
+        return None
+    if not args.dry_run and not args.repo:
+        return "--repo kreves uten --dry-run"
+    if not args.dry_run and args.mappe is None:
+        return "--mappe kreves uten --dry-run, for rundturen"
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     args = lag_parser().parse_args(argv)
+    if feil := _bruksfeil(args):
+        print(f"[!] {feil}", file=sys.stderr)
+        return EXIT_BRUK
     filter_ids = {d.strip() for d in args.dso.split(",") if d.strip()} if args.dso else None
-    if args.repo is not None and not REPO_MONSTER.fullmatch(args.repo):
-        print(f"[!] --repo må være eier/navn, ikke {args.repo!r}", file=sys.stderr)
-        return EXIT_BRUK
-    if not args.dry_run and not args.repo:
-        print("[!] --repo kreves uten --dry-run", file=sys.stderr)
-        return EXIT_BRUK
-    if not args.dry_run and args.mappe is None:
-        print("[!] --mappe kreves uten --dry-run, for rundturen", file=sys.stderr)
-        return EXIT_BRUK
+    data: dict[str, Any] = {}
+    forb: Forberedelse | None = None
     try:
-        data = json.loads(args.forslag.read_text(encoding="utf-8"))
+        if args.publiser is not None:
+            forb = Forberedelse.fra_json(json.loads((args.publiser / PLANFIL).read_text(encoding="utf-8")))
+        else:
+            data = json.loads(args.forslag.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as feil:
-        print(f"[!] kan ikke lese {args.forslag}: {feil}", file=sys.stderr)
+        print(f"[!] kan ikke lese planen eller forslagene: {feil}", file=sys.stderr)
+        return EXIT_BRUK
+    except Feil as feil:
+        print(f"[!] {feil}", file=sys.stderr)
         return EXIT_BRUK
 
-    if not args.dry_run and not os.environ.get("GH_TOKEN"):
+    skal_skrive = args.forbered is None and not args.dry_run
+    if skal_skrive and not os.environ.get("GH_TOKEN"):
         utfall = Utfall(
             aktiv=False,
             torrkjoring=False,
             melding=(
-                "Hemmeligheten SATS_PR_TOKEN finnes ikke, så sats-PR-er lages ikke. Issue-flyten går som før. "
-                "Oppsettet står i docs/contributing.md under «Tokenet til sats-PR-ene»."
+                "Tokenet til sats-PR-ene mangler (GitHub-appen er ikke satt opp), så sats-PR-er lages ikke. "
+                "Issue-flyten går som før. Oppsettet står i docs/contributing.md under «Appen til sats-PR-ene»."
             ),
         )
         print(f"::notice::{utfall.melding}")
@@ -1523,10 +1795,10 @@ def main(argv: list[str] | None = None) -> int:
     med_github = args.repo is not None
     jobb = Satsjobb(
         git=Git(REPO_ROOT) if med_github else None,
-        gh=Gh(args.repo, bare_les=args.dry_run) if med_github else None,
-        skriver=SkriverCli(),
-        rundtur=RundturCli() if args.mappe else None,
-        dso_list=_last_dso_list(),
+        gh=Gh(args.repo, bare_les=args.dry_run) if med_github and args.forbered is None else None,
+        skriver=SkriverCli() if args.publiser is None else None,
+        rundtur=RundturCli() if args.mappe and args.publiser is None else None,
+        dso_list=_last_dso_list() if args.publiser is None else {},
         repo=args.repo or STANDARD_REPO,
         base=args.base,
         base_gren=args.base_gren,
@@ -1537,7 +1809,18 @@ def main(argv: list[str] | None = None) -> int:
         dso_fil=args.dso_fil,
     )
     try:
-        utfall = jobb.kjor(data, filter_ids)
+        if args.forbered is not None:
+            forb = jobb.forbered(data, filter_ids)
+            args.forbered.mkdir(parents=True, exist_ok=True)
+            (args.forbered / PLANFIL).write_text(
+                json.dumps(forb.til_json(), indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            print(
+                f"Planen har {len(forb.poster)} gren(er) og {len(forb.til_issue)} rad(er) til issue-flyten."
+            )
+            return EXIT_OK
+        utfall = jobb.publiser(forb) if forb is not None else jobb.kjor(data, filter_ids)
     except Feil as feil:
         print(f"[!] {feil}", file=sys.stderr)
         return EXIT_FEIL

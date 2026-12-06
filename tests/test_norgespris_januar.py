@@ -6,13 +6,38 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from stromkalkulator.avregning import OSLO
 from stromkalkulator.const import get_mva_sats
+from stromkalkulator.dso import DSO_LIST
 from stromkalkulator.norgespris_avtale import CONF_NORGESPRIS_AVTALER
 
-from tests.conftest import _make_entry, _make_hass, _run_update
+from tests.conftest import _make_entry as _conftest_entry
+from tests.conftest import _make_hass, _run_update
 
 NYTTAAR = datetime(2027, 1, 1, tzinfo=OSLO)
 BEKREFTET = datetime(2027, 1, 16, 10, tzinfo=OSLO)
 FEBRUAR = datetime(2027, 2, 1, 1, tzinfo=OSLO)
+
+# Testene går over nyttår 2027 og skal ikke avhenge av hvilken tariff et ekte
+# nettselskap har da. Satsene er valgt for testen og finnes ikke hos noe
+# nettselskap.
+TESTNETT = "testnett_januar"
+TESTNETT_OPPFORING = {
+    "name": "Testnett Januar",
+    "prisomrade": "NO5",
+    "supported": True,
+    "energiledd_dag_eks_mva": 0.30,
+    "energiledd_natt_eks_mva": 0.20,
+    "url": "",
+    "kapasitetstrinn": [(2, 100), (5, 200), (10, 300), (float("inf"), 500)],
+}
+
+
+@pytest.fixture(autouse=True)
+def _testnett(monkeypatch):
+    monkeypatch.setitem(DSO_LIST, TESTNETT, TESTNETT_OPPFORING)
+
+
+def _make_entry(**kwargs):
+    return _conftest_entry(dso_id=TESTNETT, **kwargs)
 
 
 @pytest.fixture
@@ -50,7 +75,11 @@ def prissats(coord_module, monkeypatch):
 
 def _lag(coord, entry, naa=NYTTAAR, spot=2.0):
     coord.dt_util.now.return_value = naa
-    return coord.NettleieCoordinator(_make_hass(power_w=6000, spot_price=spot), entry)
+    coordinator = coord.NettleieCoordinator(_make_hass(power_w=6000, spot_price=spot), entry)
+    # Et ukjent nettselskap faller stille tilbake til standardnettet, og da
+    # ville testene lest et ekte nettselskap igjen.
+    assert coordinator.dso is TESTNETT_OPPFORING
+    return coordinator
 
 
 def _avtale(entry, start=NYTTAAR):

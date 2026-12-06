@@ -20,6 +20,7 @@ import importlib
 import sys
 from datetime import datetime, timedelta
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -81,10 +82,13 @@ _coord_module = _load_coordinator_module()
 NettleieCoordinator = _coord_module.NettleieCoordinator
 DailyMaxEntry = _coord_module.DailyMaxEntry
 
-# BKK kapasitetstrinn 2026 - speiler DSO_LIST["bkk"]["kapasitetstrinn"].
-# Beholdes for differential-tester (_alt_kapasitetsledd) og som referanse
-# i Hypothesis-strategier.
-BKK_KAPASITETSTRINN: list[tuple[float, int]] = [
+# Referansenettet er BKKs tariff for 2026, frosset her. Testene prøver
+# coordinatorens regler for dagtariff, kapasitetstrinn og toppdøgn, ikke
+# katalogens tall. Leste de det ekte BKK, ville en ny tariffversjon (fra 2027 har
+# BKK dagtariff 08-20) felle dem uten at noen regel var brutt.
+REFERANSE_DSO = "testnett_bkk_2026"
+REFERANSE_HELLIGDAGER_EKSTRA = ["12-24", "12-31"]
+REFERANSE_KAPASITETSTRINN: list[tuple[float, int]] = [
     (2, 155),
     (5, 250),
     (10, 415),
@@ -96,9 +100,28 @@ BKK_KAPASITETSTRINN: list[tuple[float, int]] = [
     (100, 3500),
     (float("inf"), 6900),
 ]
+REFERANSE_OPPFORING = {
+    "name": "Testnett BKK 2026",
+    "prisomrade": "NO5",
+    "supported": True,
+    "energiledd_dag_eks_mva": 0.2877,
+    "energiledd_natt_eks_mva": 0.105,
+    "url": "",
+    "helligdager_ekstra": REFERANSE_HELLIGDAGER_EKSTRA,
+    "kapasitetstrinn": REFERANSE_KAPASITETSTRINN,
+}
 
 
-def _make_coordinator(dso_id: str = "bkk") -> NettleieCoordinator:
+@pytest.fixture(scope="module", autouse=True)
+def _referansenett():
+    # Modulskop, fordi coordinatoren under bygges én gang og gjenbrukes av
+    # Hypothesis-eksemplene.
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setitem(DSO_LIST, REFERANSE_DSO, REFERANSE_OPPFORING)
+        yield
+
+
+def _make_coordinator(dso_id: str = REFERANSE_DSO) -> NettleieCoordinator:
     """Bygg en ekte NettleieCoordinator for bruk som oracle i Hypothesis-tester.
 
     Bruker conftest sine standard mock-helpers. Coordinator-en er ferdig
@@ -131,25 +154,30 @@ def _avg_top_3_via_coordinator(coordinator: NettleieCoordinator, daily_max: dict
 # conftest sin autouse-fixture (_patch_update_coordinator) har rukket å erstatte
 # DataUpdateCoordinator-MagicMock med en ekte base. Hypothesis kjører 10000
 # ganger per test, så vi unngår å bygge en ny coordinator per eksempel.
-_BKK_COORDINATOR_CACHE: NettleieCoordinator | None = None
+_REFERANSE_COORDINATOR_CACHE: NettleieCoordinator | None = None
 
 
-def _bkk_coordinator() -> NettleieCoordinator:
-    """Returner cached BKK-coordinator, bygg ved første kall."""
-    global _BKK_COORDINATOR_CACHE
-    if _BKK_COORDINATOR_CACHE is None:
-        _BKK_COORDINATOR_CACHE = _make_coordinator("bkk")
-    return _BKK_COORDINATOR_CACHE
+def _referanse_coordinator() -> NettleieCoordinator:
+    """Returner cached coordinator for referansenettet, bygg ved første kall."""
+    global _REFERANSE_COORDINATOR_CACHE
+    if _REFERANSE_COORDINATOR_CACHE is None:
+        coordinator = _make_coordinator(REFERANSE_DSO)
+        # Et ukjent nettselskap faller stille tilbake til standardnettet. Uten
+        # denne sjekken ville en oppføring lagt i feil katalog gitt tester mot
+        # det ekte BKK igjen.
+        assert coordinator.dso is REFERANSE_OPPFORING
+        _REFERANSE_COORDINATOR_CACHE = coordinator
+    return _REFERANSE_COORDINATOR_CACHE
 
 
 def _is_day_rate(dt: datetime) -> bool:
     """Oracle: ekte coordinator._is_day_rate fra produksjonskoden."""
-    return _bkk_coordinator()._is_day_rate(dt)
+    return _referanse_coordinator()._is_day_rate(dt)
 
 
-def _get_kapasitetsledd_bkk(power: float) -> tuple[int, int, str]:
-    """Oracle: ekte coordinator._get_kapasitetsledd for BKK-kapasitetstrinn."""
-    return _bkk_coordinator()._get_kapasitetsledd(power)
+def _get_kapasitetsledd_referanse(power: float) -> tuple[int, int, str]:
+    """Oracle: ekte coordinator._get_kapasitetsledd for referansenettets trinn."""
+    return _referanse_coordinator()._get_kapasitetsledd(power)
 
 
 def _calculate_stromstotte(spot_price: float) -> float:
@@ -176,9 +204,9 @@ HEAVY = settings(max_examples=1000, deadline=None)
 @HEAVY
 def test_kapasitetstrinn_always_returns_valid_tier(power: float) -> None:
     """Any non-negative power value must map to a valid tier."""
-    price, tier, range_str = _get_kapasitetsledd_bkk(power)
+    price, tier, range_str = _get_kapasitetsledd_referanse(power)
     assert price > 0
-    assert 1 <= tier <= len(BKK_KAPASITETSTRINN)
+    assert 1 <= tier <= len(REFERANSE_KAPASITETSTRINN)
     assert "kW" in range_str
 
 
@@ -189,8 +217,8 @@ def test_kapasitetstrinn_always_returns_valid_tier(power: float) -> None:
 @HEAVY
 def test_kapasitetstrinn_monotonic(a: float, b: float) -> None:
     """Higher power must never give a lower price (monotonicity)."""
-    price_a, _, _ = _get_kapasitetsledd_bkk(a)
-    price_b, _, _ = _get_kapasitetsledd_bkk(b)
+    price_a, _, _ = _get_kapasitetsledd_referanse(a)
+    price_b, _, _ = _get_kapasitetsledd_referanse(b)
     if a <= b:
         assert price_a <= price_b
     else:
@@ -201,12 +229,12 @@ def test_kapasitetstrinn_monotonic(a: float, b: float) -> None:
 @HEAVY
 def test_kapasitetstrinn_tier_matches_range_string(power: float) -> None:
     """The range string must describe the tier the power falls into."""
-    _price, tier, range_str = _get_kapasitetsledd_bkk(power)
+    _price, tier, range_str = _get_kapasitetsledd_referanse(power)
     # Range string should contain "kW"
     assert "kW" in range_str
     # If it starts with ">", it's the last tier
     if range_str.startswith(">"):
-        assert tier == len(BKK_KAPASITETSTRINN)
+        assert tier == len(REFERANSE_KAPASITETSTRINN)
     else:
         # Should contain a dash separator
         assert "-" in range_str
@@ -219,8 +247,8 @@ def test_kapasitetstrinn_tier_matches_range_string(power: float) -> None:
 @HEAVY
 def test_kapasitetstrinn_adding_power_never_decreases_price(power: float, offset: float) -> None:
     """Adding any positive amount of power must never decrease the price."""
-    price_before, _, _ = _get_kapasitetsledd_bkk(power)
-    price_after, _, _ = _get_kapasitetsledd_bkk(power + offset)
+    price_before, _, _ = _get_kapasitetsledd_referanse(power)
+    price_after, _, _ = _get_kapasitetsledd_referanse(power + offset)
     assert price_after >= price_before
 
 
@@ -238,7 +266,7 @@ def test_kapasitetstrinn_adding_power_never_decreases_price(power: float, offset
 def test_avg_top3_bounded_by_max(values: list[float]) -> None:
     """Average of top 3 can never exceed the maximum value."""
     daily_max = {f"2026-01-{i + 1:02d}": v for i, v in enumerate(values)}
-    avg = _avg_top_3_via_coordinator(_bkk_coordinator(), daily_max)
+    avg = _avg_top_3_via_coordinator(_referanse_coordinator(), daily_max)
     assert avg <= max(values) + 1e-10
     assert avg >= 0
 
@@ -254,7 +282,7 @@ def test_avg_top3_bounded_by_max(values: list[float]) -> None:
 def test_avg_top3_between_min_and_max_of_top3(values: list[float]) -> None:
     """Average must lie between the min and max of the top 3 values."""
     daily_max = {f"2026-01-{i + 1:02d}": v for i, v in enumerate(values)}
-    avg = _avg_top_3_via_coordinator(_bkk_coordinator(), daily_max)
+    avg = _avg_top_3_via_coordinator(_referanse_coordinator(), daily_max)
     top3 = sorted(values, reverse=True)[:3]
     assert avg >= min(top3) - 1e-10
     assert avg <= max(top3) + 1e-10
@@ -271,11 +299,11 @@ def test_avg_top3_between_min_and_max_of_top3(values: list[float]) -> None:
 def test_avg_top3_ignores_low_values(values: list[float]) -> None:
     """Adding a value below the min of top 3 must not change the average."""
     daily_max = {f"2026-01-{i + 1:02d}": v for i, v in enumerate(values)}
-    avg_before = _avg_top_3_via_coordinator(_bkk_coordinator(), daily_max)
+    avg_before = _avg_top_3_via_coordinator(_referanse_coordinator(), daily_max)
     top3 = sorted(values, reverse=True)[:3]
     if min(top3) > 0:
         daily_max["2026-02-01"] = 0.0
-        avg_after = _avg_top_3_via_coordinator(_bkk_coordinator(), daily_max)
+        avg_after = _avg_top_3_via_coordinator(_referanse_coordinator(), daily_max)
         assert abs(avg_after - avg_before) < 1e-10
 
 
@@ -295,9 +323,9 @@ def test_avg_top3_adding_value_never_decreases_when_3_plus(values: list[float], 
     the denominator grows. This invariant only holds once we have 3+ values.
     """
     daily_max = {f"2026-01-{i + 1:02d}": v for i, v in enumerate(values)}
-    avg_before = _avg_top_3_via_coordinator(_bkk_coordinator(), daily_max)
+    avg_before = _avg_top_3_via_coordinator(_referanse_coordinator(), daily_max)
     daily_max["2026-02-01"] = extra
-    avg_after = _avg_top_3_via_coordinator(_bkk_coordinator(), daily_max)
+    avg_after = _avg_top_3_via_coordinator(_referanse_coordinator(), daily_max)
     assert avg_after >= avg_before - 1e-10
 
 
@@ -401,8 +429,8 @@ def test_exhaustive_every_hour_of_2026() -> None:
     for mm_dd in HELLIGDAGER_FASTE:
         m, d = map(int, mm_dd.split("-"))
         holidays.add((m, d))
-    # DSO-spesifikke ekstra "helligdager" (BKK behandler 24.12 og 31.12 som lavtariff)
-    for mm_dd in DSO_LIST["bkk"].get("helligdager_ekstra", []):
+    # DSO-spesifikke ekstra "helligdager" (BKK behandlet 24.12 og 31.12 som lavtariff i 2026)
+    for mm_dd in REFERANSE_HELLIGDAGER_EKSTRA:
         m, d = map(int, mm_dd.split("-"))
         holidays.add((m, d))
     # Moving holidays for 2026
@@ -491,11 +519,11 @@ def test_exhaustive_every_boundary_of_every_kapasitetstrinn() -> None:
 def test_terskel_inkludert_true_boundary_goes_to_higher_tier() -> None:
     """DSO med terskel_inkludert=True (default): eksakt grensetreff -> høyere trinn.
 
-    BKK er referanse-DSO med terskel_inkludert=True. Snitt på nøyaktig 5,0 kW
+    Referansenettet har terskel_inkludert=True. Snitt på nøyaktig 5,0 kW
     (grensen mellom trinn 2 og 3) skal gi trinn 3-prisen.
     """
-    coord = _make_coordinator("bkk")
-    # Finn en endelig grense i BKK-trinnene og verifiser at eksakt treff = trinnet over.
+    coord = _make_coordinator()
+    # Finn en endelig grense i trinnene og verifiser at eksakt treff = trinnet over.
     trinn = coord.kapasitetstrinn
     threshold, _ = trinn[1]  # andre trinn-grense
     price_at, _, _ = coord._get_kapasitetsledd(threshold)
@@ -560,10 +588,10 @@ def _alt_is_day_rate(dt: datetime) -> bool:
 
     # Check holidays - completely different approach: parse into tuples
     fixed = {(int(h[:2]), int(h[3:])) for h in HELLIGDAGER_FASTE}
-    # Inkluder BKKs DSO-spesifikke ekstra (24.12, 31.12) siden _is_day_rate
-    # går mot BKK-coordinator.
-    bkk_extra = {(int(h[:2]), int(h[3:])) for h in DSO_LIST["bkk"].get("helligdager_ekstra", [])}
-    if (dt.month, dt.day) in fixed or (dt.month, dt.day) in bkk_extra:
+    # Inkluder referansenettets ekstra (24.12, 31.12) siden _is_day_rate
+    # går mot coordinatoren for det nettet.
+    ekstra = {(int(h[:2]), int(h[3:])) for h in REFERANSE_HELLIGDAGER_EKSTRA}
+    if (dt.month, dt.day) in fixed or (dt.month, dt.day) in ekstra:
         return False
 
     moving = set()
@@ -595,8 +623,8 @@ def _alt_kapasitetsledd(avg_power: float, trinn: list) -> int:
 @HEAVY
 def test_differential_kapasitetsledd_two_implementations(power: float) -> None:
     """Two independent kapasitetsledd implementations must agree on price."""
-    price1, _, _ = _get_kapasitetsledd_bkk(power)
-    price2 = _alt_kapasitetsledd(power, BKK_KAPASITETSTRINN)
+    price1, _, _ = _get_kapasitetsledd_referanse(power)
+    price2 = _alt_kapasitetsledd(power, REFERANSE_KAPASITETSTRINN)
     assert price1 == price2, f"At {power} kW: {price1} vs {price2}"
 
 
@@ -624,6 +652,6 @@ def _alt_avg_top3(daily_max: dict[str, float]) -> float:
 def test_differential_avg_top3_two_implementations(values: list[float]) -> None:
     """Two independent top-3 average implementations must agree."""
     daily_max = {f"2026-01-{i + 1:02d}": v for i, v in enumerate(values)}
-    result1 = _avg_top_3_via_coordinator(_bkk_coordinator(), daily_max)
+    result1 = _avg_top_3_via_coordinator(_referanse_coordinator(), daily_max)
     result2 = _alt_avg_top3(daily_max)
     assert abs(result1 - result2) < 1e-10, f"Implementations disagree: {result1} vs {result2} for {values}"

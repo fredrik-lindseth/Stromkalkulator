@@ -132,7 +132,10 @@ _TARIFFMODUSTEKST: Final[dict[str, str]] = {
 
 
 def lag_fakturarapport(data: Mapping[str, Any] | None, entry_data: Mapping[str, Any], versjon: str) -> str:
-    """Hele varselteksten: overskrift, instruks og rapporten i en kodeblokk."""
+    """Hele varselteksten: overskrift, instruks og rapporten i en kodeblokk.
+
+    Uten lukket måned er varselet bare én setning som sier det.
+    """
     data = data or {}
     maaned = data.get("previous_month_name")
     if not maaned:

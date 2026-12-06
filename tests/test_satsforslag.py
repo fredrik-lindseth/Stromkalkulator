@@ -34,7 +34,30 @@ SHA = "42d18e8dc4bda4c38faf2ecff1ba6129c7712363"
 DESEMBER = date(2026, 12, 5)
 I_DAG = date(2026, 12, 5)
 
-# Stemmer med utsnittene på 2026-12-05.
+# BKKs tariff fra 2027-01-01 i utsnittet, regnet om til katalogens enheter.
+BKK_2027: dict = {
+    "gyldig_fra": "2027-01-01",
+    "kilde": "https://example.invalid/bkk-2027",
+    "energiledd_dag_eks_mva": 0.3968,
+    "energiledd_natt_eks_mva": 0.1568,
+    # Høylast 8-19 på virkedager er dag fra 08 til 20, helg og helligdager natt.
+    "dag_start_time": 8,
+    "dag_slutt_time": 20,
+    "kapasitetstrinn": [
+        (2, 200),
+        (5, 325),
+        (10, 550),
+        (15, 1000),
+        (20, 1350),
+        (25, 1700),
+        (50, 2050),
+        (75, 3975),
+        (100, 5950),
+        (float("inf"), 9000),
+    ],
+}
+
+# Stemmer med utsnittene på 2026-12-05, også med BKKs kommende tariff.
 KATALOG: dict = {
     "bkk": {
         "name": "BKK",
@@ -55,6 +78,7 @@ KATALOG: dict = {
             (100, 3500),
             (float("inf"), 6900),
         ],
+        "tariffversjoner": [BKK_2027],
     },
     "alut": {
         "name": "Alut",
@@ -182,6 +206,9 @@ class TestForslag:
                 "https://www.bkk.no/nettleiepriser/priser-privatkunder",
                 "https://www.bkk.no/alt-om-nettleie/nettleie-for-bedriftskunder",
             ],
+            "tariff_sti": [],
+            "endring": "retting",
+            "tidsregel": None,
             "felt": [
                 {
                     "sti": ["energiledd_dag_eks_mva"],
@@ -193,6 +220,8 @@ class TestForslag:
                     "omregning": sjekk.OMREGNING_ORE,
                     "omregnet": False,
                     "mva_sats": None,
+                    "merknad": None,
+                    "gammel_er_standard": False,
                 }
             ],
         }
@@ -211,6 +240,7 @@ class TestForslag:
 
     def test_kommende_tariff_regnes_om_med_mva(self, katalog):
         """BKK fra 2027: nye satser i hvert felt, fastleddet fra kr/år til kr/mnd inkl. mva."""
+        del katalog["bkk"]["tariffversjoner"]
         (forslag,) = _forslag(paa=date(2027, 1, 15), filter_ids={"bkk"})["forslag"]
         assert (forslag["gyldig_fra"], forslag["gyldig_til"]) == ("2027-01-01", None)
         felt = {tuple(f["sti"]): f for f in forslag["felt"]}
@@ -220,6 +250,8 @@ class TestForslag:
         assert (trinn1["gammel"], trinn1["ny"], trinn1["raaverdi"]) == (155, 200, 1920)
         assert (trinn1["omregnet"], trinn1["mva_sats"]) == (True, 0.25)
         assert [tuple(f["sti"]) for f in forslag["felt"]] == [
+            ("dag_slutt_time",),
+            ("dag_start_time",),
             ("energiledd_dag_eks_mva",),
             ("energiledd_natt_eks_mva",),
             *[("kapasitetstrinn", i, 1) for i in range(10)],
@@ -233,6 +265,7 @@ class TestForslag:
             return 0.25
 
         monkeypatch.setattr(satsforslag, "get_mva_sats_ved", mva)
+        del katalog["bkk"]["tariffversjoner"]
         _forslag(paa=date(2027, 1, 15), filter_ids={"bkk"})
         assert set(kall) == {("standard", date(2027, 1, 1))}
 
@@ -299,6 +332,7 @@ class TestForslag:
 class TestDeterministiskUtdata:
     def test_to_kjoringer_gir_bytelike_filer(self, katalog, tmp_path):
         args = ["--mappe", str(UTSNITT), "--dato", "2027-01-15"]
+        del katalog["bkk"]["tariffversjoner"]
         katalog["alut"]["fastledd_sikringstrinn"][1]["kr_mnd"] = 380
         assert satsforslag.main([*args, "--json-ut", str(tmp_path / "a.json")]) == 0
         assert satsforslag.main([*args, "--json-ut", str(tmp_path / "b.json")]) == 0
@@ -307,6 +341,7 @@ class TestDeterministiskUtdata:
         assert len(json.loads(a)["forslag"]) == 2
 
     def test_rekkefolgen_i_mappen_spiller_ingen_rolle(self, katalog, tmp_path, monkeypatch):
+        del katalog["bkk"]["tariffversjoner"]
         forste = satsforslag.til_json(_forslag(paa=date(2027, 1, 15)))
         ekte_glob = Path.glob
         monkeypatch.setattr(Path, "glob", lambda self, m: reversed(list(ekte_glob(self, m))))
@@ -633,3 +668,257 @@ class TestEttNettselskapStopperIkkeResten:
             {"min": 3.01, "max": 999, "pris": 250},
         ]
         assert satsforslag.main(["--mappe", str(UTSNITT), "--dso", "bkk", "--dato", "2026-12-05"]) == 2
+
+
+class TestKommendeTariff:
+    """En tariff fri-nettleie har lagt inn før den gjelder, blir forslag med en gang."""
+
+    def test_uten_versjon_blir_det_forslag_om_ny_versjon(self, katalog):
+        del katalog["bkk"]["tariffversjoner"]
+        resultat = _forslag(filter_ids={"bkk"})
+        (forslag,) = resultat["forslag"]
+        assert (forslag["gyldig_fra"], forslag["gyldig_til"], forslag["endring"], forslag["tariff_sti"]) == (
+            "2027-01-01",
+            None,
+            "ny_versjon",
+            [],
+        )
+        felt = {tuple(f["sti"]): f for f in forslag["felt"]}
+        assert (felt[("energiledd_dag_eks_mva",)]["gammel"], felt[("energiledd_dag_eks_mva",)]["ny"]) == (
+            0.2877,
+            0.3968,
+        )
+        assert (felt[("kapasitetstrinn", 0, 1)]["gammel"], felt[("kapasitetstrinn", 0, 1)]["ny"]) == (
+            155,
+            200,
+        )
+        assert len(forslag["felt"]) == 14
+        assert resultat["ufullstendig"] == []
+
+    def test_med_samme_versjon_er_det_ingen_forslag(self, katalog):
+        assert _forslag(filter_ids={"bkk"})["forslag"] == []
+
+    def test_versjon_som_avviker_rettes_der_den_staar(self, katalog):
+        katalog["bkk"]["tariffversjoner"][0]["energiledd_natt_eks_mva"] = 0.16
+        (forslag,) = _forslag(filter_ids={"bkk"})["forslag"]
+        assert (forslag["gyldig_fra"], forslag["endring"], forslag["tariff_sti"]) == (
+            "2027-01-01",
+            "retting",
+            ["tariffversjoner", 0],
+        )
+        (felt,) = forslag["felt"]
+        assert (felt["sti"], felt["gammel"], felt["ny"]) == (
+            ["tariffversjoner", 0, "energiledd_natt_eks_mva"],
+            0.16,
+            0.1568,
+        )
+
+    def test_dagens_tariff_og_kommende_blir_to_forslag(self, katalog):
+        del katalog["bkk"]["tariffversjoner"]
+        katalog["bkk"]["energiledd_dag_eks_mva"] = 0.29
+        forslag = _forslag(filter_ids={"bkk"})["forslag"]
+        assert [(f["gyldig_fra"], f["endring"]) for f in forslag] == [
+            ("2026-01-01", "retting"),
+            ("2027-01-01", "ny_versjon"),
+        ]
+
+    def test_metodebytte_i_kommende_tariff_stopper_ikke_dagens_forslag(self, katalog, tmp_path):
+        """Metoden byttes fra 2027. Fastleddet for 2026 er fortsatt et forslag."""
+        del katalog["bkk"]["tariffversjoner"]
+        katalog["bkk"]["kapasitetstrinn"][0] = (2, 150)
+
+        def ny_metode_fra_2027(tekst: str) -> str:
+            forst, sist = tekst.rsplit("metode: TRE_DØGNMAX_MND", 1)
+            return f"{forst}metode: MND_MAX{sist}"
+
+        resultat = _forslag(_kopier_utsnitt(tmp_path, "bkk", ny_metode_fra_2027), filter_ids={"bkk"})
+        dagens = [f for f in resultat["forslag"] if f["gyldig_fra"] == "2026-01-01"]
+        assert [felt["sti"] for f in dagens for felt in f["felt"]] == [["kapasitetstrinn", 0, 1]]
+        assert ("fastledd", "fastledd-metoden avviker, prisene hører til en annen modell") in [
+            (r["felt"], r["grunn"]) for r in resultat["ikke_forslag"]
+        ]
+
+
+class TestEndringstype:
+    """Ny versjon når perioden er nyere enn alt vi har, ellers retting."""
+
+    PAA = date(2026, 12, 5)
+
+    def _entry(self, *datoer: str) -> dict:
+        return {"tariffversjoner": [{"gyldig_fra": d} for d in datoer]}
+
+    @pytest.mark.parametrize(
+        "versjoner,periode_fra,svar",
+        [
+            ((), date(2027, 1, 1), "ny_versjon"),
+            ((), date(2026, 11, 1), "ny_versjon"),
+            ((), date(2026, 10, 31), "retting"),
+            ((), date(2026, 1, 1), "retting"),
+            (("2026-11-15",), date(2026, 11, 15), "retting"),
+            (("2026-11-15",), date(2026, 12, 1), "ny_versjon"),
+            (("2027-01-01",), date(2027, 1, 1), "retting"),
+            (("2026-07-01",), date(2026, 9, 1), "retting"),
+        ],
+    )
+    def test_regelen(self, versjoner, periode_fra, svar):
+        assert satsforslag.endringstype(self._entry(*versjoner), periode_fra, self.PAA) == svar
+
+
+class TestMerknadOmAvrunding:
+    """Øre der katalogen har hele kroner skal merkes, så prislisten får siste ord."""
+
+    def test_hele_kroner_i_katalogen(self):
+        tekst = satsforslag.merknad(_fastleddverdi(7365), 614, 613.75)
+        assert tekst is not None and "hele kroner" in tekst and "Prislisten avgjør" in tekst
+
+    def test_tiore_i_katalogen(self):
+        assert "tiøre" in satsforslag.merknad(_fastleddverdi(1), 623.7, 640.63)
+
+    def test_halve_kroner_der_katalogen_har_hele(self):
+        assert "hele kroner" in satsforslag.merknad(_fastleddverdi(1560), 150, 162.5)
+
+    @pytest.mark.parametrize("gammel,ny", [(614, 620), (162.5, 170.5), (162.55, 170.25), (623.7, 640.6)])
+    def test_ingen_merknad_uten_flere_desimaler(self, gammel, ny):
+        assert satsforslag.merknad(_fastleddverdi(1), gammel, ny) is None
+
+    def test_energiledd_merkes_ikke(self):
+        verdi = sjekk.Feltverdi(("energiledd_dag_eks_mva",), 0.2877, 29.775, "øre/kWh", sjekk.OMREGNING_ORE)
+        assert satsforslag.merknad(verdi, 0.2877, 0.29775) is None
+
+    def test_merknaden_staar_i_forslaget(self, katalog):
+        katalog["nettselskapet"]["kapasitetstrinn"][0] = (2, 150)
+        (forslag,) = _forslag(filter_ids={"nettselskapet"})["forslag"]
+        (felt,) = forslag["felt"]
+        assert felt["ny"] == 162.5
+        assert "hele kroner" in felt["merknad"]
+
+
+class TestTidsvinduIForslaget:
+    def test_versjon_med_vindu_faar_forslag_om_begge_timene(self, katalog):
+        katalog["bkk"]["tariffversjoner"][0] |= {"dag_start_time": 6, "dag_slutt_time": 22}
+        (forslag,) = _forslag(filter_ids={"bkk"})["forslag"]
+        assert [
+            (f["sti"][-1], f["gammel"], f["ny"], f["raaverdi"], f["omregnet"]) for f in forslag["felt"]
+        ] == [
+            ("dag_slutt_time", 22, 20, 19, True),
+            ("dag_start_time", 6, 8, 8, False),
+        ]
+        assert isinstance(forslag["felt"][0]["ny"], int)
+
+
+class TestKatalogSomIkkeKanLeses:
+    def test_gir_rad_under_ufullstendig_og_resten_fortsetter(self, katalog):
+        del katalog["bkk"]["energiledd_dag_eks_mva"]
+        katalog["alut"]["fastledd_sikringstrinn"][1]["kr_mnd"] = 380
+        resultat = _forslag(filter_ids={"alut", "bkk"})
+        assert [f["dso_id"] for f in resultat["forslag"]] == ["alut"]
+        (rad,) = resultat["ufullstendig"]
+        assert (rad["dso_id"], rad["felt"], rad["grunn"]) == (
+            "bkk",
+            sjekk.FELT_KATALOG,
+            "oppføringen i dso.py kan ikke leses",
+        )
+
+    def test_exit_koden_viser_det(self, katalog):
+        del katalog["bkk"]["kapasitetstrinn"]
+        assert satsforslag.main(["--mappe", str(UTSNITT), "--dso", "bkk", "--dato", "2026-12-05"]) == 2
+
+
+class TestTidsregel:
+    """Et forslag om ny versjon tar med dagvinduet og helgeregelen, ikke bare prisene."""
+
+    def _bkk_2027_uten_versjon(self, katalog) -> dict:
+        del katalog["bkk"]["tariffversjoner"]
+        (forslag,) = _forslag(filter_ids={"bkk"})["forslag"]
+        return forslag
+
+    def test_vinduet_er_med_som_felt_med_standardverdien_som_gammel(self, katalog):
+        felt = {tuple(f["sti"]): f for f in self._bkk_2027_uten_versjon(katalog)["felt"]}
+        start, slutt = felt[("dag_start_time",)], felt[("dag_slutt_time",)]
+        assert (start["gammel"], start["ny"], start["raaverdi"], start["gammel_er_standard"]) == (
+            6,
+            8,
+            8,
+            True,
+        )
+        assert (slutt["gammel"], slutt["ny"], slutt["raaverdi"], slutt["gammel_er_standard"]) == (
+            22,
+            20,
+            19,
+            True,
+        )
+        assert slutt["omregning"] == sjekk.OMREGNING_SISTE_TIME
+
+    def test_tidsregel_for_bkk_2027(self, katalog):
+        regel = self._bkk_2027_uten_versjon(katalog)["tidsregel"]
+        assert regel == {
+            "timer": "8-19",
+            "dager": [{"slag": "dag", "dager": ["virkedag"]}],
+            "dag_start_time": 8,
+            "dag_slutt_time": 20,
+            "helg_som_natt": True,
+            "entydig": True,
+            "forklaring": (
+                "fri-nettleie skriver timene 8-19, som etter deres beskrivelse betyr fra og med første til "
+                "og med siste time, altså dagpris fra 08:00 til 20:00. Dagunntaket 8-19 gjelder "
+                "virkedager, så helg og helligdager er natt."
+            ),
+        }
+
+    def test_helgeregel_lik_var_er_ikke_et_felt(self, katalog):
+        """BKK har helg som natt i dag, og virkedag i 2027 betyr det samme."""
+        felt = self._bkk_2027_uten_versjon(katalog)["felt"]
+        assert "helg_som_natt" not in [f["sti"][-1] for f in felt]
+
+    def test_helgeregel_som_endres_er_et_felt(self, katalog):
+        del katalog["bkk"]["tariffversjoner"]
+        katalog["bkk"]["helg_som_natt"] = False
+        (forslag,) = _forslag(filter_ids={"bkk"})["forslag"]
+        (helg,) = [f for f in forslag["felt"] if f["sti"] == ["helg_som_natt"]]
+        assert (helg["gammel"], helg["ny"], helg["raaverdi"], helg["gammel_er_standard"]) == (
+            False,
+            True,
+            "virkedag",
+            False,
+        )
+
+    def test_dager_som_ikke_kan_oversettes_sies_i_klartekst(self, katalog, tmp_path):
+        """«ukedag» gir dagpris på helligdager midt i uka. Det kan ikke helg_som_natt si."""
+        del katalog["bkk"]["tariffversjoner"]
+
+        def ukedag_i_2027(tekst: str) -> str:
+            forst, sist = tekst.rsplit("dager: [virkedag]", 1)
+            return f"{forst}dager: [ukedag]{sist}"
+
+        resultat = _forslag(_kopier_utsnitt(tmp_path, "bkk", ukedag_i_2027), filter_ids={"bkk"})
+        (forslag,) = resultat["forslag"]
+        regel = forslag["tidsregel"]
+        assert (regel["helg_som_natt"], regel["entydig"]) == (None, False)
+        assert "ukedag" in regel["forklaring"] and "må leses av prislisten" in regel["forklaring"]
+        assert "helg_som_natt" not in [f["sti"][-1] for f in forslag["felt"]]
+        assert [f["sti"][-1] for f in forslag["felt"]][:2] == ["dag_slutt_time", "dag_start_time"]
+
+    def test_ukjente_dager_avviser_filen(self, katalog, tmp_path):
+        """Dagene havner i forklaringen, så bare verdiene skjemaet kjenner slipper gjennom."""
+        mappe = _kopier_utsnitt(
+            tmp_path, "bkk", lambda t: t.replace("dager: [virkedag]", "dager: ['@noen']", 1)
+        )
+        resultat = _forslag(mappe, filter_ids={"bkk"})
+        (avvist,) = resultat["avviste_filer"]
+        assert avvist["feil"] == ["tariffer[0].energiledd.unntak[0].dager: ukjent dag"]
+
+    def test_vakten_leste_standard_men_feltet_finnes(self, katalog, monkeypatch):
+        """Stemmer ikke vaktens lesning med katalogen, blir det ufullstendig, ikke et forslag."""
+        del katalog["bkk"]["tariffversjoner"]
+        ekte = sjekk.kontroller_dso
+
+        def med_felt(dso_id, entry, *args, **kwargs):
+            resultat = ekte(dso_id, entry, *args, **kwargs)
+            entry["dag_start_time"] = 6
+            return resultat
+
+        monkeypatch.setattr(sjekk, "kontroller_dso", med_felt)
+        resultat = _forslag(filter_ids={"bkk"})
+        assert resultat["forslag"] == []
+        (rad,) = resultat["ufullstendig"]
+        assert rad["grunn"] == "stien ['dag_start_time'] finnes, men vakten leste standardverdien"

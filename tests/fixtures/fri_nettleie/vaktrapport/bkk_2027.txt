@@ -5,6 +5,7 @@
 # 6 DSO-er tilgjengelig i fri-nettleie
 
 [X] bkk                  (bkk                      )  dag  28.77 vs  39.68  natt  10.50 vs  15.68
+[T] bkk                  (bkk                      )  tidsvindu dag 06-22 vs 08-20
 [K] bkk                  (bkk                      )  fastledd trinn 1: 155 vs 200 kr/mnd
 
 # Sammendrag: 0 verifisert, 1 med avvik, 0 ufullstendig, 0 dempet av unntak

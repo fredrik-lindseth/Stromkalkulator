@@ -41,6 +41,14 @@ tariffen som gjelder dagen før, og resten føres videre. Ellers er det en
 retting av tall i tariffen stien peker på. Kommende tariffer fri-nettleie har
 lagt inn før de gjelder, blir dermed forslag med en gang.
 
+Har fri-nettleie et annet dagvindu enn vårt, har forslaget `tidsregel`:
+timene slik fri-nettleie skriver dem, dag_start_time og dag_slutt_time de
+tilsvarer, og helg_som_natt når dagene i unntaket kan oversettes entydig.
+Kan de ikke det, er helg_som_natt null og `forklaring` sier hvorfor, så
+ingen gjetter. Vinduet er alltid med som felt, også når feltet ikke står i
+dso.py ennå (`gammel_er_standard`), og helg_som_natt er med som felt når den
+er entydig og skiller seg fra vår. Ellers er `tidsregel` null.
+
 Et nettselskap der forslaget ikke kan lages, for eksempel fordi en sti ikke
 treffer tallet vakten leste, står under `ufullstendig` med grunnen, og de
 andre behandles som vanlig.
@@ -94,6 +102,24 @@ URL_MONSTER = re.compile(
 )
 URL_MAKS = 300
 METODE_MONSTER = re.compile(r"[A-ZÆØÅ_]+")
+# Verdiene skjemaet til fri-nettleie (tariff.cue, #Dag) tillater.
+DAGER = frozenset(
+    {
+        "mandag",
+        "tirsdag",
+        "onsdag",
+        "torsdag",
+        "fredag",
+        "lørdag",
+        "søndag",
+        "ukedag",
+        "helg",
+        "helligdager",
+        "fridag",
+        "virkedag",
+        "alle",
+    }
+)
 KUNDEGRUPPE_MONSTER = re.compile(r"[a-zæøå_]+")
 
 # Grensene er vide nok for alt fri-nettleie har i dag og trange nok til at et
@@ -152,6 +178,9 @@ def _kontroller_energiledd(el: Any, sted: str) -> list[str]:
         for nokkel in ("navn", "timer"):
             if nokkel in u and not isinstance(u[nokkel], str):
                 feil.append(f"{sted}.unntak[{j}].{nokkel}: er ikke tekst")
+        dager = u.get("dager")
+        if dager is not None and not (isinstance(dager, list) and all(d in DAGER for d in dager)):
+            feil.append(f"{sted}.unntak[{j}].dager: ukjent dag")
         maaneder = u.get("måneder")
         if maaneder is not None and not (
             isinstance(maaneder, list) and all(m in sjekk.MAANED_MAP for m in maaneder)
@@ -364,13 +393,19 @@ Gruppenokkel = tuple[str, str, str, str | None, sjekk.Sti]
 
 def _behandle(
     resultat: sjekk.Resultat, filer: dict[str, Tariffil], paa: date
-) -> tuple[list[tuple[Gruppenokkel, dict[str, Any]]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Feltendringer, ikke-forslag og ufullstendige rader for ett nettselskap.
+) -> tuple[
+    list[tuple[Gruppenokkel, dict[str, Any]]],
+    dict[Gruppenokkel, dict[str, Any]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+]:
+    """Feltendringer, tidsregler, ikke-forslag og ufullstendige rader for ett nettselskap.
 
     Kaster IkkeSjekket når noe ved nettselskapet gjør at ingen av forslagene
     kan stoles på, så de andre feltene ikke slipper ut alene.
     """
     felt: list[tuple[Gruppenokkel, dict[str, Any]]] = []
+    tidsregler: dict[Gruppenokkel, dict[str, Any]] = {}
     ikke_forslag: list[dict[str, Any]] = []
     ufullstendig: list[dict[str, Any]] = []
     udempede = [f for f in resultat.funn if f.teller]
@@ -410,12 +445,17 @@ def _behandle(
         for verdi in funn.verdier:
             tariff = sjekk.aktiv_tariff(data, dato, verdi.kundegruppe)
             assert tariff is not None  # vakten fant avviket i nettopp denne tariffen
-            try:
-                gammel = _slaa_opp(entry, verdi.sti)
-            except (KeyError, IndexError, TypeError):
-                raise IkkeSjekket(f"stien {list(verdi.sti)} finnes ikke i oppføringen") from None
-            if gammel != verdi.vaar:
-                raise IkkeSjekket(f"stien {list(verdi.sti)} peker på {gammel}, vakten leste {verdi.vaar}")
+            if verdi.standard:
+                if _finnes(entry, verdi.sti):
+                    raise IkkeSjekket(f"stien {list(verdi.sti)} finnes, men vakten leste standardverdien")
+                gammel = verdi.vaar
+            else:
+                try:
+                    gammel = _slaa_opp(entry, verdi.sti)
+                except (KeyError, IndexError, TypeError):
+                    raise IkkeSjekket(f"stien {list(verdi.sti)} finnes ikke i oppføringen") from None
+                if gammel != verdi.vaar:
+                    raise IkkeSjekket(f"stien {list(verdi.sti)} peker på {gammel}, vakten leste {verdi.vaar}")
             mva_sats = get_mva_sats_ved(
                 sjekk.resolve_avgiftssone(entry), date.fromisoformat(tariff["gyldig_fra"])
             )
@@ -425,15 +465,21 @@ def _behandle(
             elif Fraction(str(gammel)) == eksakt_verdi(verdi, mva_sats):
                 continue
             ny = ny_verdi(verdi, mva_sats)
+            nokkel = (
+                resultat.dso_id,
+                slug,
+                tariff["gyldig_fra"],
+                tariff.get("gyldig_til"),
+                tariffdel(verdi.sti),
+            )
+            if funn.felt == sjekk.FELT_TIDSVINDU and nokkel not in tidsregler:
+                regel, helgefelt = _tidsregel(entry, tariff, dato, tariffdel(verdi.sti))
+                tidsregler[nokkel] = regel
+                if helgefelt:
+                    felt.append((nokkel, helgefelt))
             felt.append(
                 (
-                    (
-                        resultat.dso_id,
-                        slug,
-                        tariff["gyldig_fra"],
-                        tariff.get("gyldig_til"),
-                        tariffdel(verdi.sti),
-                    ),
+                    nokkel,
                     {
                         "sti": list(verdi.sti),
                         "kundegruppe": verdi.kundegruppe,
@@ -445,10 +491,67 @@ def _behandle(
                         "omregnet": verdi.omregning not in (sjekk.OMREGNING_INGEN, sjekk.OMREGNING_ORE),
                         "mva_sats": mva_sats if verdi.omregning == sjekk.OMREGNING_AAR_TIL_MND else None,
                         "merknad": merknad(verdi, gammel, ny),
+                        "gammel_er_standard": verdi.standard,
                     },
                 )
             )
-    return felt, ikke_forslag, ufullstendig
+    return felt, tidsregler, ikke_forslag, ufullstendig
+
+
+def _finnes(entry: Any, sti: sjekk.Sti) -> bool:
+    try:
+        _slaa_opp(entry, sti)
+    except (KeyError, IndexError, TypeError):
+        return False
+    return True
+
+
+OMREGNING_DAGER = "dager i unntaket til helg_som_natt"
+
+
+def _tidsregel(
+    entry: Any, tariff: dict[str, Any], dato: date, del_: sjekk.Sti
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Hele dag/natt-regelen fri-nettleie har, og helg_som_natt som felt når den skal endres.
+
+    Et forslag om ny versjon skal være en hel tariff. Bytter nettselskapet
+    vindu, kan helgeregelen også ha byttet, så den står her sammen med
+    vinduet, oversatt bare når oversettelsen er entydig.
+    """
+    vindu = sjekk.deres_dagvindu(tariff, dato)
+    assert vindu is not None  # vakten sammenlignet nettopp dette vinduet
+    helg, forklaring = sjekk.helgeregel(vindu)
+    regel = {
+        "timer": vindu.timer,
+        "dager": [{"slag": slag, "dager": list(dager)} for slag, dager in sorted(vindu.dagregler)],
+        "dag_start_time": vindu.start,
+        "dag_slutt_time": vindu.slutt,
+        "helg_som_natt": helg,
+        "entydig": helg is not None,
+        "forklaring": (
+            f"fri-nettleie skriver timene {vindu.timer}, som etter deres beskrivelse betyr fra og med "
+            f"første til og med siste time, altså dagpris fra {vindu.start:02d}:00 til "
+            f"{vindu.slutt:02d}:00. {forklaring[0].upper()}{forklaring[1:]}."
+        ),
+    }
+    grunnlag = _slaa_opp(entry, del_) if del_ else entry
+    vaar = bool(grunnlag.get("helg_som_natt", True))
+    if helg is None or helg == vaar:
+        return regel, None
+    ((_slag, dager),) = vindu.dagregler
+    return regel, {
+        "sti": [*del_, "helg_som_natt"],
+        "kundegruppe": "husholdning",
+        "gammel": vaar,
+        "ny": helg,
+        "raaverdi": ", ".join(dager) or "alle",
+        "raaenhet": "dager",
+        "omregning": OMREGNING_DAGER,
+        "omregnet": True,
+        "mva_sats": None,
+        "merknad": None,
+        "gammel_er_standard": "helg_som_natt" not in grunnlag,
+    }
 
 
 def lag_forslag(
@@ -505,10 +608,11 @@ def lag_forslag(
     # Fritidstabellen kan ligge i en annen periode hos fri-nettleie enn
     # husholdningstabellen, og to av våre tariffer kan avvike fra samme periode.
     grupper: dict[Gruppenokkel, list[dict[str, Any]]] = defaultdict(list)
+    tidsregler: dict[Gruppenokkel, dict[str, Any]] = {}
     ikke_forslag: list[dict[str, Any]] = []
     for resultat in resultater:
         try:
-            endringer, ikke, mangler = _behandle(resultat, filer, paa)
+            endringer, regler, ikke, mangler = _behandle(resultat, filer, paa)
         except IkkeSjekket as grunn:
             # Ett nettselskap som ikke lar seg behandle, skal ikke stoppe resten.
             ufullstendig.append(
@@ -523,13 +627,13 @@ def lag_forslag(
             continue
         for nokkel, rad in endringer:
             grupper[nokkel].append(rad)
+        tidsregler.update(regler)
         ikke_forslag.extend(ikke)
         ufullstendig.extend(mangler)
 
     forslag = []
-    for (dso_id, slug, gyldig_fra, gyldig_til, del_), felt in sorted(
-        grupper.items(), key=lambda g: (g[0][0], g[0][2], _stinokkel(list(g[0][4])))
-    ):
+    for nokkel_, felt in sorted(grupper.items(), key=lambda g: (g[0][0], g[0][2], _stinokkel(list(g[0][4])))):
+        dso_id, slug, gyldig_fra, gyldig_til, del_ = nokkel_
         fil = filer[slug]
         forslag.append(
             {
@@ -540,6 +644,7 @@ def lag_forslag(
                 "gyldig_til": gyldig_til,
                 "tariff_sti": list(del_),
                 "endring": endringstype(sjekk.DSO_LIST[dso_id], date.fromisoformat(gyldig_fra), paa),
+                "tidsregel": tidsregler.get(nokkel_),
                 "sist_oppdatert": fil.data["sist_oppdatert"],
                 "kilder": list(fil.data["kilder"]),
                 "felt": sorted(felt, key=lambda f: _stinokkel(f["sti"])),

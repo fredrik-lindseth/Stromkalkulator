@@ -781,13 +781,16 @@ VAKTKATALOG: dict = {
 }
 
 # BKKs tariff fra 2027-01-01 slik utsnittet har den, som versjon i katalogen.
-# Tallene er fri-nettleies 2027-priser regnet om (1920 kr/år eks. mva er
-# 200 kr/mnd inkl. mva), ikke kontrollert mot BKKs prisliste.
+# Tallene er fri-nettleies 2027-priser og -timer regnet om (1920 kr/år eks.
+# mva er 200 kr/mnd inkl. mva), ikke kontrollert mot BKKs prisliste.
 BKK_2027: dict = {
     "gyldig_fra": "2027-01-01",
     "kilde": "https://example.invalid/bkk-2027",
     "energiledd_dag_eks_mva": 0.3968,
     "energiledd_natt_eks_mva": 0.1568,
+    # Høylast 8-19 på virkedager er dag fra 08 til 20, helg og helligdager natt.
+    "dag_start_time": 8,
+    "dag_slutt_time": 20,
     "kapasitetstrinn": [
         (2, 200),
         (5, 325),
@@ -841,12 +844,13 @@ def vaktkatalog(monkeypatch):
 class TestGyldenVaktrapport:
     """Rapporten, JSON-sammendraget og exit-koden er grensesnittet workflowen leser.
 
-    De fire første filene i fixtures/fri_nettleie/vaktrapport er utskriften
-    slik den var før funnene fikk strukturerte verdier og før vakten leste
-    kommende tariffer. Utsnittet av BKK har tariffen fra 2027-01-01, så de tre
-    kjøringene i desember gir samme rapport som før bare når katalogen har en
-    versjon med de samme tallene. Uten den er BKK et avvik, og det viser
-    `kommende`. Endres en fil, er det en bevisst endring av det workflowen og
+    hel, bare_avvik og verifisert er utskriften slik den var før funnene fikk
+    strukturerte verdier og før vakten leste kommende tariffer. Utsnittet av
+    BKK har tariffen fra 2027-01-01, så de tre kjøringene i desember gir samme
+    rapport som før bare når katalogen har en versjon med de samme tallene og
+    det samme dagvinduet. Uten den er BKK et avvik, og det viser `kommende`.
+    bkk_2027 er som før, pluss [T]-linjen for dagvinduet 08-20 som BKK får i
+    2027 og som vakten før bare sammenlignet når vinduet var skrevet inn. Endres en fil, er det en bevisst endring av det workflowen og
     issue-teksten bygger på, ikke en bieffekt.
     """
 
@@ -1052,7 +1056,12 @@ class TestStrukturerteVerdier:
             entry = VAKTKATALOG[dso_id]
             for funn in _kontroller_utsnitt(dso_id, dato).funn:
                 for verdi in funn.verdier:
-                    assert _slaa_opp(entry, verdi.sti) == verdi.vaar, (dso_id, verdi)
+                    if verdi.standard:
+                        # Feltet finnes ikke ennå; vaar er standardverdien.
+                        with pytest.raises(KeyError):
+                            _slaa_opp(entry, verdi.sti)
+                    else:
+                        assert _slaa_opp(entry, verdi.sti) == verdi.vaar, (dso_id, verdi)
                     sett += 1
         assert sett > 0
 
@@ -1123,7 +1132,7 @@ class TestKommendeTariff:
         assert resultat.utfall is sjekk.Utfall.AVVIK
         assert {(f.felt, f.dato, f.kommende, f.utfall) for f in resultat.funn} == {
             (felt, date(2027, 1, 1), True, sjekk.Utfall.AVVIK)
-            for felt in (sjekk.FELT_DAG, sjekk.FELT_NATT, sjekk.FELT_FASTLEDD)
+            for felt in (sjekk.FELT_DAG, sjekk.FELT_NATT, sjekk.FELT_FASTLEDD, sjekk.FELT_TIDSVINDU)
         }
         signaturer = {f.felt: f.signatur for f in resultat.funn}
         assert signaturer[sjekk.FELT_DAG] == "kommende fra 2027-01-01: 28.77 vs 39.68 øre"
@@ -1198,6 +1207,7 @@ class TestKommendeTariff:
                 (sjekk.FELT_DAG, "28.77 vs 39.68 øre"),
                 (sjekk.FELT_NATT, "10.50 vs 15.68 øre"),
                 (sjekk.FELT_FASTLEDD, "trinn 1: 155 vs 200 kr/mnd"),
+                (sjekk.FELT_TIDSVINDU, "06-22 vs 08-20"),
             )
         ]
         monkeypatch.setattr(sjekk, "KJENTE_AVVIK", {"bkk": tuple(unntak)})
@@ -1387,12 +1397,41 @@ class TestDagvindu:
 
 
 class TestTidsvindu:
-    """Tidsvinduet sammenlignes bare for tariffer som har satt det."""
+    """Det effektive dagvinduet sammenlignes, med 06-22 når feltene mangler."""
 
     DATA: ClassVar = {"tariffer": [_periode("2026-01-01", 30, 20, 1200, timer="8-19")]}
 
-    def test_uten_felt_sammenlignes_ikke(self):
-        assert _kontroller(_oppforing(_tariff(0.30, 0.20, 125)), self.DATA, DESEMBER).funn == []
+    def test_uten_felt_sammenlignes_standardvinduet(self):
+        """En versjon uten vindusfelt regner 06-22. Er fri-nettleies vindu et annet, er det et avvik."""
+        (funn,) = _kontroller(_oppforing(_tariff(0.30, 0.20, 125)), self.DATA, DESEMBER).funn
+        assert (funn.felt, funn.signatur, funn.utfall) == (
+            sjekk.FELT_TIDSVINDU,
+            "06-22 vs 08-20",
+            sjekk.Utfall.AVVIK,
+        )
+        assert funn.verdier == (
+            sjekk.Feltverdi(("dag_start_time",), 6, 8, "time", sjekk.OMREGNING_INGEN, standard=True),
+            sjekk.Feltverdi(("dag_slutt_time",), 22, 19, "time", sjekk.OMREGNING_SISTE_TIME, standard=True),
+        )
+
+    def test_uten_felt_og_samme_vindu(self):
+        data = {"tariffer": [_periode("2026-01-01", 30, 20, 1200, timer="6-21")]}
+        assert _kontroller(_oppforing(_tariff(0.30, 0.20, 125)), data, DESEMBER).funn == []
+
+    def test_uten_felt_og_uten_vindu_hos_fri_nettleie(self):
+        """Flat sats hos fri-nettleie: ikke noe vindu å sammenligne, og ingenting vi skulle sjekket."""
+        data = {"tariffer": [{**_periode("2026-01-01", 25, 25, 1200), "energiledd": {"grunnpris": 25}}]}
+        assert _kontroller(_oppforing(_tariff(0.25, 0.25, 125)), data, DESEMBER).funn == []
+
+    def test_brukstidstillegg_er_ikke_et_dagvindu(self):
+        """«16-21» inneholder «6-21», men er et kveldstillegg og ikke dag fra 16."""
+        tariff = {
+            "energiledd": {
+                "grunnpris": 10,
+                "unntak": [{"navn": "Brukstidstillegg", "timer": "16-21", "pris": 20, "dager": ["fredag"]}],
+            }
+        }
+        assert sjekk.deres_dagvindu(tariff, DESEMBER) is None
 
     def test_likt_vindu(self):
         entry = _oppforing(_tariff(0.30, 0.20, 125, dag_start_time=8, dag_slutt_time=20))
@@ -1412,11 +1451,13 @@ class TestTidsvindu:
             sjekk.Feltverdi(("dag_slutt_time",), 22, 19, "time", sjekk.OMREGNING_SISTE_TIME),
         )
 
-    def test_felt_som_mangler_kan_ikke_skrives(self):
-        """Står bare starten, er sluttens 22 en standardverdi uten felt å rette."""
+    def test_felt_som_mangler_merkes_som_standard(self):
+        """Står bare starten, er sluttens 22 standardverdien, og feltet må skrives inn."""
         entry = _oppforing(_tariff(0.30, 0.20, 125, dag_start_time=8))
         (funn,) = _kontroller(entry, self.DATA, DESEMBER).funn
-        assert (funn.felt, funn.verdier) == (sjekk.FELT_TIDSVINDU, ())
+        assert funn.verdier == (
+            sjekk.Feltverdi(("dag_slutt_time",), 22, 19, "time", sjekk.OMREGNING_SISTE_TIME, standard=True),
+        )
 
     def test_versjon_med_vindu_i_kommende_tariff(self):
         data = {
@@ -1525,3 +1566,119 @@ def test_mva_slaas_opp_paa_periodens_gyldig_fra(monkeypatch):
     monkeypatch.setattr(sjekk, "get_mva_sats_ved", mva)
     _kontroller_utsnitt("bkk", DESEMBER)
     assert set(kall) == {date(2026, 1, 1), date(2027, 1, 1)}
+
+
+class TestHelgeregel:
+    """Dagene i unntaket oversatt til helg_som_natt, eller None med forklaring."""
+
+    def _vindu(self, *unntak: dict) -> sjekk.Dagvindu:
+        vindu = sjekk.deres_dagvindu({"energiledd": {"grunnpris": 10, "unntak": list(unntak)}}, DESEMBER)
+        assert vindu is not None
+        return vindu
+
+    @pytest.mark.parametrize(
+        "unntak,svar",
+        [
+            ({"navn": "Høylast virkedag", "timer": "8-19", "dager": ["virkedag"]}, True),
+            ({"navn": "Høylast", "timer": "6-21"}, False),
+            ({"navn": "Dag", "timer": "6-21", "dager": ["alle"]}, False),
+            ({"navn": "Natt", "timer": "22-5"}, False),
+            ({"navn": "Ukedag", "timer": "6-21", "dager": ["ukedag"]}, None),
+            ({"navn": "Natt", "timer": "22-5", "dager": ["virkedag"]}, None),
+            ({"navn": "Dag", "timer": "6-21", "dager": ["mandag", "tirsdag"]}, None),
+        ],
+        ids=["virkedag", "uten_dager", "alle", "natt_uten_dager", "ukedag", "natt_virkedag", "enkeltdager"],
+    )
+    def test_oversettelse(self, unntak, svar):
+        helg, forklaring = sjekk.helgeregel(self._vindu({**unntak, "pris": 20}))
+        assert helg is svar
+        if svar is None:
+            assert "må leses av prislisten" in forklaring
+
+    def test_ulike_dager_for_samme_vindu_er_ikke_entydig(self):
+        vindu = self._vindu(
+            {"navn": "Høylast", "timer": "6-21", "dager": ["virkedag"], "pris": 20},
+            {"navn": "Natt", "timer": "22-5", "pris": 5},
+        )
+        helg, forklaring = sjekk.helgeregel(vindu)
+        assert helg is None and "ulike dager" in forklaring
+
+    def test_vinduet_husker_timene(self):
+        assert self._vindu({"navn": "Høylast", "timer": "8-19", "pris": 20}).timer == "8-19"
+
+
+SØPPEL = (None, "x", True, 1.5, -1, [], {}, [1], {"a": 1}, float("nan"), float("inf"), [None], ("a", "b"))
+VALGFRIE_FELT = (
+    "kapasitetstrinn_per_boligtype",
+    "energiledd_perioder",
+    "fastledd_sikringstrinn",
+    "fastledd_lineaer",
+    "fastledd_metode",
+    "helg_som_natt",
+    "dag_start_time",
+    "dag_slutt_time",
+    "kjent_fastledd_maks_kw",
+)
+
+
+def _varianter(entry: dict):
+    """Hver variant av oppføringen med ett felt byttet ut med søppel, også inne i en versjon."""
+    for felt in sorted({*entry, *VALGFRIE_FELT, "tariffversjoner", "avgiftssone"}):
+        for verdi in SØPPEL:
+            yield f"{felt}={verdi!r}", {**entry, felt: verdi}
+    versjon = {"gyldig_fra": "2027-01-01", "kilde": "https://example.invalid", **BKK_2027}
+    for felt in sorted({*versjon, *VALGFRIE_FELT}):
+        for verdi in SØPPEL:
+            yield f"versjon.{felt}={verdi!r}", {**entry, "tariffversjoner": [{**versjon, felt: verdi}]}
+
+
+class TestFeilTypeIKatalogen:
+    """Et felt med feil type gir en rad under ufullstendig, akkurat som et felt som mangler."""
+
+    @pytest.mark.parametrize("dso_id", ["alut", "bkk", "fjellnett", "midtnett", "nettselskapet"])
+    def test_ingen_variant_stopper_kjoringen(self, dso_id, monkeypatch):
+        satsforslag = importlib.import_module("satsforslag")
+        mappe = FRI_NETTLEIE_FIXTURER / "utsnitt"
+        data = les_fri_nettleie(mappe, dso_id)
+        fil = satsforslag.Tariffil(data, "0" * 40)
+        katalog: dict = {}
+        monkeypatch.setattr(sjekk, "DSO_LIST", katalog)
+        kastet = []
+        for navn, variant in _varianter(VAKTKATALOG[dso_id]):
+            katalog[dso_id] = variant
+            try:
+                resultat = sjekk.kontroller_dso(dso_id, variant, {dso_id}, DESEMBER, hent=lambda _s: data)
+                satsforslag._behandle(resultat, {dso_id: fil}, DESEMBER)
+            except satsforslag.IkkeSjekket:
+                pass
+            except Exception as feil:  # testen samler alt som kaster, for å liste hver variant
+                kastet.append(f"{navn}: {type(feil).__name__}: {feil}")
+        assert kastet == []
+
+    @pytest.mark.parametrize(
+        "felt,verdi,grunn",
+        [
+            ("energiledd_perioder", {"fra": "01-01"}, "energiledd_perioder er ikke en liste med perioder"),
+            (
+                "kapasitetstrinn_per_boligtype",
+                [1],
+                "kapasitetstrinn_per_boligtype er ikke en tabell per boligtype",
+            ),
+            ("fastledd_sikringstrinn", "x", "fastledd_sikringstrinn er ikke en liste med rader"),
+            ("fastledd_lineaer", [1], "fastledd_lineaer mangler grunnbeløp eller sats"),
+            ("avgiftssone", ["standard"], "har en avgiftssone som ikke er tekst"),
+            ("helg_som_natt", "ja", "helg_som_natt er ikke sann eller usann"),
+            ("dag_start_time", True, "dag_start_time er ikke en time mellom 0 og 24"),
+            (
+                "tariffversjoner",
+                {"gyldig_fra": "2027-01-01"},
+                "tariffversjoner er ikke en liste med versjoner",
+            ),
+            ("energiledd_dag_eks_mva", float("inf"), "energiledd_dag_eks_mva er ikke et tall"),
+        ],
+    )
+    def test_grunnen_star_i_raden(self, felt, verdi, grunn):
+        entry = {**_oppforing(_tariff(0.30, 0.20, 125)), felt: verdi}
+        (funn,) = _kontroller(entry, {"tariffer": [_periode("2026-01-01", 30, 20, 1200)]}, DESEMBER).funn
+        assert (funn.felt, funn.utfall) == (sjekk.FELT_KATALOG, sjekk.Utfall.UFULLSTENDIG)
+        assert grunn in funn.tekst

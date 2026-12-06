@@ -24,8 +24,9 @@ Alle fem fastledd-metodene sammenlignes, hver på sin akse: kW-trinn for
 TRE_DØGNMAX_MND, MND_MAX og UKJENT, sikringstrinn for OV_TREFASE og en lineær
 sats for FEM_VEKTET_ÅR. Uten det ville de fem nettselskapene som avviker fra
 NVE-modellen stått uten drift-vakt, som er nøyaktig den halvdekningen incident
-006 handler om. Har tariffen dag_start_time eller dag_slutt_time, sammenlignes
-også tidsvinduet for dagtariffen mot høylasttimene, merket [T].
+006 handler om. Tidsvinduet for dagtariffen sammenlignes også, merket [T]:
+vårt vindu (06-22 når dag_start_time og dag_slutt_time mangler) mot
+høylasttimene hos fri-nettleie, når de har ett entydig vindu.
 
 Tariffversjoner: tariffen som gjelder på --dato sammenlignes med perioden
 fri-nettleie har på samme dato, som før. I tillegg sammenlignes hver av våre
@@ -59,7 +60,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from enum import IntEnum
@@ -272,6 +273,9 @@ class Feltverdi:
 
     Omregningen til vår enhet gjøres ikke her. Fastleddet skal ganges med
     mva-satsen på tariffens dato, og vakten kjenner bare kjøringens dato.
+
+    `standard` betyr at feltet ikke står i dso.py, og at `vaar` er
+    standardverdien tariffen da har. Rettingen er å skrive feltet inn.
     """
 
     sti: Sti
@@ -280,6 +284,7 @@ class Feltverdi:
     raa_enhet: str
     omregning: str
     kundegruppe: str = "husholdning"
+    standard: bool = False
 
 
 @dataclass
@@ -453,6 +458,9 @@ class Dagvindu:
     `start` og `slutt` er dag_start_time og dag_slutt_time: første time med
     dagtariff og første time etter. `raa_start` og `raa_slutt` er timetallene
     i fri-nettleie de er lest fra, med omregningen hver av dem trenger.
+    `timer` er spennet slik fri-nettleie skrev det, og `dagregler` er hvert
+    unntak vinduet er lest av, som (slag, dager), der slag er «dag» eller
+    «natt» og dager er listen `dager` i unntaket (tom når den mangler).
     """
 
     start: int
@@ -461,6 +469,41 @@ class Dagvindu:
     raa_slutt: int
     omregning_start: str
     omregning_slutt: str
+    timer: str = ""
+    dagregler: frozenset[tuple[str, tuple[str, ...]]] = frozenset()
+
+
+def helgeregel(vindu: Dagvindu) -> tuple[bool | None, str]:
+    """helg_som_natt slik fri-nettleies dager for vinduet kan oversettes, med forklaring.
+
+    I fri-nettleie er virkedag alle dager som ikke er helg eller helligdag, og
+    det er nøyaktig det helg_som_natt=True gir oss: dagpris bare på
+    virkedager. Et dagunntak uten dager (eller med «alle») gjelder hver dag,
+    som er helg_som_natt=False, og det samme gjør et nattunntak uten dager.
+    Alt annet, for eksempel «ukedag», der helligdager på hverdager har dagpris,
+    kan ikke uttrykkes med ett sant/usant-felt. Da er svaret None, og
+    forklaringen sier hva fri-nettleie skriver.
+    """
+    if len(vindu.dagregler) != 1:
+        varianter = "; ".join(
+            f"{slag}: {', '.join(dager) or 'alle'}" for slag, dager in sorted(vindu.dagregler)
+        )
+        return (
+            None,
+            f"unntakene for vinduet har ulike dager ({varianter}), helgeregelen må leses av prislisten",
+        )
+    ((slag, dager),) = vindu.dagregler
+    if dager in ((), ("alle",)):
+        return (
+            False,
+            f"{slag}unntaket {vindu.timer} gjelder alle dager, så helg og helligdager følger klokken",
+        )
+    if slag == "dag" and dager == ("virkedag",):
+        return True, f"dagunntaket {vindu.timer} gjelder virkedager, så helg og helligdager er natt"
+    return None, (
+        f"{slag}unntaket {vindu.timer} gjelder {', '.join(dager)}, som ikke kan uttrykkes med "
+        "helg_som_natt, helgeregelen må leses av prislisten"
+    )
 
 
 def deres_dagvindu(tariff: dict[str, Any], paa: date) -> Dagvindu | None:
@@ -474,6 +517,7 @@ def deres_dagvindu(tariff: dict[str, Any], paa: date) -> Dagvindu | None:
     el = tariff.get("energiledd") or {}
     # Et høylast- og et nattunntak kan beskrive samme vindu. Det er ett vindu.
     vinduer: dict[tuple[int, int], Dagvindu] = {}
+    regler: dict[tuple[int, int], set[tuple[str, tuple[str, ...]]]] = {}
     for unntak in el.get("unntak") or []:
         timer = unntak.get("timer", "")
         if not timer or not unntak_matcher_dato(unntak, paa):
@@ -485,13 +529,35 @@ def deres_dagvindu(tariff: dict[str, Any], paa: date) -> Dagvindu | None:
         if fra > 23 or til > 23:
             return None
         if _er_natt(unntak):
-            vindu = Dagvindu((til + 1) % 24, fra, til, fra, OMREGNING_SISTE_TIME, OMREGNING_INGEN)
-        elif _er_dag(unntak):
-            vindu = Dagvindu(fra, til + 1, fra, til, OMREGNING_INGEN, OMREGNING_SISTE_TIME)
+            slag = "natt"
+            vindu = Dagvindu((til + 1) % 24, fra, til, fra, OMREGNING_SISTE_TIME, OMREGNING_INGEN, timer)
+        elif _er_dag_vindu(unntak):
+            slag = "dag"
+            vindu = Dagvindu(fra, til + 1, fra, til, OMREGNING_INGEN, OMREGNING_SISTE_TIME, timer)
         else:
             continue
-        vinduer.setdefault((vindu.start, vindu.slutt), vindu)
-    return next(iter(vinduer.values())) if len(vinduer) == 1 else None
+        nokkel = (vindu.start, vindu.slutt)
+        vinduer.setdefault(nokkel, vindu)
+        dager = unntak.get("dager") or []
+        regler.setdefault(nokkel, set()).add(
+            (slag, tuple(dager) if isinstance(dager, list) else (str(dager),))
+        )
+    if len(vinduer) != 1:
+        return None
+    ((nokkel, vindu),) = vinduer.items()
+    return replace(vindu, dagregler=frozenset(regler[nokkel]))
+
+
+def _er_dag_vindu(unntak: dict[str, Any]) -> bool:
+    """Et dagunntak, lest strengere enn `_er_dag` for energileddet.
+
+    `_er_dag` godtar «6-21» som delstreng, så «16-21» (et brukstidstillegg om
+    kvelden) blir dag. For energileddet er det slik vakten alltid har lest
+    det. For vinduet ville det gitt dag fra 16, så her må navnet si dag eller
+    høylast, eller timene være nøyaktig 6-21 eller 6-22.
+    """
+    navn = unntak.get("navn", "").lower()
+    return any(s in navn for s in ("dag", "høylast")) or unntak.get("timer") in ("6-21", "6-22")
 
 
 def vaare_trinn(entry: Mapping[str, Any]) -> list[tuple[float, int]]:
@@ -855,7 +921,12 @@ def kontrollpunkter(entry: Mapping[str, Any], data: dict[str, Any], paa: date) -
 
 
 def _er_tall(verdi: Any) -> bool:
-    """Et tall vakten kan regne med. Uendelig er lov, for det øverste trinnet har det."""
+    """Et endelig tall vakten kan regne med."""
+    return isinstance(verdi, int | float) and not isinstance(verdi, bool) and math.isfinite(verdi)
+
+
+def _er_grense(verdi: Any) -> bool:
+    """En kW-grense. Uendelig er lov, for det øverste trinnet har det."""
     return isinstance(verdi, int | float) and not isinstance(verdi, bool) and not math.isnan(verdi)
 
 
@@ -864,18 +935,28 @@ def _feil_i_trinn(tabell: Any) -> str | None:
         return "er ikke en liste"
     for i, trinn in enumerate(tabell):
         if isinstance(trinn, dict):
-            tall = [trinn.get("max"), trinn.get("pris")]
+            grenser, pris = [trinn.get("max"), *([trinn["min"]] if "min" in trinn else [])], trinn.get("pris")
         elif isinstance(trinn, list | tuple) and len(trinn) == 2:
-            tall = list(trinn)
+            grenser, pris = [trinn[0]], trinn[1]
         else:
             return f"trinn {i + 1} er verken (grense, pris) eller min/max/pris"
-        if not all(_er_tall(t) for t in tall):
+        if not all(_er_grense(g) for g in grenser) or not _er_tall(pris):
             return f"trinn {i + 1} har en grense eller pris som ikke er et tall"
     return None
 
 
-def _feil_i_grunnlag(grunnlag: Mapping[str, Any]) -> str | None:
-    """Det første som gjør at vakten ikke kan lese én tariff i oppføringen."""
+def _er_liste_av_tabeller(verdi: Any) -> bool:
+    return isinstance(verdi, list) and all(isinstance(rad, dict) for rad in verdi)
+
+
+def _feil_i_grunnlag(grunnlag: Any) -> str | None:
+    """Det første som gjør at vakten ikke kan lese én tariff i oppføringen.
+
+    Både manglende felt og felt med feil type skal bli en rad under
+    ufullstendig. Det som sjekkes er det vakten og forslagene leser.
+    """
+    if not isinstance(grunnlag, dict):
+        return "er ikke en tabell"
     for felt in sorted(PAAKREVDE_TARIFFELT):
         if felt not in grunnlag:
             return f"mangler {felt}"
@@ -883,13 +964,19 @@ def _feil_i_grunnlag(grunnlag: Mapping[str, Any]) -> str | None:
         if not _er_tall(grunnlag[felt]):
             return f"{felt} er ikke et tall"
     tabeller = {"kapasitetstrinn": grunnlag["kapasitetstrinn"]}
-    for boligtype, tabell in (grunnlag.get("kapasitetstrinn_per_boligtype") or {}).items():
+    per_boligtype = grunnlag.get("kapasitetstrinn_per_boligtype", {})
+    if not isinstance(per_boligtype, dict) or not all(isinstance(b, str) for b in per_boligtype):
+        return "kapasitetstrinn_per_boligtype er ikke en tabell per boligtype"
+    for boligtype, tabell in per_boligtype.items():
         tabeller[f"kapasitetstrinn_per_boligtype[{boligtype}]"] = tabell
     for navn, tabell in tabeller.items():
         feil = _feil_i_trinn(tabell)
         if feil:
             return f"{navn}: {feil}"
-    for i, periode in enumerate(grunnlag.get("energiledd_perioder", [])):
+    perioder = grunnlag.get("energiledd_perioder", [])
+    if not _er_liste_av_tabeller(perioder):
+        return "energiledd_perioder er ikke en liste med perioder"
+    for i, periode in enumerate(perioder):
         if not (
             isinstance(periode.get("fra"), str)
             and isinstance(periode.get("til"), str)
@@ -897,32 +984,44 @@ def _feil_i_grunnlag(grunnlag: Mapping[str, Any]) -> str | None:
             and _er_tall(periode.get("natt_eks_mva"))
         ):
             return f"energiledd_perioder[{i}] mangler fra, til eller en sats"
-    for i, rad in enumerate(grunnlag.get("fastledd_sikringstrinn", [])):
+    sikringstrinn = grunnlag.get("fastledd_sikringstrinn", [])
+    if not _er_liste_av_tabeller(sikringstrinn):
+        return "fastledd_sikringstrinn er ikke en liste med rader"
+    for i, rad in enumerate(sikringstrinn):
         if not _er_tall(rad.get("kr_mnd")):
             return f"fastledd_sikringstrinn[{i}].kr_mnd er ikke et tall"
     lineaer = grunnlag.get("fastledd_lineaer")
-    if lineaer and not all(
-        _er_tall(lineaer.get(felt)) for felt in ("grunnbelop_aar_eks_mva", "sats_kw_aar_eks_mva")
+    if lineaer is not None and not (
+        isinstance(lineaer, dict)
+        and all(_er_tall(lineaer.get(felt)) for felt in ("grunnbelop_aar_eks_mva", "sats_kw_aar_eks_mva"))
     ):
         return "fastledd_lineaer mangler grunnbeløp eller sats"
+    if not isinstance(grunnlag.get("fastledd_metode", ""), str):
+        return "fastledd_metode er ikke tekst"
+    if not isinstance(grunnlag.get("helg_som_natt", True), bool):
+        return "helg_som_natt er ikke sann eller usann"
     for felt in ("dag_start_time", "dag_slutt_time"):
-        if felt in grunnlag and not (isinstance(grunnlag[felt], int) and 0 <= grunnlag[felt] <= 24):
+        verdi = grunnlag.get(felt, 0)
+        if isinstance(verdi, bool) or not isinstance(verdi, int) or not 0 <= verdi <= 24:
             return f"{felt} er ikke en time mellom 0 og 24"
     return None
 
 
-def feil_i_oppforing(entry: Mapping[str, Any]) -> str | None:
+def feil_i_oppforing(entry: Any) -> str | None:
     """Det første som gjør at vakten ikke kan lese oppføringen, eller None.
 
-    En oppføring med et manglende felt skal gi en rad under ufullstendig, ikke
-    stoppe kjøringen for de andre nettselskapene. Valideringen i testene
-    stopper slike feil før de når main, men vakten skal tåle en gren der de
-    ikke er stoppet ennå.
+    En oppføring med et manglende felt eller et felt med feil type skal gi en
+    rad under ufullstendig, ikke stoppe kjøringen for de andre nettselskapene.
+    Valideringen i testene stopper slike feil før de når main, men vakten skal
+    tåle en gren der de ikke er stoppet ennå.
     """
     feil = _feil_i_grunnlag(entry)
     if feil:
         return f"toppnivået {feil}"
-    for i, versjon in enumerate(entry.get("tariffversjoner", [])):
+    versjoner = entry.get("tariffversjoner", [])
+    if not _er_liste_av_tabeller(versjoner):
+        return "tariffversjoner er ikke en liste med versjoner"
+    for i, versjon in enumerate(versjoner):
         try:
             date.fromisoformat(versjon["gyldig_fra"])
         except (KeyError, TypeError, ValueError):
@@ -930,10 +1029,11 @@ def feil_i_oppforing(entry: Mapping[str, Any]) -> str | None:
         feil = _feil_i_grunnlag(versjon)
         if feil:
             return f"versjonen fra {versjon['gyldig_fra']} {feil}"
-    try:
-        sone = resolve_avgiftssone(entry)
-    except KeyError:
+    if not isinstance(entry.get("prisomrade"), str):
         return "mangler prisomrade"
+    if not isinstance(entry.get("avgiftssone", ""), str):
+        return "har en avgiftssone som ikke er tekst"
+    sone = resolve_avgiftssone(entry)
     if sone not in AVGIFTSSONER:
         return f"har ukjent avgiftssone {sone}"
     return None
@@ -1213,20 +1313,25 @@ def _sammenlign_tidsvindu(
     prefiks: str,
     nytt: Callable[..., Funn],
 ) -> list[Funn]:
-    """Dagtariffens tidsvindu mot høylasttimene, for tariffer som har satt det.
+    """Dagtariffens tidsvindu mot høylasttimene, også når vi har standardvinduet.
 
-    Tariffer uten dag_start_time og dag_slutt_time sammenlignes ikke. De
-    fleste har standardvinduet 06-22, og helgeregelen, der fri-nettleie og vi
-    skiller lag for mange nettselskap, er ikke med her.
+    Mangler dag_start_time eller dag_slutt_time, gjelder 06 og 22, og det er
+    det vinduet beregningen bruker. Det er derfor det som sammenlignes. Har
+    fri-nettleie ikke ett entydig vindu (flat sats, eller unntak vi ikke kan
+    lese), sammenlignes ingenting, med mindre tariffen vår har satt vinduet
+    selv: da er det en kontroll vi skulle gjort og ikke fikk gjort.
+    Helgeregelen, der fri-nettleie og vi skiller lag for mange nettselskap,
+    sammenlignes ikke her.
     """
-    if "dag_start_time" not in grunnlag and "dag_slutt_time" not in grunnlag:
-        return []
+    satt = "dag_start_time" in grunnlag or "dag_slutt_time" in grunnlag
     vaar = (
         int(grunnlag.get("dag_start_time", DAG_START_TIME)),
         int(grunnlag.get("dag_slutt_time", DAG_SLUTT_TIME)),
     )
     deres = deres_dagvindu(tariff, paa)
     if deres is None:
+        if not satt:
+            return []
         return [
             nytt(
                 FELT_TIDSVINDU,
@@ -1245,11 +1350,7 @@ def _sammenlign_tidsvindu(
     ):
         if var == ny:
             continue
-        if felt not in grunnlag:
-            # Standardverdien står ikke i noe felt en skriver kan endre.
-            verdier = []
-            break
-        verdier.append(Feltverdi((*sti, felt), var, raa, "time", omregning))
+        verdier.append(Feltverdi((*sti, felt), var, raa, "time", omregning, standard=felt not in grunnlag))
     return [
         nytt(
             FELT_TIDSVINDU,

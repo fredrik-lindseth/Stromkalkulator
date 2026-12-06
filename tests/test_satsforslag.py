@@ -40,6 +40,9 @@ BKK_2027: dict = {
     "kilde": "https://example.invalid/bkk-2027",
     "energiledd_dag_eks_mva": 0.3968,
     "energiledd_natt_eks_mva": 0.1568,
+    # Høylast 8-19 på virkedager er dag fra 08 til 20, helg og helligdager natt.
+    "dag_start_time": 8,
+    "dag_slutt_time": 20,
     "kapasitetstrinn": [
         (2, 200),
         (5, 325),
@@ -205,6 +208,7 @@ class TestForslag:
             ],
             "tariff_sti": [],
             "endring": "retting",
+            "tidsregel": None,
             "felt": [
                 {
                     "sti": ["energiledd_dag_eks_mva"],
@@ -217,6 +221,7 @@ class TestForslag:
                     "omregnet": False,
                     "mva_sats": None,
                     "merknad": None,
+                    "gammel_er_standard": False,
                 }
             ],
         }
@@ -245,6 +250,8 @@ class TestForslag:
         assert (trinn1["gammel"], trinn1["ny"], trinn1["raaverdi"]) == (155, 200, 1920)
         assert (trinn1["omregnet"], trinn1["mva_sats"]) == (True, 0.25)
         assert [tuple(f["sti"]) for f in forslag["felt"]] == [
+            ("dag_slutt_time",),
+            ("dag_start_time",),
             ("energiledd_dag_eks_mva",),
             ("energiledd_natt_eks_mva",),
             *[("kapasitetstrinn", i, 1) for i in range(10)],
@@ -685,7 +692,7 @@ class TestKommendeTariff:
             155,
             200,
         )
-        assert len(forslag["felt"]) == 12
+        assert len(forslag["felt"]) == 14
         assert resultat["ufullstendig"] == []
 
     def test_med_samme_versjon_er_det_ingen_forslag(self, katalog):
@@ -815,3 +822,103 @@ class TestKatalogSomIkkeKanLeses:
     def test_exit_koden_viser_det(self, katalog):
         del katalog["bkk"]["kapasitetstrinn"]
         assert satsforslag.main(["--mappe", str(UTSNITT), "--dso", "bkk", "--dato", "2026-12-05"]) == 2
+
+
+class TestTidsregel:
+    """Et forslag om ny versjon tar med dagvinduet og helgeregelen, ikke bare prisene."""
+
+    def _bkk_2027_uten_versjon(self, katalog) -> dict:
+        del katalog["bkk"]["tariffversjoner"]
+        (forslag,) = _forslag(filter_ids={"bkk"})["forslag"]
+        return forslag
+
+    def test_vinduet_er_med_som_felt_med_standardverdien_som_gammel(self, katalog):
+        felt = {tuple(f["sti"]): f for f in self._bkk_2027_uten_versjon(katalog)["felt"]}
+        start, slutt = felt[("dag_start_time",)], felt[("dag_slutt_time",)]
+        assert (start["gammel"], start["ny"], start["raaverdi"], start["gammel_er_standard"]) == (
+            6,
+            8,
+            8,
+            True,
+        )
+        assert (slutt["gammel"], slutt["ny"], slutt["raaverdi"], slutt["gammel_er_standard"]) == (
+            22,
+            20,
+            19,
+            True,
+        )
+        assert slutt["omregning"] == sjekk.OMREGNING_SISTE_TIME
+
+    def test_tidsregel_for_bkk_2027(self, katalog):
+        regel = self._bkk_2027_uten_versjon(katalog)["tidsregel"]
+        assert regel == {
+            "timer": "8-19",
+            "dager": [{"slag": "dag", "dager": ["virkedag"]}],
+            "dag_start_time": 8,
+            "dag_slutt_time": 20,
+            "helg_som_natt": True,
+            "entydig": True,
+            "forklaring": (
+                "fri-nettleie skriver timene 8-19, som etter deres beskrivelse betyr fra og med første til "
+                "og med siste time, altså dagpris fra 08:00 til 20:00. Dagunntaket 8-19 gjelder "
+                "virkedager, så helg og helligdager er natt."
+            ),
+        }
+
+    def test_helgeregel_lik_var_er_ikke_et_felt(self, katalog):
+        """BKK har helg som natt i dag, og virkedag i 2027 betyr det samme."""
+        felt = self._bkk_2027_uten_versjon(katalog)["felt"]
+        assert "helg_som_natt" not in [f["sti"][-1] for f in felt]
+
+    def test_helgeregel_som_endres_er_et_felt(self, katalog):
+        del katalog["bkk"]["tariffversjoner"]
+        katalog["bkk"]["helg_som_natt"] = False
+        (forslag,) = _forslag(filter_ids={"bkk"})["forslag"]
+        (helg,) = [f for f in forslag["felt"] if f["sti"] == ["helg_som_natt"]]
+        assert (helg["gammel"], helg["ny"], helg["raaverdi"], helg["gammel_er_standard"]) == (
+            False,
+            True,
+            "virkedag",
+            False,
+        )
+
+    def test_dager_som_ikke_kan_oversettes_sies_i_klartekst(self, katalog, tmp_path):
+        """«ukedag» gir dagpris på helligdager midt i uka. Det kan ikke helg_som_natt si."""
+        del katalog["bkk"]["tariffversjoner"]
+
+        def ukedag_i_2027(tekst: str) -> str:
+            forst, sist = tekst.rsplit("dager: [virkedag]", 1)
+            return f"{forst}dager: [ukedag]{sist}"
+
+        resultat = _forslag(_kopier_utsnitt(tmp_path, "bkk", ukedag_i_2027), filter_ids={"bkk"})
+        (forslag,) = resultat["forslag"]
+        regel = forslag["tidsregel"]
+        assert (regel["helg_som_natt"], regel["entydig"]) == (None, False)
+        assert "ukedag" in regel["forklaring"] and "må leses av prislisten" in regel["forklaring"]
+        assert "helg_som_natt" not in [f["sti"][-1] for f in forslag["felt"]]
+        assert [f["sti"][-1] for f in forslag["felt"]][:2] == ["dag_slutt_time", "dag_start_time"]
+
+    def test_ukjente_dager_avviser_filen(self, katalog, tmp_path):
+        """Dagene havner i forklaringen, så bare verdiene skjemaet kjenner slipper gjennom."""
+        mappe = _kopier_utsnitt(
+            tmp_path, "bkk", lambda t: t.replace("dager: [virkedag]", "dager: ['@noen']", 1)
+        )
+        resultat = _forslag(mappe, filter_ids={"bkk"})
+        (avvist,) = resultat["avviste_filer"]
+        assert avvist["feil"] == ["tariffer[0].energiledd.unntak[0].dager: ukjent dag"]
+
+    def test_vakten_leste_standard_men_feltet_finnes(self, katalog, monkeypatch):
+        """Stemmer ikke vaktens lesning med katalogen, blir det ufullstendig, ikke et forslag."""
+        del katalog["bkk"]["tariffversjoner"]
+        ekte = sjekk.kontroller_dso
+
+        def med_felt(dso_id, entry, *args, **kwargs):
+            resultat = ekte(dso_id, entry, *args, **kwargs)
+            entry["dag_start_time"] = 6
+            return resultat
+
+        monkeypatch.setattr(sjekk, "kontroller_dso", med_felt)
+        resultat = _forslag(filter_ids={"bkk"})
+        assert resultat["forslag"] == []
+        (rad,) = resultat["ufullstendig"]
+        assert rad["grunn"] == "stien ['dag_start_time'] finnes, men vakten leste standardverdien"

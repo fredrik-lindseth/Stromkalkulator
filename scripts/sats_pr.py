@@ -4,8 +4,9 @@
 Kjeden er: `sjekk_mot_fri_nettleie.py` finner avvik, `satsforslag.py` gjør dem
 om til feltendringer, `dso_skriver.py` fører dem inn i dso.py, og dette
 scriptet legger resultatet på en gren og åpner eller oppdaterer PR-en. Eierens
-del er å lese nettselskapets prisliste, føre inn kontrolldato og kilde og
-merge.
+del er å lese nettselskapets prisliste, føre inn kontrolldato og prislistens
+https-adresse som `kilde` og merge. Jobbens referanse til fri-nettleie står i
+`forslag_fra` og blir stående.
 
 Grenen heter `satser/<dso_id>/<gyldig_fra>`. Den er alltid main pluss én commit
 fra jobben, som bare rører dso.py. Commit-meldingen har tre linjer jobben
@@ -17,7 +18,8 @@ kjenner igjen neste gang:
 
 Avtrykket dekker bare tallene (felt, gammel og ny verdi, datoer, endringstype),
 ikke fri-nettleies commit-SHA. Uten det ville hver ny commit i fri-nettleie,
-også om et annet nettselskap, gitt ny kilde i versjonen og en ny force-push.
+også om et annet nettselskap, gitt ny `forslag_fra` i versjonen og en ny
+force-push.
 
 Jobbens commit letes bare etter blant commitene på grenen som ikke ligger på
 main. En sats-PR som er merget med rebase eller squash, legger en commit med
@@ -228,7 +230,7 @@ def avtrykk(forslag: list[dict[str, Any]]) -> str:
 
 
 def med_sha(forslag: tuple[dict[str, Any], ...], sha: str) -> list[dict[str, Any]]:
-    """Forslagene med en annen fri-nettleie-commit, så kilden i versjonen blir den samme som sist."""
+    """Forslagene med en annen fri-nettleie-commit, så `forslag_fra` i versjonen blir den samme som sist."""
     return [{**f, "fri_nettleie_sha": sha} for f in forslag]
 
 
@@ -482,8 +484,10 @@ def pr_tekst(
         )
         deler.append(
             "PR-en er rød til satsene er kontrollert. Valideringen krever `kontrollert` på hver "
-            "tariffversjon, og jobben fyller aldri inn den datoen. Den feilen er ventet og betyr at "
-            "kontrollen gjenstår, ikke at jobben har feilet."
+            "tariffversjon, og at `kilde` er https-adressen til nettselskapets egen prisliste. Jobben "
+            "fyller aldri inn noen av dem. Referansen til fri-nettleie står i `forslag_fra`, og den er "
+            "ingen kilde. De to feilene er ventet og betyr at kontrollen gjenstår, ikke at jobben har "
+            "feilet."
         )
     else:
         hvor = "en tariffversjon" if i_versjon else "toppnivået"
@@ -560,8 +564,8 @@ def pr_tekst(
         sjekk.append("- [ ] `helligdager_ekstra` er bekreftet for den nye perioden, eller fjernet.")
     if ny_versjon:
         sjekk.append(
-            "- [ ] `kontrollert` er satt til datoen du kontrollerte, og `kilde` er byttet med adressen "
-            "til prislisten."
+            "- [ ] `kontrollert` er satt til datoen du kontrollerte, og `kilde` er https-adressen til "
+            "nettselskapets egen prisliste, ikke fri-nettleie. `forslag_fra` blir stående."
         )
     else:
         if kommentarer:
@@ -570,8 +574,8 @@ def pr_tekst(
             )
         if i_versjon:
             sjekk.append(
-                "- [ ] `kontrollert` i versjonen er satt til datoen du kontrollerte, og `kilde` er adressen "
-                "til prislisten."
+                "- [ ] `kontrollert` i versjonen er satt til datoen du kontrollerte, og `kilde` er "
+                "https-adressen til nettselskapets egen prisliste."
             )
         else:
             sjekk.append("- [ ] PR-en er markert klar for review.")
@@ -1287,7 +1291,7 @@ class Satsjobb:
         oppforing = dict(self.dso_list.get(gruppe.dso_id) or {})
         robot = self._robotcommit(gren) if self.git is not None else None
         # Samme tall som sist: behold fri-nettleie-commiten fra grenen, så
-        # kilden i versjonen og dermed filen er den samme.
+        # forslag_fra i versjonen og dermed filen er den samme.
         sha = robot.fri_nettleie_sha if robot and robot.avtrykk == gruppe.avtrykk else gruppe.sha
         if not SHA_MONSTER.fullmatch(sha):
             raise Feil(f"fri-nettleie-commiten {sha!r} er ikke 40 heksadesimale tegn")

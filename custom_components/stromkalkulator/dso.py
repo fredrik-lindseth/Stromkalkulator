@@ -177,14 +177,19 @@ class Tariffversjon(Tariffgrunnlag):
 
     `gyldig_fra` er lokal dato som `ÅÅÅÅ-MM-DD`. Versjonen gjelder til neste
     versjon i listen tar over, og toppnivået i oppføringen gjelder for alle
-    datoer før den første. `kilde` er prislisten tariffen er hentet fra, og
-    `kontrollert` er datoen den ble kontrollert mot kilden. Kjøretiden leser
-    ingen av de to, men de gjør det mulig å etterprøve hver versjon.
+    datoer før den første. `kilde` er https-adressen til nettselskapets egen
+    prisliste, og `kontrollert` er datoen tariffen ble kontrollert mot den.
+    `forslag_fra` er satsjobbens referanse til fri-nettleie
+    (`fri-nettleie:<slug>@<sha>`) når versjonen kom som forslag derfra. Den
+    viser hvor tallene kom fra og blir stående etter kontrollen, men den er
+    ingen kilde: fri-nettleie er en avskrift av prislistene. Kjøretiden leser
+    ingen av feltene, men de gjør det mulig å etterprøve hver versjon.
     """
 
     gyldig_fra: str
     kilde: str
     kontrollert: NotRequired[str]
+    forslag_fra: NotRequired[str]
 
 
 class DSOEntry(Tariffgrunnlag):

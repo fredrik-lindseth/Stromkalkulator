@@ -17,15 +17,18 @@ fra hverandre:
   prislisten på nytt.
 
 Posisjonene finnes med `ast` og teksten spleises. Ingen regex går over filen.
-Fra forslaget skrives bare tall, ISO-datoer og en kilde bygget av slug og
+Fra forslaget skrives bare tall, ISO-datoer og en referanse bygget av slug og
 commit-SHA som begge følger strenge mønstre. Navn, nøkler og kommentarer i
 resultatet kommer enten fra dso.py selv eller fra faste tekster her.
 
-Versjonen får kilden `fri-nettleie:<slug>@<sha>` og ingen `kontrollert`.
-Skriveren fyller aldri ut kontrolldatoen: det er eieren som leser
-nettselskapets prisliste, fører inn dato og prislistens adresse og retter tall
-som prislisten runder annerledes. En versjon uten kontrollert er synlig
-ukontrollert.
+Versjonen får referansen `fri-nettleie:<slug>@<sha>` i `forslag_fra`, en tom
+`kilde` og ingen `kontrollert`. Skriveren fyller aldri ut kilden eller
+kontrolldatoen: det er eieren som leser nettselskapets prisliste, fører inn
+datoen og https-adressen til prislisten og retter tall som prislisten runder
+annerledes. fri-nettleie er en avskrift av prislistene og kan ikke være
+kilden til en kontroll av seg selv. Valideringen holder versjonen rød til
+begge feltene er fylt ut, og `forslag_fra` blir stående som spor av hvor
+tallene kom fra.
 
 Før noe skrives, kontrollerer skriveren sitt eget resultat:
 
@@ -287,7 +290,7 @@ class Forslag:
     felt: tuple[Felt, ...]
 
     @property
-    def kilde(self) -> str:
+    def forslag_fra(self) -> str:
         return f"fri-nettleie:{self.slug}@{self.sha}"
 
 
@@ -639,7 +642,8 @@ def versjonstekst(
     linjer = [
         " " * innrykk + "{",
         f'{" " * indre}"gyldig_fra": "{forslag.gyldig_fra}",',
-        f'{" " * indre}"kilde": "{forslag.kilde}",',
+        f'{" " * indre}"kilde": "",',
+        f'{" " * indre}"forslag_fra": "{forslag.forslag_fra}",',
     ]
     finnes = set()
     for nokkel, verdinode in zip(grunnlag.keys, grunnlag.values, strict=True):
@@ -769,7 +773,11 @@ def _tariffelt(tariff: dict[str, Any]) -> dict[str, Any]:
 
 
 def _ny_versjon_data(grunnlag: dict[str, Any], forslag: Forslag) -> dict[str, Any]:
-    versjon: dict[str, Any] = {"gyldig_fra": forslag.gyldig_fra, "kilde": forslag.kilde}
+    versjon: dict[str, Any] = {
+        "gyldig_fra": forslag.gyldig_fra,
+        "kilde": "",
+        "forslag_fra": forslag.forslag_fra,
+    }
     versjon.update(_tariffelt(grunnlag))
     for f in forslag.felt:
         versjon = sett_data(versjon, f.rel, f.ny)
@@ -949,6 +957,7 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
                     "felt": [_felt_rapport(f) for f in forslag.felt],
                     "videreført": videreført,
                     "kilde": ny["kilde"],
+                    "forslag_fra": ny["forslag_fra"],
                     "kontrollert": None,
                 }
             )

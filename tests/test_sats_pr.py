@@ -286,7 +286,8 @@ def falsk_skriver(forslag: list[dict[str, Any]], dso_id: str, tekst: str) -> Any
         '        "tariffversjoner": [\n'
         "            {\n"
         f'                "gyldig_fra": "{f["gyldig_fra"]}",\n'
-        f'                "kilde": "fri-nettleie:{f["slug"]}@{f["fri_nettleie_sha"]}",\n'
+        '                "kilde": "",\n'
+        f'                "forslag_fra": "fri-nettleie:{f["slug"]}@{f["fri_nettleie_sha"]}",\n'
         f'                "energiledd_dag_eks_mva": {f["felt"][0]["ny"]},\n'
         "            },\n"
         "        ],\n"
@@ -499,7 +500,10 @@ class TestEierensArbeid:
         tekst = _fil_paa_gren(origin, GREN)
         assert '"kontrollert": "2026-12-10",' in tekst
         assert '"energiledd_dag_eks_mva": 0.31,' in tekst, "main sin endring skal være med"
-        assert "fri-nettleie:bkk@" not in tekst, "eierens kilde skal stå"
+        assert '"kilde": "https://www.bkk.no/nettleiepriser/priser-privatkunder",' in tekst, (
+            "eierens kilde skal stå"
+        )
+        assert f'"forslag_fra": "fri-nettleie:bkk@{SHA_A}",' in tekst, "robotens referanse skal stå"
         hode = _fjernhode(origin, GREN)
         assert _git(origin, "log", "-1", "--format=%s", hode) == "Kontrollert mot prislisten"
         robot = _git(origin, "rev-parse", f"{hode}^")
@@ -811,6 +815,14 @@ class TestPrTekst:
         assert "ny tariffversjon" in tekst
         assert "PR-en er rød til satsene er kontrollert" in tekst
         assert "ikke at jobben har feilet" in tekst
+        assert "`kilde` er https-adressen til nettselskapets egen prisliste" in tekst
+        assert "`forslag_fra`" in tekst
+
+    def test_ny_versjon_fra_ekte_skriver_har_robotreferansen_i_forslag_fra(self, bkk_2027):
+        gruppe, rapport, _ = bkk_2027
+        (rad,) = rapport["forslag"]
+        assert rad["forslag_fra"] == f"fri-nettleie:bkk@{gruppe.sha}"
+        assert rad["kilde"] == ""
 
     def test_lenker_til_prissiden_og_fri_nettleie_paa_commiten(self, bkk_2027):
         gruppe, _, tekst = bkk_2027
@@ -841,7 +853,8 @@ class TestPrTekst:
             "- [ ] Prislisten gjelder fra 2027-01-01.",
             "- [ ] Dag er fra 08 til 20, og helg og helligdager er natt.",
             "- [ ] `helligdager_ekstra` er bekreftet for den nye perioden, eller fjernet.",
-            "- [ ] `kontrollert` er satt til datoen du kontrollerte, og `kilde` er byttet med adressen til prislisten.",
+            "- [ ] `kontrollert` er satt til datoen du kontrollerte, og `kilde` er https-adressen til "
+            "nettselskapets egen prisliste, ikke fri-nettleie. `forslag_fra` blir stående.",
         ):
             assert punkt in tekst
 
@@ -886,6 +899,7 @@ class TestPrTekst:
         assert "Kontrolldatoen er fjernet fordi tallene er endret, så PR-en er rød" in tekst
         assert f"- {sats_pr.trygg_tekst(merknad)}" in tekst
         assert "`kontrollert` i versjonen er satt til datoen du kontrollerte" in tekst
+        assert "`kilde` er https-adressen til nettselskapets egen prisliste" in tekst
         assert "utkast" not in tekst and "markert klar for review" not in tekst
 
 

@@ -10,6 +10,7 @@ import re
 from datetime import date, timedelta
 from itertools import pairwise
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 from stromkalkulator.const import (
@@ -525,6 +526,30 @@ PAKREVD_I_VERSJON = Tariffversjon.__required_keys__
 # (dso_id, gyldig_fra for versjonen der feltet mangler, feltnavn).
 TILLATT_FJERNET: dict[tuple[str, str, str], str] = {}
 
+# Det eieren skal føre inn i `kilde`. Står i feilmeldingen, så en rød sats-PR
+# sier hva som mangler uten at noen må lese testen.
+KILDEKRAV = (
+    "Før inn https-adressen til nettselskapets egen prisliste i kilde. Satsjobbens referanse til "
+    "fri-nettleie står i forslag_fra og er ingen kilde."
+)
+# Satsjobbens referanse, slik dso_skriver.py skriver den: slug og hele commit-SHA-en.
+FORSLAG_FRA = re.compile(r"fri-nettleie:[a-z0-9]+(?:-[a-z0-9]+)*@[0-9a-f]{40}")
+# Der fri-nettleie ligger. En adresse dit er en avskrift av prislisten, ikke
+# nettselskapets egen side, og gir ingen uavhengig kontroll av tallene.
+FRI_NETTLEIE_ADRESSER = ("github.com/kraftsystemet/", "raw.githubusercontent.com/kraftsystemet/")
+
+
+def _feil_i_kilde(kilde: object) -> str | None:
+    """Hvorfor kilden ikke er en https-adresse til nettselskapets egen prisliste, eller None."""
+    if not isinstance(kilde, str) or not kilde.strip():
+        return "mangler kilde"
+    adresse = urlsplit(kilde)
+    if adresse.scheme != "https" or not adresse.hostname or any(tegn.isspace() for tegn in kilde):
+        return f"kilde {kilde!r} er ikke en https-adresse"
+    if f"{adresse.hostname}{adresse.path}/".lower().startswith(FRI_NETTLEIE_ADRESSER):
+        return f"kilde {kilde!r} peker på fri-nettleie"
+    return None
+
 
 def _iso_dato(verdi: object) -> date | None:
     """Datoen i en streng skrevet ÅÅÅÅ-MM-DD, eller None. «2027-02-30» er ingen dato."""
@@ -573,8 +598,15 @@ def feil_i_tariffversjoner(
             )
         elif kontrollert > date.today():
             feil.append(f"{navn}: kontrollert {kontrollert} er fram i tid, og en kontroll har skjedd")
-        if not str(versjon.get("kilde", "")).strip():
-            feil.append(f"{navn}: mangler kilde")
+        if (grunn := _feil_i_kilde(versjon.get("kilde"))) is not None:
+            feil.append(f"{navn}: {grunn}. {KILDEKRAV}")
+        if "forslag_fra" in versjon and not (
+            isinstance(versjon["forslag_fra"], str) and FORSLAG_FRA.fullmatch(versjon["forslag_fra"])
+        ):
+            feil.append(
+                f"{navn}: forslag_fra skal være satsjobbens referanse fri-nettleie:<slug>@<sha> med hele "
+                "commit-SHA-en, eller utelates"
+            )
         mangler = PAKREVD_I_VERSJON - set(versjon)
         if mangler:
             feil.append(f"{navn}: delvis versjon, mangler {sorted(mangler)}. En versjon er en hel tariff.")
@@ -661,6 +693,10 @@ class TestTariffversjoner:
         """En versjon krever de samme tariffeltene som toppnivået."""
         assert Tariffgrunnlag.__required_keys__ <= PAKREVD_I_VERSJON
         assert {"gyldig_fra", "kilde"} <= PAKREVD_I_VERSJON
+
+    def test_robotens_referanse_er_valgfri_metadata(self):
+        assert "forslag_fra" in VERSJONSMETADATA
+        assert "forslag_fra" not in PAKREVD_I_VERSJON
 
 
 def _syntetisk(*versjoner: dict[str, Any], **toppniva: Any) -> dict[str, Any]:
@@ -860,31 +896,128 @@ class TestTariffversjonValidering:
 class TestKontrollporten:
     """En tariffversjon slik satsjobben skriver den, er rød til eieren har kontrollert den.
 
-    Jobben skriver kilden som fri-nettleie:<slug>@<sha> og aldri `kontrollert`.
-    Da er manglende kontrolldato den eneste feilen, og den er grunnen til at en
-    sats-PR er rød til noen har lest nettselskapets prisliste.
+    Jobben skriver robotens referanse i `forslag_fra`, lar `kilde` stå tom og
+    fyller aldri ut `kontrollert`. Begge feilene står til noen har lest
+    nettselskapets prisliste og ført inn datoen og adressen.
     """
 
     ROBOTKILDE = "fri-nettleie:bkk@42d18e8dc4bda4c38faf2ecff1ba6129c7712363"
+    PRISLISTE = "https://www.bkk.no/nettleiepriser/priser-privatkunder"
 
     def _som_jobben_skriver(self) -> dict[str, Any]:
         oppforing = _syntetisk(
-            {"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35, "kilde": self.ROBOTKILDE}
+            {
+                "gyldig_fra": "2027-01-01",
+                "energiledd_dag_eks_mva": 0.35,
+                "kilde": "",
+                "forslag_fra": self.ROBOTKILDE,
+            }
         )
         del oppforing["tariffversjoner"][0]["kontrollert"]
         return oppforing
 
-    def test_versjon_uten_kontrolldato_er_rod(self):
+    def test_versjon_slik_jobben_skriver_den_er_rod_paa_dato_og_kilde(self):
         feil = feil_i_tariffversjoner("testnett", self._som_jobben_skriver())
+        assert len(feil) == 2, feil
+        assert "testnett 2027-01-01: kontrollert" in feil[0]
+        assert feil[1].startswith("testnett 2027-01-01: mangler kilde")
+        assert KILDEKRAV in feil[1]
+
+    def test_bare_kontrolldato_er_ikke_nok(self):
+        """Eieren kan ikke godkjenne versjonen uten å føre inn prislistens adresse."""
+        oppforing = self._som_jobben_skriver()
+        oppforing["tariffversjoner"][0]["kontrollert"] = "2026-12-05"
+        feil = feil_i_tariffversjoner("testnett", oppforing)
+        assert len(feil) == 1, feil
+        assert KILDEKRAV in feil[0]
+
+    def test_robotens_referanse_som_kilde_avvises(self):
+        oppforing = self._som_jobben_skriver()
+        oppforing["tariffversjoner"][0].update(kontrollert="2026-12-05", kilde=self.ROBOTKILDE)
+        feil = feil_i_tariffversjoner("testnett", oppforing)
+        assert len(feil) == 1, feil
+        assert "ikke en https-adresse" in feil[0] and KILDEKRAV in feil[0]
+
+    def test_bare_https_kilde_er_ikke_nok(self):
+        oppforing = self._som_jobben_skriver()
+        oppforing["tariffversjoner"][0]["kilde"] = self.PRISLISTE
+        feil = feil_i_tariffversjoner("testnett", oppforing)
         assert len(feil) == 1, feil
         assert "testnett 2027-01-01: kontrollert" in feil[0]
 
     def test_versjon_med_kontrolldato_og_prisliste_er_gronn(self):
         oppforing = self._som_jobben_skriver()
-        oppforing["tariffversjoner"][0].update(
-            kontrollert="2026-12-05", kilde="https://www.bkk.no/nettleiepriser/priser-privatkunder"
-        )
+        oppforing["tariffversjoner"][0].update(kontrollert="2026-12-05", kilde=self.PRISLISTE)
+        assert oppforing["tariffversjoner"][0]["forslag_fra"] == self.ROBOTKILDE
         assert feil_i_tariffversjoner("testnett", oppforing) == []
+
+
+class TestKildeIVersjonen:
+    """`kilde` er nettselskapets egen prisliste som https-adresse, ikke fri-nettleie."""
+
+    @staticmethod
+    def _feil(kilde: Any, **ekstra: Any) -> list[str]:
+        oppforing = _syntetisk({"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35, **ekstra})
+        oppforing["tariffversjoner"][0]["kilde"] = kilde
+        return feil_i_tariffversjoner("testnett", oppforing)
+
+    @pytest.mark.parametrize(
+        "kilde",
+        [
+            pytest.param("https://www.bkk.no/nettleiepriser/priser-privatkunder", id="prisside"),
+            pytest.param("https://www.elvia.no/nettleie/alt-om-nettleiepriser/", id="skraastrek-til-slutt"),
+            pytest.param("https://example.no/prisliste.pdf?versjon=2027#side=2", id="pdf-med-spoerring"),
+        ],
+    )
+    def test_https_adresse_godtas(self, kilde):
+        assert self._feil(kilde) == []
+
+    @pytest.mark.parametrize(
+        ("kilde", "grunn"),
+        [
+            pytest.param("", "mangler kilde", id="tom"),
+            pytest.param("   ", "mangler kilde", id="bare-mellomrom"),
+            pytest.param(None, "mangler kilde", id="null"),
+            pytest.param("fri-nettleie:bkk@" + "4" * 40, "ikke en https-adresse", id="robotreferanse"),
+            pytest.param("http://www.bkk.no/nettleiepriser", "ikke en https-adresse", id="http"),
+            pytest.param("www.bkk.no/nettleiepriser", "ikke en https-adresse", id="uten-skjema"),
+            pytest.param("https://", "ikke en https-adresse", id="uten-vert"),
+            pytest.param("https://www.bkk.no/priser og vilkår", "ikke en https-adresse", id="mellomrom"),
+            pytest.param(" https://www.bkk.no/nettleiepriser", "ikke en https-adresse", id="mellomrom-foran"),
+            pytest.param("BKK prisliste 2027", "ikke en https-adresse", id="fritekst"),
+            pytest.param(
+                "https://github.com/kraftsystemet/fri-nettleie/blob/main/tariffer/bkk.yml",
+                "peker på fri-nettleie",
+                id="fri-nettleie-paa-github",
+            ),
+            pytest.param(
+                "https://raw.githubusercontent.com/kraftsystemet/fri-nettleie/main/tariffer/bkk.yml",
+                "peker på fri-nettleie",
+                id="fri-nettleie-raafil",
+            ),
+            pytest.param(
+                "https://GitHub.com/Kraftsystemet/fri-nettleie", "peker på fri-nettleie", id="store-bokstaver"
+            ),
+        ],
+    )
+    def test_kilde_som_ikke_er_nettselskapets_https_adresse_avvises(self, kilde, grunn):
+        feil = self._feil(kilde)
+        assert len(feil) == 1, feil
+        assert feil[0].startswith("testnett 2027-01-01: ") and grunn in feil[0], feil
+        assert feil[0].endswith(KILDEKRAV)
+
+    def test_forslag_fra_er_valgfritt_og_staar_ved_siden_av_kilden(self):
+        robot = "fri-nettleie:bkk@" + "4" * 40
+        assert self._feil("https://www.bkk.no/nettleiepriser", forslag_fra=robot) == []
+
+    @pytest.mark.parametrize(
+        "forslag_fra",
+        ["", "https://www.bkk.no/nettleiepriser", "fri-nettleie:bkk@42d18e8", "fri-nettleie:BKK@" + "4" * 40],
+    )
+    def test_forslag_fra_har_robotens_form(self, forslag_fra):
+        feil = self._feil("https://www.bkk.no/nettleiepriser", forslag_fra=forslag_fra)
+        assert len(feil) == 1, feil
+        assert "forslag_fra" in feil[0]
 
 
 class TestInnholdIVersjonen:

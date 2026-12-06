@@ -327,6 +327,15 @@ def hent_fjernfil(host: str) -> str | None:
 
 
 def main() -> int:
+    """Kjør sjekken. En feil scriptet selv melder, gir én linje og exit 1, ikke en traceback."""
+    try:
+        return _sjekk()
+    except RuntimeError as feil:
+        print(f"Sjekken ble ikke gjennomført: {feil}", file=sys.stderr)
+        return 1
+
+
+def _sjekk() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="ha-vert", help="ssh-vert (default ha-vert)")
     parser.add_argument(

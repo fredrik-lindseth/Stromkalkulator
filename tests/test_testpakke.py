@@ -170,3 +170,33 @@ class TestHentFjernfil:
 
     def test_funnet_fil_gir_innhold(self, monkeypatch):
         assert self._kjor(monkeypatch, 0) == "innhold\n"
+
+
+class TestSshFeilGirRenMelding:
+    """Når verten ikke svarer, skal brukeren få én linje og exit 1, ikke en traceback."""
+
+    def _kjor(self, monkeypatch, argv: list[str]) -> int:
+        def falsk_run(*_args, **_kwargs):
+            return subprocess.CompletedProcess(
+                args=[],
+                returncode=255,
+                stdout="",
+                stderr="ssh: Could not resolve hostname finnes-ikke.invalid",
+            )
+
+        monkeypatch.setattr(sjekk_testpakke.subprocess, "run", falsk_run)
+        monkeypatch.setattr(sys, "argv", ["sjekk_testpakke.py", *argv])
+        return sjekk_testpakke.main()
+
+    def test_vert_som_ikke_svarer(self, monkeypatch, capsys):
+        assert self._kjor(monkeypatch, ["--host", "finnes-ikke.invalid"]) == 1
+        feil = capsys.readouterr().err
+        assert "ssh mot finnes-ikke.invalid feilet (255)" in feil
+        assert "Could not resolve hostname" in feil
+        assert "Traceback" not in feil
+
+    def test_states_fil_som_ikke_er_json(self, monkeypatch, capsys, tmp_path):
+        fil = tmp_path / "states.json"
+        fil.write_text("ikke json", encoding="utf-8")
+        assert self._kjor(monkeypatch, ["--states", str(fil)]) == 1
+        assert "Fikk ikke JSON" in capsys.readouterr().err

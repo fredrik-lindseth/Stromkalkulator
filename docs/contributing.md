@@ -34,11 +34,11 @@ Energiledd oppgis i NOK/kWh uten mva og avgifter. Kapasitetstrinn oppgis i kr/mn
 
 ### Tariff som gjelder fra en dato
 
-Toppnivået er nettselskapets grunntariff. En tariff som gjelder fra en bestemt dato, kan legges til i den valgfrie listen `tariffversjoner`, med nye versjoner nederst og eldre linjer urørt. En versjon er en hel tariff med de samme tariffeltene som toppnivået, pluss `gyldig_fra` (lokal dato, fra og med), `kilde` og `kontrollert` (datoen du kontrollerte satsene mot kilden). Felt du utelater, får standardverdien og arves ikke fra versjonen før. Navn, prisområde, URL og avgiftssone dateres ikke. Testene stiller de samme kravene til innholdet i hver versjon som til toppnivået.
+Toppnivået er nettselskapets grunntariff. En tariff som gjelder fra en bestemt dato, kan legges til i den valgfrie listen `tariffversjoner`, med nye versjoner nederst og eldre linjer urørt. En versjon er en hel tariff med de samme tariffeltene som toppnivået, pluss `gyldig_fra` (lokal dato, fra og med), `kilde` (https-adressen til nettselskapets egen prisliste) og `kontrollert` (datoen du kontrollerte satsene mot kilden). Versjoner fra den ukentlige satsjobben har i tillegg `forslag_fra`, jobbens referanse `fri-nettleie:<slug>@<sha>`, som viser hvor tallene kom fra. Felt du utelater, får standardverdien og arves ikke fra versjonen før. Navn, prisområde, URL og avgiftssone dateres ikke. Testene stiller de samme kravene til innholdet i hver versjon som til toppnivået.
 
 Energileddet og dag/natt-regelen (tidsvinduet `dag_start_time` til `dag_slutt_time`, helgeregelen og ekstra helligdager) slås opp på timens lokale dato, så en versjon gjelder fra midnatt den datoen. Fastleddet (trinnene, fastleddmetoden og dataene til den) følger versjonen for fakturamåneden. En versjon fra den 1. gjelder hele måneden. Starter den midt i måneden, deles månedens fastledd etter antall dager med hver versjon. En måned som alt er lukket, regnes ikke om når katalogen endres.
 
-`kontrollert` kan ikke være fram i tid. Id-ene i `fastledd_sikringstrinn` er lagret hos brukerne, så en id skal bety samme rad i alle versjoner og kan ikke forsvinne fra en senere versjon som fakturerer etter sikring.
+`kontrollert` kan ikke være fram i tid. `kilde` må være en https-adresse og kan ikke peke på fri-nettleie, som er en avskrift av prislistene og ikke kan bekrefte seg selv. Id-ene i `fastledd_sikringstrinn` er lagret hos brukerne, så en id skal bety samme rad i alle versjoner og kan ikke forsvinne fra en senere versjon som fakturerer etter sikring.
 
 ```python
     "tariffversjoner": [
@@ -85,13 +85,13 @@ CI samler gjentatte funn i saken merket `pris-drift`. En fullstendig kjøring de
 
 Avvik som kan uttrykkes som nye tall i dso.py, blir en pull request per nettselskap og gyldighetsdato, på grenen `satser/<dso_id>/<gyldig_fra>` med etiketten `satser`. `scripts/satsforslag.py` lager forslagene, `scripts/dso_skriver.py` fører dem inn i dso.py, og `scripts/sats_pr.py` legger endringen på grenen og åpner PR-en. Jobbens commit rører bare dso.py.
 
-En ny tariff legges inn som tariffversjon med kilden `fri-nettleie:<slug>@<sha>` og uten `kontrollert`. Valideringen krever `kontrollert` på hver versjon, så PR-en er rød til satsene er kontrollert. Retter jobben tall i en versjon som alt er kontrollert, fjerner skriveren `kontrollert`, fordi datoen gjaldt de gamle tallene, og PR-en er rød på samme måte. En retting i toppnivået har ingen kontrolldato og dermed ingen port, og åpnes derfor som utkast.
+En ny tariff legges inn som tariffversjon med `forslag_fra` satt til `fri-nettleie:<slug>@<sha>`, tom `kilde` og uten `kontrollert`. Valideringen krever `kontrollert` og en https-adresse til nettselskapets egen prisliste i `kilde` på hver versjon, så PR-en er rød til satsene er kontrollert. Retter jobben tall i en versjon som alt er kontrollert, fjerner skriveren `kontrollert`, fordi datoen gjaldt de gamle tallene, og PR-en er rød på samme måte. `forslag_fra` settes da til commiten rettingen kom fra, og `kilde` står urørt. En retting i toppnivået har ingen kontrolldato og dermed ingen port, og åpnes derfor som utkast.
 
 Kontrollen gjøres i PR-grenen:
 
 1. Les nettselskapets prisliste, som PR-en lenker til, og sammenlign hvert tall i tabellen. Har prislisten en månedskolonne med mva, er det den som gjelder, også når den runder annerledes enn forslaget.
 2. Sjekk gyldighetsdatoen, dagvinduet og helgeregelen. Står `helligdager_ekstra` som videreført, må dagene bekreftes for den nye perioden eller fjernes.
-3. Sett `kontrollert` til datoen du kontrollerte, og bytt `kilde` med adressen til prislisten. Ved en retting i toppnivået retter du kommentarene ved de endrede tallene og markerer PR-en klar for review.
+3. Før inn https-adressen til nettselskapets egen prisliste i `kilde`, og sett `kontrollert` til datoen du kontrollerte. En adresse til fri-nettleie godtas ikke som kilde. La `forslag_fra` stå, så det går an å se hvilken commit i fri-nettleie tallene kom fra. Ved en retting i toppnivået retter du kommentarene ved de endrede tallene og markerer PR-en klar for review.
 4. Godta aldri kapasitetstrinn uten kilde ([incident 006](incidents/006-kapasitetstrinn-uten-kilde.md)). Et forslag som endrer antall trinn, avvises av skriveren og går til saken.
 
 En merget sats-PR publiserer ingenting av seg selv. Releaseflyten slipper bare når manifestversjonen heves ([publisering](release-notes.md#publisering)), så satsen når brukerne med neste release.

@@ -7,8 +7,9 @@ mellom filer som skal si det samme, og begge fikk stå fordi ingenting leste dem
 sammen.
 
 Denne fila leser justfile, AGENTS.md, docs/testing.md, docs/development.md,
-.pre-commit-config.yaml og .github/workflows/ci.yml, og feiler når de ikke er
-enige. Den kjører ingen tester; den sjekker at kommandoene er de samme.
+docs/aarsskifte.md, .pre-commit-config.yaml og .github/workflows/ci.yml, og
+feiler når de ikke er enige. Den kjører ingen tester; den sjekker at
+kommandoene er de samme.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ JUSTFILE = REPO / "justfile"
 AGENTS = REPO / "AGENTS.md"
 TESTING = REPO / "docs" / "testing.md"
 DEVELOPMENT = REPO / "docs" / "development.md"
+AARSSKIFTE = REPO / "docs" / "aarsskifte.md"
 PRECOMMIT = REPO / ".pre-commit-config.yaml"
 CI = REPO / ".github" / "workflows" / "ci.yml"
 HACS = REPO / "hacs.json"
@@ -78,7 +80,17 @@ CHECK_KOMMANDOER: tuple[tuple[str, str], ...] = (
     ("vulture custom_components/stromkalkulator", "vulture"),
 )
 
-DOCS_MED_KOMMANDOER = (AGENTS, TESTING, DEVELOPMENT)
+DOCS_MED_KOMMANDOER = (AGENTS, TESTING, DEVELOPMENT, AARSSKIFTE)
+
+# Testpakkescriptet importerer yaml, og systemets python3 har ikke pyyaml.
+# Oppskriften stoppet derfor på importen før noe ble sjekket. Unit-miljøet har
+# pyyaml låst i uv.lock, så oppskriftene kjører scriptet der. Verdien er
+# flagget oppskriften må sende videre.
+TESTPAKKE_OPPSKRIFTER = {
+    "sjekk-testpakke": "--host",
+    "oppdater-testpakke-aar": "--oppdater-aar",
+}
+UNIT_MILJO = "UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit"
 
 
 def _ha_versjon_per_mal(recipes: dict[str, list[str]]) -> dict[str, str]:
@@ -440,6 +452,35 @@ def test_oppskriftene_for_den_oppdelte_flyten_er_beskrevet() -> None:
     testing = _les(TESTING)
     for oppskrift in ("test-shards", "test-evidence-shard", "test-evidence-merge", "test-coverage-merge"):
         assert f"`just {oppskrift}" in testing, f"docs/testing.md beskriver ikke `just {oppskrift}`"
+
+
+@pytest.mark.parametrize(("oppskrift", "flagg"), sorted(TESTPAKKE_OPPSKRIFTER.items()))
+def test_testpakkescriptet_kjorer_i_det_laaste_unit_miljoet(
+    recipes: dict[str, list[str]], oppskrift: str, flagg: str
+) -> None:
+    assert oppskrift in recipes, f"justfile mangler `just {oppskrift}`"
+    kropp = " ".join(recipes[oppskrift])
+    assert f"{UNIT_MILJO} python scripts/sjekk_testpakke.py {flagg}" in kropp, (
+        f"`just {oppskrift}` kjører ikke scripts/sjekk_testpakke.py {flagg} i unit-miljøet. "
+        f"Med systemets python3 stopper den på `import yaml`. Fant: {kropp!r}"
+    )
+
+
+def test_ingen_oppskrift_henter_upinnede_pakker(recipes: dict[str, list[str]]) -> None:
+    """`uv run --with` henter nyeste versjon ved kjøring, utenom uv.lock."""
+    for navn, kropp in recipes.items():
+        assert not re.search(r"uv run\b.*\s--with\b", " ".join(kropp)), (
+            f"`just {navn}` bruker `uv run --with`. Legg pakken i en låst gruppe og bruk --group."
+        )
+
+
+def test_testpakkeoppskriftene_er_beskrevet() -> None:
+    testing = _les(TESTING)
+    for oppskrift in TESTPAKKE_OPPSKRIFTER:
+        assert f"`just {oppskrift}`" in testing, f"docs/testing.md beskriver ikke `just {oppskrift}`"
+    assert "just oppdater-testpakke-aar" in _les(AARSSKIFTE), (
+        "docs/aarsskifte.md viser ikke at testpakken skal skrives fra const.py når et år føres inn"
+    )
 
 
 def test_delene_og_sammenslaaingen_bruker_samme_pinnede_verktoy() -> None:

@@ -14,18 +14,22 @@ fra hverandre:
   linjen, meldes den tilbake, fordi den kan beskrive det gamle tallet. Er
   tariffen en versjon med `kontrollert`, fjernes den linjen: datoen gjaldt de
   gamle tallene, og uten den er versjonen ukontrollert til eieren har lest
-  prislisten på nytt.
+  prislisten på nytt. `forslag_fra` i versjonen settes til referansen
+  rettingen kom fra, så feltet følger tallene. `kilde` røres ikke.
 
 Posisjonene finnes med `ast` og teksten spleises. Ingen regex går over filen.
-Fra forslaget skrives bare tall, ISO-datoer og en kilde bygget av slug og
+Fra forslaget skrives bare tall, ISO-datoer og en referanse bygget av slug og
 commit-SHA som begge følger strenge mønstre. Navn, nøkler og kommentarer i
 resultatet kommer enten fra dso.py selv eller fra faste tekster her.
 
-Versjonen får kilden `fri-nettleie:<slug>@<sha>` og ingen `kontrollert`.
-Skriveren fyller aldri ut kontrolldatoen: det er eieren som leser
-nettselskapets prisliste, fører inn dato og prislistens adresse og retter tall
-som prislisten runder annerledes. En versjon uten kontrollert er synlig
-ukontrollert.
+Versjonen får referansen `fri-nettleie:<slug>@<sha>` i `forslag_fra`, en tom
+`kilde` og ingen `kontrollert`. Skriveren fyller aldri ut kilden eller
+kontrolldatoen: det er eieren som leser nettselskapets prisliste, fører inn
+datoen og https-adressen til prislisten og retter tall som prislisten runder
+annerledes. fri-nettleie er en avskrift av prislistene og kan ikke være
+kilden til en kontroll av seg selv. Valideringen holder versjonen rød til
+begge feltene er fylt ut, og `forslag_fra` blir stående som spor av hvor
+tallene kom fra.
 
 Før noe skrives, kontrollerer skriveren sitt eget resultat:
 
@@ -287,7 +291,7 @@ class Forslag:
     felt: tuple[Felt, ...]
 
     @property
-    def kilde(self) -> str:
+    def forslag_fra(self) -> str:
         return f"fri-nettleie:{self.slug}@{self.sha}"
 
 
@@ -639,7 +643,8 @@ def versjonstekst(
     linjer = [
         " " * innrykk + "{",
         f'{" " * indre}"gyldig_fra": "{forslag.gyldig_fra}",',
-        f'{" " * indre}"kilde": "{forslag.kilde}",',
+        f'{" " * indre}"kilde": "",',
+        f'{" " * indre}"forslag_fra": "{forslag.forslag_fra}",',
     ]
     finnes = set()
     for nokkel, verdinode in zip(grunnlag.keys, grunnlag.values, strict=True):
@@ -687,6 +692,45 @@ def _slett_linjen(katalog: Katalog, nokkel: ast.expr, verdinode: ast.expr, felts
     if etter and not etter.startswith("#"):
         raise Avvist(f"{feltsted}: linjen med kontrollert har mer enn feltet og kan ikke fjernes")
     return Tekstendring(katalog.linjestart[linje - 1], katalog.linjestart[linje], "", -1)
+
+
+def _sett_forslag_fra(
+    katalog: Katalog, tariffnode: ast.Dict, referanse: str, feltsted: str
+) -> Tekstendring | None:
+    """Endringen som gjør at versjonen viser referansen de nye tallene kom fra.
+
+    Står feltet der, byttes verdien. Mangler det, settes linjen inn etter
+    `kilde`, der skriveren selv legger den i en ny versjon.
+    """
+    ny = f'"{referanse}"'
+    funnet = barn(tariffnode, "forslag_fra")
+    if funnet is not None:
+        node = funnet[0]
+        if (
+            not (isinstance(node, ast.Constant) and isinstance(node.value, str))
+            or node.lineno != node.end_lineno
+        ):
+            raise Avvist(f"{feltsted}: forslag_fra er ikke en tekst på én linje og kan ikke oppdateres")
+        if node.value == referanse:
+            return None
+        assert node.end_col_offset is not None
+        return Tekstendring(
+            katalog.posisjon(node.lineno, node.col_offset),
+            katalog.posisjon(node.lineno, node.end_col_offset),
+            ny,
+            0,
+        )
+    anker = barn(tariffnode, "kilde") or barn(tariffnode, "gyldig_fra")
+    if anker is None or anker[1] is None:
+        raise Avvist(f"{feltsted}: versjonen har verken kilde eller gyldig_fra å sette forslag_fra inn etter")
+    verdinode, nokkel = anker
+    assert verdinode.end_lineno is not None
+    if verdinode.end_lineno >= (tariffnode.end_lineno or 0):
+        raise Avvist(f"{feltsted}: versjonen lukkes på samme linje som feltet forslag_fra skal stå etter")
+    start = katalog.linjestart[verdinode.end_lineno]
+    # Lavere enn linjeslettingen (-1): står kontrollert på linjen under, fjernes
+    # den først, og den nye linjen settes inn der den sto.
+    return Tekstendring(start, start, f'{" " * nokkel.col_offset}"forslag_fra": {ny},\n', -2)
 
 
 def _tariff_dagen_for(oppforing: dict[str, Any], gyldig_fra: date) -> Sti:
@@ -769,7 +813,11 @@ def _tariffelt(tariff: dict[str, Any]) -> dict[str, Any]:
 
 
 def _ny_versjon_data(grunnlag: dict[str, Any], forslag: Forslag) -> dict[str, Any]:
-    versjon: dict[str, Any] = {"gyldig_fra": forslag.gyldig_fra, "kilde": forslag.kilde}
+    versjon: dict[str, Any] = {
+        "gyldig_fra": forslag.gyldig_fra,
+        "kilde": "",
+        "forslag_fra": forslag.forslag_fra,
+    }
     versjon.update(_tariffelt(grunnlag))
     for f in forslag.felt:
         versjon = sett_data(versjon, f.rel, f.ny)
@@ -859,13 +907,19 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
         if forslag.tariff_sti and rapport_felt:
             # Tallene i en kontrollert versjon er byttet, og datoen gjaldt de gamle.
             # Uten den er versjonen ukontrollert, og valideringen holder PR-en rød.
+            versjon = dict(data_ved(plan.forventet[dso_id], forslag.tariff_sti))
             funnet = barn(tariffnode, "kontrollert")
             if funnet is not None and funnet[1] is not None:
                 plan.endringer.append(_slett_linjen(katalog, funnet[1], funnet[0], feltsted=sted))
-                versjon = dict(data_ved(plan.forventet[dso_id], forslag.tariff_sti))
                 versjon.pop("kontrollert", None)
-                plan.forventet[dso_id] = sett_data(plan.forventet[dso_id], forslag.tariff_sti, versjon)
                 kontrollert_fjernet = True
+            # Tallene kommer nå fra dette forslaget, så sporet skal vise det.
+            # Kilden er eierens adresse til prislisten og røres ikke.
+            sporet = _sett_forslag_fra(katalog, tariffnode, forslag.forslag_fra, sted)
+            if sporet is not None:
+                plan.endringer.append(sporet)
+            versjon["forslag_fra"] = forslag.forslag_fra
+            plan.forventet[dso_id] = sett_data(plan.forventet[dso_id], forslag.tariff_sti, versjon)
         if nye:
             ankerlinje, innrykk = _etter_siste_tariffelt(tariffnode)
             tekst = "".join(
@@ -893,6 +947,8 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
         rapport = _forslag_rapport(forslag, "skrevet")
         if kontrollert_fjernet:
             rapport["merknader"] = sorted({*rapport["merknader"], MERKNAD_KONTROLLERT})
+        if forslag.tariff_sti:
+            rapport["forslag_fra"] = forslag.forslag_fra
         plan.rapport.append({**rapport, "felt": rapport_felt, "kommentarer_over": kommentarer})
 
     versjoner = oppforing.get("tariffversjoner", [])
@@ -949,6 +1005,7 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
                     "felt": [_felt_rapport(f) for f in forslag.felt],
                     "videreført": videreført,
                     "kilde": ny["kilde"],
+                    "forslag_fra": ny["forslag_fra"],
                     "kontrollert": None,
                 }
             )

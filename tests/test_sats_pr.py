@@ -1161,6 +1161,20 @@ class TestBareCommitsUtenforMain:
         assert gh.skrivekall() == []
         assert any("uten satsjobbens commit" in r["grunn"] for r in utfall.til_issue)
 
+    def test_merget_gren_som_ikke_er_slettet_gir_ny_pr(self, repo, gh):
+        """En gren som bare har commits fra main, er merget. Ny endring fra samme dato er en ny PR."""
+        arbeid, origin = repo
+        _jobb(arbeid, gh).kjor(_data(_forslag()))
+        _rebase_merge(arbeid, GREN)
+        gh.prer[0]["state"] = "MERGED"
+        gammel = _fjernhode(origin, GREN)
+
+        f = _forslag(0.41, endring="retting", tariff_sti=["tariffversjoner", 0])
+        utfall = _jobb(arbeid, gh).kjor(_data(f))
+        assert [g.handling for g in utfall.grupper] == ["opprett"]
+        assert _fjernhode(origin, GREN) != gammel
+        assert [p["state"] for p in gh.prer] == ["MERGED", "OPEN"]
+
     def test_flytting_tar_ikke_med_main_sine_commits_fra_en_merge(self, repo, gh, tmp_path):
         arbeid, origin = repo
         _jobb(arbeid, gh).kjor(_data(_forslag()))

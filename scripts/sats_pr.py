@@ -1007,6 +1007,7 @@ class Grentilstand:
     eier_etter: bool
     aapen_pr: dict[str, Any] | None
     avvist_av_eier: bool
+    fusjonert: bool = False
 
 
 def vurder(tilstand: Grentilstand, nytt_avtrykk: str, robot_dso: str | None, ny_dso: str) -> Handling:
@@ -1015,7 +1016,7 @@ def vurder(tilstand: Grentilstand, nytt_avtrykk: str, robot_dso: str | None, ny_
     `robot_dso` er dso.py slik jobbens commit har den, `ny_dso` det jobben
     ville skrevet nå.
     """
-    if tilstand.hode is None:
+    if tilstand.hode is None or tilstand.fusjonert:
         return Handling.OPPRETT
     robot = tilstand.robot
     if robot is None:
@@ -1434,6 +1435,10 @@ class Satsjobb:
         aapen = next((p for p in for_grenen if p.get("state") == "OPEN"), None)
         if hode is None:
             return Grentilstand(None, None, False, aapen, False)
+        if self.git.er_forfar(hode, self._hovedref()):
+            # Grenen er merget og ikke slettet. Den har ingenting utenfor main, og
+            # en ny endring fra samme dato får en ny gren oppå den gamle.
+            return Grentilstand(hode, None, False, aapen, False, fusjonert=True)
         robot = self._robotcommit(gren)
         avvist = any(p.get("state") == "CLOSED" and p.get("headRefOid") == hode for p in for_grenen)
         return Grentilstand(hode, robot, robot is not None and robot.sha != hode, aapen, avvist)

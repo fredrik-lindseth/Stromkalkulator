@@ -18,6 +18,9 @@
 # - Alle tester bruker koordinatorens data, så timing-issues er eliminert
 # - "SATS MANGLER" betyr at pakken ikke har satsen for i år. Integrasjonen
 #   regner da med fjorårets sats og merker det med *_sats_kjent: false.
+# - "REGEL MANGLER" betyr at sensor.tariff ikke viser dag/natt-regelen
+#   (dag_start_time, dag_slutt_time, helg_som_natt, helligdager_ekstra).
+#   Integrasjonen er da eldre enn pakken.
 #
 # ÅRSBUNDNE VERDIER:
 # Linjene `{% set terskel_per_aar = ... %}`, `forbruksavgift_per_aar`,
@@ -96,39 +99,55 @@ template:
       # =========================================================================
       # TARIFF VALIDERING
       # =========================================================================
+      # Dagvinduet, helgeregelen og nettselskapets ekstra helligdager leses fra
+      # sensor.tariff, som viser regelen i tariffen som gjelder i dag. Pakken
+      # skriver ingen nettselskapsregel inn selv, for den varierer mellom
+      # selskapene og kan bytte med en ny tariffversjon. De nasjonale
+      # helligdagene er de samme for alle og skrives fra const.py.
       - name: "Test: Tariff korrekt"
         unique_id: stromkalkulator_test_tariff
         icon: mdi:clock-check-outline
         state: >
+          {% set start = state_attr('sensor.tariff', 'dag_start_time') %}
+          {% set slutt = state_attr('sensor.tariff', 'dag_slutt_time') %}
+          {% set helg_som_natt = state_attr('sensor.tariff', 'helg_som_natt') %}
+          {% set ekstra = state_attr('sensor.tariff', 'helligdager_ekstra') %}
+          {% if start is none or slutt is none or helg_som_natt is none or ekstra is none %}REGEL MANGLER{% else %}
           {% set hour = now().hour %}
-          {% set weekday = now().weekday() %}
-          {% set is_weekend = weekday >= 5 %}
-          {% set is_night_hour = hour < 6 or hour >= 22 %}
+          {% set is_weekend = now().weekday() >= 5 %}
+          {% set is_night_hour = hour < start or hour >= slutt %}
           {% set faste_helligdager = ['01-01', '05-01', '05-17', '12-25', '12-26'] %}
           {% set bevegelige_helligdager = ['2026-04-02', '2026-04-03', '2026-04-05', '2026-04-06', '2026-05-14', '2026-05-24', '2026-05-25', '2027-03-25', '2027-03-26', '2027-03-28', '2027-03-29', '2027-05-06', '2027-05-16', '2027-05-17', '2028-04-13', '2028-04-14', '2028-04-16', '2028-04-17', '2028-05-25', '2028-06-04', '2028-06-05', '2029-03-29', '2029-03-30', '2029-04-01', '2029-04-02', '2029-05-10', '2029-05-20', '2029-05-21'] %}
-          {% set is_fixed_holiday = now().strftime('%m-%d') in faste_helligdager %}
-          {% set is_moving_holiday = now().strftime('%Y-%m-%d') in bevegelige_helligdager %}
-          {% set should_be_natt = is_weekend or is_night_hour or is_fixed_holiday or is_moving_holiday %}
+          {% set is_holiday = now().strftime('%m-%d') in faste_helligdager or now().strftime('%Y-%m-%d') in bevegelige_helligdager or now().strftime('%m-%d') in ekstra %}
+          {% set should_be_natt = is_night_hour or (helg_som_natt and (is_weekend or is_holiday)) %}
           {% set forventet = 'natt' if should_be_natt else 'dag' %}
           {% set faktisk = states('sensor.tariff') %}
-          {% if forventet == faktisk %}OK{% else %}FEIL{% endif %}
+          {% if forventet == faktisk %}OK{% else %}FEIL{% endif %}{% endif %}
         attributes:
           time: "{{ now().strftime('%H:%M') }}"
           weekday: "{{ ['Man','Tir','Ons','Tor','Fre','Lør','Søn'][now().weekday()] }}"
           date: "{{ now().strftime('%Y-%m-%d') }}"
           is_weekend: "{{ now().weekday() >= 5 }}"
-          is_night_hours: "{{ now().hour < 6 or now().hour >= 22 }}"
+          is_night_hours: >
+            {% set start = state_attr('sensor.tariff', 'dag_start_time') %}
+            {% set slutt = state_attr('sensor.tariff', 'dag_slutt_time') %}
+            {% if start is none or slutt is none %}ukjent{% else %}{{ now().hour < start or now().hour >= slutt }}{% endif %}
+          dag_periode: "{{ state_attr('sensor.tariff', 'dag_periode') }}"
+          natt_periode: "{{ state_attr('sensor.tariff', 'natt_periode') }}"
           forventet_tariff: >
+            {% set start = state_attr('sensor.tariff', 'dag_start_time') %}
+            {% set slutt = state_attr('sensor.tariff', 'dag_slutt_time') %}
+            {% set helg_som_natt = state_attr('sensor.tariff', 'helg_som_natt') %}
+            {% set ekstra = state_attr('sensor.tariff', 'helligdager_ekstra') %}
+            {% if start is none or slutt is none or helg_som_natt is none or ekstra is none %}ukjent{% else %}
             {% set hour = now().hour %}
-            {% set weekday = now().weekday() %}
-            {% set is_weekend = weekday >= 5 %}
-            {% set is_night_hour = hour < 6 or hour >= 22 %}
+            {% set is_weekend = now().weekday() >= 5 %}
+            {% set is_night_hour = hour < start or hour >= slutt %}
             {% set faste_helligdager = ['01-01', '05-01', '05-17', '12-25', '12-26'] %}
             {% set bevegelige_helligdager = ['2026-04-02', '2026-04-03', '2026-04-05', '2026-04-06', '2026-05-14', '2026-05-24', '2026-05-25', '2027-03-25', '2027-03-26', '2027-03-28', '2027-03-29', '2027-05-06', '2027-05-16', '2027-05-17', '2028-04-13', '2028-04-14', '2028-04-16', '2028-04-17', '2028-05-25', '2028-06-04', '2028-06-05', '2029-03-29', '2029-03-30', '2029-04-01', '2029-04-02', '2029-05-10', '2029-05-20', '2029-05-21'] %}
-            {% set is_fixed_holiday = now().strftime('%m-%d') in faste_helligdager %}
-            {% set is_moving_holiday = now().strftime('%Y-%m-%d') in bevegelige_helligdager %}
-            {% set should_be_natt = is_weekend or is_night_hour or is_fixed_holiday or is_moving_holiday %}
-            {{ 'natt' if should_be_natt else 'dag' }}
+            {% set is_holiday = now().strftime('%m-%d') in faste_helligdager or now().strftime('%Y-%m-%d') in bevegelige_helligdager or now().strftime('%m-%d') in ekstra %}
+            {% set should_be_natt = is_night_hour or (helg_som_natt and (is_weekend or is_holiday)) %}
+            {{ 'natt' if should_be_natt else 'dag' }}{% endif %}
           faktisk_tariff: "{{ states('sensor.tariff') }}"
 
       # =========================================================================

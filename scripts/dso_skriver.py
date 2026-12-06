@@ -35,13 +35,24 @@ Før noe skrives, kontrollerer skriveren sitt eget resultat:
 Feiler én av dem, skrives ingenting. Et forslag som alt er ført inn, gir
 ingen endring.
 
+Et forslag som endrer antall kapasitetstrinn, eller gir trinn til en tabell
+som ikke finnes, kan ikke skrives. Det avvises med egen exit-kode, fordi
+endringen må føres inn for hånd etter prislisten (incident 006).
+
 Bruk:
     python scripts/dso_skriver.py --forslag forslag.json --dso bkk --dry-run
     python scripts/dso_skriver.py --forslag forslag.json --dso bkk --rapport-ut rapport.json
 
+Exit-koder: 0 skrevet eller ingenting å gjøre, 1 forslaget er avvist eller
+egenkontrollen feilet, 2 bruksfeil (også ukjent nettselskap i --dso), 3
+endringen må føres inn for hånd.
+
 Rapporten er deterministisk JSON med det neste ledd trenger til PR-teksten:
-feltene som er skrevet, feltene som er videreført uendret, merknadene om
-avrunding fra forslaget og kommentarene som står på linjer med byttede tall.
+feltene som er skrevet, feltene som er videreført uendret, merknadene fra
+forslaget (som ørepresisjon), merknad om helligdager som er ført videre uten
+kilde og kommentarene som står på linjer med byttede tall. Er forslaget
+avvist, sier rapporten hvorfor (`avvist`) og om det skal føres inn for hånd
+(`for_haand`).
 """
 
 from __future__ import annotations
@@ -52,7 +63,7 @@ import contextlib
 import copy
 import difflib
 import functools
-import importlib.util
+import importlib
 import io
 import json
 import math
@@ -61,6 +72,7 @@ import re
 import subprocess
 import sys
 import tokenize
+import types
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -71,16 +83,21 @@ DSO_PY = REPO_ROOT / "custom_components" / "stromkalkulator" / "dso.py"
 PYPROJECT = REPO_ROOT / "pyproject.toml"
 
 
-def _last_skjema() -> Any:
-    """dso.py fra repoet, for typene. Den importerer bare standardbiblioteket."""
-    spec = importlib.util.spec_from_file_location("_dso_skriver_skjema", DSO_PY)
-    assert spec is not None and spec.loader is not None
-    modul = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modul)
-    return modul
+def _last_skjema() -> tuple[Any, Any]:
+    """dso.py og const.py fra repoet, uten __init__.py, som krever Home Assistant.
+
+    const.py importerer dso relativt, så begge lastes som en egen pakke.
+    """
+    pakke = types.ModuleType("_dso_skriver_skjema")
+    pakke.__path__ = [str(DSO_PY.parent)]  # type: ignore[attr-defined]
+    sys.modules["_dso_skriver_skjema"] = pakke
+    return (
+        importlib.import_module("_dso_skriver_skjema.dso"),
+        importlib.import_module("_dso_skriver_skjema.const"),
+    )
 
 
-_skjema = _last_skjema()
+_skjema, _const = _last_skjema()
 TARIFFELT: frozenset[str] = _skjema.TARIFFELT
 VERSJONSMETADATA: frozenset[str] = (
     _skjema.Tariffversjon.__required_keys__ | _skjema.Tariffversjon.__optional_keys__
@@ -106,22 +123,49 @@ ENDRING_RETTING = "retting"
 # skriveren legge til. Alt annet forslaget gjelder, må finnes fra før, så
 # kapasitetstrinn aldri havner hos en oppføring som ikke har dem.
 VALGFRIE_SKALARER = ("dag_start_time", "dag_slutt_time", "helg_som_natt")
+# Verdien et valgfritt felt har når det mangler, som i tariff.py.
+STANDARDVERDIER: dict[str, int | bool] = {
+    "dag_start_time": _const.DAY_RATE_START_HOUR,
+    "dag_slutt_time": _const.DAY_RATE_END_HOUR,
+    "helg_som_natt": True,
+}
 
-# Grensene speiler satsforslag.py (energiledd -50 til 150 øre, fastledd opp
-# til 1 000 000 kr/år, terskel opp til 10 000 kW), regnet om til enhetene i
-# dso.py. Fastleddet i kr/mnd har plass til 1 000 000 kr/år med 25 % mva.
+# Grensene er de samme som i satsforslag.py (ENERGILEDD_ORE, FASTLEDD_KR_AAR,
+# TERSKEL), regnet om til enhetene i dso.py. Skriveren kontrollerer selv fordi
+# filen kan ha vært endret mellom de to stegene. tests/test_dso_skriver.py
+# feiler hvis de to kommer ut av takt.
 ENERGILEDD = ("energiledd", -0.5, 1.5)
-KR_MND = ("kr/mnd", 0.0, 105_000.0)
+FASTLEDD_KR_AAR_MAKS = 1_000_000.0
+KR_AAR = ("kr/år", 0.0, FASTLEDD_KR_AAR_MAKS)
+# Høyeste årspris med 25 % mva per måned, rundet opp til øre som satsforslag runder.
+KR_MND = ("kr/mnd", 0.0, math.ceil(FASTLEDD_KR_AAR_MAKS * 125 / 12) / 100)
 KW = ("kW", 0.0, 10_000.0)
-KR_AAR = ("kr/år", 0.0, 1_000_000.0)
 TIME = ("time", 0, 24)
 SANNHET = ("sannhetsverdi", None, None)
+
+# Tariffer før 2000 eller etter 2100 er skrivefeil. Grensene holder også
+# datoregningen (dagen før gyldig_fra) unna kanten av det date kan uttrykke.
+FORSTE_DATO = date(2000, 1, 1)
+SISTE_DATO = date(2100, 12, 31)
+
+MERKNAD_HELLIGDAGER = (
+    "helligdager_ekstra er ført videre fra tariffen før, uten kilde for den nye perioden. "
+    "Dagene må bekreftes mot prislisten eller en faktura før versjonen kontrolleres."
+)
+
+EXIT_AVVIST = 1
+EXIT_BRUK = 2
+EXIT_FOR_HAAND = 3
 
 type Sti = tuple[str | int, ...]
 
 
 class Avvist(Exception):
     """Forslaget kan ikke føres inn. Meldingen er grunnen."""
+
+
+class MaaForesForHaand(Avvist):
+    """Forslaget endrer noe skriveren ikke kan uttrykke, og må føres inn for hånd."""
 
 
 class Egenkontrollfeil(Exception):
@@ -200,6 +244,14 @@ def _iso_dato(verdi: Any) -> date | None:
         return None
 
 
+def _kontroller_dato(verdi: Any, sted: str) -> None:
+    dato = _iso_dato(verdi)
+    if dato is None:
+        raise Avvist(f"{sted} er ikke en dato på formen ÅÅÅÅ-MM-DD")
+    if not FORSTE_DATO <= dato <= SISTE_DATO:
+        raise Avvist(f"{sted} {verdi} er utenfor {FORSTE_DATO} til {SISTE_DATO}")
+
+
 # ---------------------------------------------------------------------------
 # Forslaget
 
@@ -258,11 +310,10 @@ def les_forslag(raa: Any) -> Forslag:
     if not isinstance(sha, str) or not SHA_MONSTER.fullmatch(sha):
         raise Avvist(f"{sted}: fri_nettleie_sha er ikke 40 små heksadesimale tegn")
     gyldig_fra = raa.get("gyldig_fra")
-    if _iso_dato(gyldig_fra) is None:
-        raise Avvist(f"{sted}: gyldig_fra er ikke en ISO-dato")
+    _kontroller_dato(gyldig_fra, f"{sted}: gyldig_fra")
     gyldig_til = raa.get("gyldig_til")
-    if gyldig_til is not None and _iso_dato(gyldig_til) is None:
-        raise Avvist(f"{sted}: gyldig_til er verken null eller en ISO-dato")
+    if gyldig_til is not None:
+        _kontroller_dato(gyldig_til, f"{sted}: gyldig_til")
     endring = raa.get("endring")
     if endring not in (ENDRING_NY_VERSJON, ENDRING_RETTING):
         raise Avvist(f"{sted}: endring må være {ENDRING_NY_VERSJON} eller {ENDRING_RETTING}")
@@ -291,6 +342,11 @@ def les_forslag(raa: Any) -> Forslag:
         standard = rad.get("gammel_er_standard", False)
         if not isinstance(standard, bool):
             raise Avvist(f"{feltsted}: gammel_er_standard er ikke true eller false")
+        if standard:
+            if len(rel) != 1 or rel[0] not in VALGFRIE_SKALARER:
+                raise Avvist(f"{feltsted}: bare {', '.join(VALGFRIE_SKALARER)} kan mangle i tariffen")
+            if not _samme(rad["gammel"], STANDARDVERDIER[str(rel[0])]):
+                raise Avvist(f"{feltsted}: gammel er ikke standardverdien {STANDARDVERDIER[str(rel[0])]!r}")
         merknad = rad.get("merknad")
         if merknad is not None and not isinstance(merknad, str):
             raise Avvist(f"{feltsted}: merknad er verken null eller tekst")
@@ -622,20 +678,48 @@ def _tariff_dagen_for(oppforing: dict[str, Any], gyldig_fra: date) -> Sti:
     return sti
 
 
+def _finnes_ikke(tariff: dict[str, Any], f: Felt, sted: str) -> Avvist:
+    """Avvisningen for en sti som ikke finnes i tariffen.
+
+    En sti inn i kapasitetstrinnene som ikke finnes, betyr at antall trinn
+    (eller tabeller) er endret. Det kan ikke uttrykkes som nye tall i felt vi
+    har, og trinn uten kilde er det incident 006 handler om. Det må føres inn
+    for hånd.
+    """
+    if f.rel[0] in ("kapasitetstrinn", "kapasitetstrinn_per_boligtype"):
+        tabell = tariff.get(str(f.rel[0]))
+        if f.rel[0] == "kapasitetstrinn_per_boligtype":
+            tabell = (tabell or {}).get(f.rel[1]) if isinstance(tabell, dict) else None
+        antall = len(tabell) if isinstance(tabell, list) else 0
+        return MaaForesForHaand(
+            f"{sted}: forslaget endrer antall kapasitetstrinn (dso.py har {antall} her). "
+            "Det kan ikke skrives automatisk og må føres inn for hånd etter prislisten."
+        )
+    return Avvist(f"{sted}: stien finnes ikke i tariffen, og skriveren legger ikke til felt")
+
+
 def _kontroller_gammel(tariff: dict[str, Any], f: Felt, sted: str) -> None:
     """Forslagets gamle verdi skal være det som står i tariffen nå."""
     if f.gammel_er_standard:
-        if len(f.rel) != 1 or f.rel[0] not in VALGFRIE_SKALARER:
-            raise Avvist(f"{sted}: bare {', '.join(VALGFRIE_SKALARER)} kan mangle i tariffen")
         if f.rel[0] in tariff:
             raise Avvist(f"{sted}: forslaget sier at feltet mangler, men det står i dso.py")
         return
     try:
         naa = data_ved(tariff, f.rel)
     except (KeyError, IndexError, TypeError):
-        raise Avvist(f"{sted}: stien finnes ikke i tariffen, og skriveren legger ikke til felt") from None
+        raise _finnes_ikke(tariff, f, sted) from None
     if not _samme(naa, f.gammel):
         raise Avvist(f"{sted}: dso.py har {naa!r}, forslaget sier gammel {f.gammel!r}")
+
+
+def _kontroller_dagvindu(tariff: dict[str, Any], forslag: Forslag, sted: str) -> None:
+    """Dagvinduet etter endringen skal henge sammen, som valideringen av dso.py krever."""
+    if not any(f.rel[0] in ("dag_start_time", "dag_slutt_time") for f in forslag.felt):
+        return
+    start = tariff.get("dag_start_time", STANDARDVERDIER["dag_start_time"])
+    slutt = tariff.get("dag_slutt_time", STANDARDVERDIER["dag_slutt_time"])
+    if not 0 <= start < slutt <= 24:
+        raise Avvist(f"{sted}: dagvinduet blir {start}-{slutt}, det skal være 0 <= start < slutt <= 24")
 
 
 def _har_verdi(tariff: Any, rel: Sti, ny: Any) -> bool:
@@ -698,18 +782,13 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
         for f in forslag.felt:
             feltsted = f"{sted} {list(f.sti)}"
             node = node_ved(tariffnode, f.rel)
-            if (
-                node is None
-                and f.gammel_er_standard
-                and f.rel[0] in VALGFRIE_SKALARER
-                and f.rel[0] not in tariff
-            ):
+            if node is None and f.gammel_er_standard:
                 nye.append(str(f.rel[0]))
                 rapport_felt.append({**_felt_rapport(f), "linje": None, "innlinjekommentar": None})
                 plan.forventet[dso_id] = sett_data(plan.forventet[dso_id], f.sti, f.ny)
                 continue
             if node is None:
-                raise Avvist(f"{feltsted}: stien finnes ikke i dso.py, og skriveren legger ikke til felt")
+                raise _finnes_ikke(tariff, f, feltsted)
             try:
                 naa = verdi(node, {})
             except Uleselig:
@@ -719,6 +798,8 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
             if _samme(naa, f.ny):
                 # Alt ført inn. En ny kjøring skal ikke endre noe.
                 continue
+            if f.gammel_er_standard:
+                raise Avvist(f"{feltsted}: forslaget sier at feltet mangler, men det står i dso.py")
             if not _samme(naa, f.gammel):
                 raise Avvist(f"{feltsted}: dso.py har {naa!r}, forslaget sier gammel {f.gammel!r}")
             assert node.end_col_offset is not None
@@ -752,6 +833,7 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
                 )
             )
             rekkefolge += 1
+        _kontroller_dagvindu(data_ved(plan.forventet[dso_id], forslag.tariff_sti), forslag, sted)
         if not rapport_felt:
             plan.rapport.append(_forslag_rapport(forslag, "alt_ført_inn"))
             continue
@@ -797,6 +879,7 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
         for f in forslag.felt:
             _kontroller_gammel(grunnlag, f, f"{sted} {list(f.sti)}")
         ny = _ny_versjon_data(grunnlag, forslag)
+        _kontroller_dagvindu(ny, forslag, sted)
         if siste is not None and forslag.gyldig_fra <= siste:
             raise Avvist(f"{sted}: nye versjoner legges nederst, og listen har alt en versjon fra {siste}")
         if nye_versjoner and nye_versjoner[-1][0].gyldig_fra == forslag.gyldig_fra:
@@ -811,11 +894,17 @@ def planlegg(katalog: Katalog, forslagsliste: list[Forslag], dso_id: str) -> Pla
         for forslag, ny in nye_versjoner:
             grunnlag = data_ved(oppforing, forslag.tariff_sti)
             endret = {f.rel[0] for f in forslag.felt}
+            videreført = sorted(k for k in _tariffelt(grunnlag) if k not in endret)
+            rapport = _forslag_rapport(forslag, "skrevet")
+            if "helligdager_ekstra" in videreført:
+                # Ekstra helligdager krever faktura (AGENTS.md). Fri-nettleie
+                # sier ingenting om dem, så den nye perioden har ingen kilde.
+                rapport["merknader"] = sorted({*rapport["merknader"], MERKNAD_HELLIGDAGER})
             plan.rapport.append(
                 {
-                    **_forslag_rapport(forslag, "skrevet"),
+                    **rapport,
                     "felt": [_felt_rapport(f) for f in forslag.felt],
-                    "videreført": sorted(k for k in _tariffelt(grunnlag) if k not in endret),
+                    "videreført": videreført,
                     "kilde": ny["kilde"],
                     "kontrollert": None,
                 }
@@ -1029,6 +1118,10 @@ def _visningsnavn(sti: Path) -> str:
         return sti.name
 
 
+def _skriv_rapport(sti: Path, rapport: dict[str, Any]) -> None:
+    sti.write_text(json.dumps(rapport, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--forslag", type=Path, required=True, help="JSON fra satsforslag.py")
@@ -1042,10 +1135,24 @@ def main(argv: list[str] | None = None) -> int:
         forslag = les_forslagsfil(json.loads(args.forslag.read_text(encoding="utf-8")))
     except (OSError, json.JSONDecodeError) as feil:
         print(f"[!] kan ikke lese {args.forslag}: {feil}", file=sys.stderr)
-        return 2
+        return EXIT_BRUK
     except Avvist as feil:
         print(f"[!] forslaget er avvist: {feil}", file=sys.stderr)
-        return 1
+        return EXIT_AVVIST
+    filnavn = _visningsnavn(args.dso_fil)
+    try:
+        tekst = args.dso_fil.read_text(encoding="utf-8")
+        katalog = Katalog.les(tekst)
+    except OSError as feil:
+        print(f"[!] kan ikke lese {args.dso_fil}: {feil}", file=sys.stderr)
+        return EXIT_BRUK
+    except Avvist as feil:
+        print(f"[!] {filnavn} kan ikke leses: {feil}", file=sys.stderr)
+        return EXIT_AVVIST
+    if args.dso is not None and args.dso not in katalog.data:
+        # En skrivefeil i workflowen skal stoppe kjøringen, ikke bli «ingen forslag».
+        print(f"[!] nettselskapet {args.dso!r} finnes ikke i DSO_LIST i {filnavn}", file=sys.stderr)
+        return EXIT_BRUK
     ids = sorted({f.dso_id for f in forslag})
     if args.dso is None:
         if len(ids) > 1:
@@ -1053,7 +1160,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"[!] filen har forslag for flere nettselskap, velg ett med --dso: {', '.join(ids)}",
                 file=sys.stderr,
             )
-            return 2
+            return EXIT_BRUK
         if not ids:
             print("Ingen forslag i filen.")
             return 0
@@ -1065,21 +1172,31 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Ingen forslag for {dso_id}.")
         return 0
 
-    filnavn = _visningsnavn(args.dso_fil)
     try:
-        resultat = skriv(args.dso_fil.read_text(encoding="utf-8"), valgte, dso_id, filnavn)
+        resultat = skriv(tekst, valgte, dso_id, filnavn)
     except Avvist as feil:
+        for_haand = isinstance(feil, MaaForesForHaand)
         print(f"[!] forslaget er avvist: {feil}", file=sys.stderr)
-        return 1
+        if args.rapport_ut:
+            _skriv_rapport(
+                args.rapport_ut,
+                {
+                    "dso_id": dso_id,
+                    "endret": False,
+                    "avvist": str(feil),
+                    "for_haand": for_haand,
+                    "forslag": [],
+                    "merknader": [],
+                    "diff": "",
+                },
+            )
+        return EXIT_FOR_HAAND if for_haand else EXIT_AVVIST
     except Egenkontrollfeil as feil:
         print(f"[!] egenkontrollen feilet, ingenting er skrevet: {feil}", file=sys.stderr)
-        return 1
+        return EXIT_AVVIST
 
     if args.rapport_ut:
-        args.rapport_ut.write_text(
-            json.dumps(resultat.rapport, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        _skriv_rapport(args.rapport_ut, {**resultat.rapport, "avvist": None, "for_haand": False})
     if args.dry_run:
         sys.stdout.write(resultat.rapport["diff"])
         return 0

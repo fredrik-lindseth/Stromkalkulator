@@ -69,6 +69,41 @@ BKK_BLOKK = """\
     },
 """
 
+# Alut slik oppføringen sto 6. desember 2026: sikringsbasert fastledd og
+# ingen kapasitetstrinn.
+ALUT_BLOKK = """\
+    "alut": {
+        "name": "Alut",
+        "prisomrade": "NO4",
+        # Alut leverer til Alta, Loppa og Kvænangen (alut.no/om-alut/, verifisert
+        # 2026-07-28). Alta og Loppa er Finnmark, Kvænangen er en av Nord-Troms-
+        # kommunene, så hele området ligger i tiltakssonen med fritak for både
+        # forbruksavgift og mva. Uten dette la vi på 7,13 øre/kWh som ikke skal
+        # betales, altså 54% for høyt energiledd.
+        "tiltakssone": True,
+        "supported": True,
+        # Korrigert 2026-05-25: Alut publiserer 13,10 inkl. Enova (vanlig norsk konvensjon).
+        # Ren netteierandel: 13,10 - 1,00 = 12,10. Tidligere lagret 13,10 dobbelt-tellet Enova.
+        # At prislisten deres viser 13,10 og ikke 20,23 bekrefter tiltakssonen:
+        # 12,10 + Enova 1,00 uten forbruksavgift. Gyldig fra 01.07.2025.
+        "energiledd_dag_eks_mva": 0.121,  # 12,10 øre/kWh ren energiledd
+        "energiledd_natt_eks_mva": 0.121,  # Flat sats - ingen dag/natt-differensiering
+        "url": "https://alut.no/nettleie/",
+        # Fastleddet følger overbelastningsvernet, ikke målt effekt.
+        # Kilde: alut.no/nettleie/ tabell "Nettleie for 2026", kundegruppe
+        # "Husholdning og hytter": inntil 3 x 125 A 3 500 kr/år, over 3 x 125 A
+        # 4 500 kr/år. Kryssjekket mot fri-nettleie alut.yml (tariff 2025-07-01,
+        # metode OV_TREFASE, terskel 0 -> 3500 og 125 -> 4500 kr/år eks. mva).
+        # NO4-husholdninger har mva-fritak, så kr/mnd = kr/år / 12.
+        "fastledd_metode": FASTLEDD_OV_TREFASE,
+        "fastledd_sikringstrinn": [
+            {"id": "inntil_3x125a", "label": "Inntil 3 x 125 A", "kr_mnd": 292},
+            {"id": "over_3x125a", "label": "Over 3 x 125 A", "kr_mnd": 375},
+        ],
+        "kapasitetstrinn": [],
+    },
+"""
+
 NYE_TRINN = [200, 325, 550, 1000, 1350, 1700, 2050, 3975, 5950, 9000]
 GAMLE_TRINN = [155, 250, 415, 600, 770, 940, 1800, 2650, 3500, 6900]
 RAA_TRINN = [1920, 3120, 5280, 9600, 12960, 16320, 19680, 38160, 57120, 86400]
@@ -203,6 +238,11 @@ def _bytt_oppforing(tekst: str, dso_id: str, blokk: str) -> str:
 
 def _med_frosset_bkk() -> str:
     return _bytt_oppforing(EKTE, "bkk", BKK_BLOKK)
+
+
+def _frosset() -> str:
+    """Ekte dso.py med BKK og Alut frosset, for tester som har tallene deres skrevet inn."""
+    return _bytt_oppforing(_med_frosset_bkk(), "alut", ALUT_BLOKK)
 
 
 def _forslag(
@@ -880,19 +920,43 @@ class TestKapasitetstrinnUtenKilde:
         ],
     )
     def test_avvises(self, endring, sti):
-        assert EKTE_DATA["alut"]["kapasitetstrinn"] == []
-        with pytest.raises(skriver.Avvist):
-            _skriv(EKTE, _forslag("alut", [_felt(sti, 300, 350)], endring=endring))
+        with pytest.raises(skriver.MaaForesForHaand, match="antall kapasitetstrinn"):
+            _skriv(_frosset(), _forslag("alut", [_felt(sti, 300, 350)], endring=endring))
 
     def test_tom_liste_kopieres_som_tom(self):
+        tekst = _frosset()
         forslag = _forslag("alut", [_felt(["energiledd_dag_eks_mva"], 0.121, 0.13)])
-        tillagt = _bare_tillegg_i(EKTE, _skriv(EKTE, forslag).tekst, "alut")
+        tillagt = _bare_tillegg_i(tekst, _skriv(tekst, forslag).tekst, "alut")
         assert '                "kapasitetstrinn": [],' in tillagt
 
-    def test_trinn_utover_listen_avvises(self):
-        trinn = EKTE_DATA["bkk"]["kapasitetstrinn"]
-        with pytest.raises(skriver.Avvist):
-            _skriv(EKTE, _forslag("bkk", [_felt(["kapasitetstrinn", len(trinn), 1], 100, 120)]))
+    @pytest.mark.parametrize("endring", ["ny_versjon", "retting"])
+    def test_flere_trinn_enn_listen_maa_fores_inn_for_haand(self, endring):
+        forslag = _forslag("bkk", [_felt(["kapasitetstrinn", 10, 1], 100, 120)], endring=endring)
+        with pytest.raises(skriver.MaaForesForHaand, match="for hånd"):
+            _skriv(_frosset(), forslag)
+
+    def test_trinntabell_for_ny_boligtype_maa_fores_inn_for_haand(self):
+        forslag = _forslag("bkk", [_felt(["kapasitetstrinn_per_boligtype", "fritidsbolig", 0, 1], 100, 120)])
+        with pytest.raises(skriver.MaaForesForHaand, match="for hånd"):
+            _skriv(_frosset(), forslag)
+
+    def test_kommandolinjen_skiller_for_haand_fra_avvist(self, tmp_path, capsys):
+        forslag = tmp_path / "forslag.json"
+        forslag.write_text(
+            json.dumps({"forslag": [_forslag("bkk", [_felt(["kapasitetstrinn", 10, 1], 100, 120)])]}),
+            encoding="utf-8",
+        )
+        dso = tmp_path / "dso.py"
+        dso.write_text(_frosset(), encoding="utf-8")
+        rapport = tmp_path / "rapport.json"
+        kode = skriver.main(["--forslag", str(forslag), "--dso-fil", str(dso), "--rapport-ut", str(rapport)])
+        assert kode == skriver.EXIT_FOR_HAAND
+        assert dso.read_text(encoding="utf-8") == _frosset()
+        assert "for hånd" in capsys.readouterr().err
+        lest = json.loads(rapport.read_text(encoding="utf-8"))
+        assert lest["endret"] is False
+        assert lest["for_haand"] is True
+        assert "antall kapasitetstrinn" in lest["avvist"]
 
 
 # ---------------------------------------------------------------------------
@@ -916,7 +980,7 @@ class TestAvvisning:
     """Bare tall, ISO-datoer og slug etter strengt mønster kan skrives."""
 
     def test_gyldig_forslag_gaar_gjennom(self):
-        assert _skriv(EKTE, GYLDIG).endret
+        assert _skriv(_frosset(), GYLDIG).endret
 
     @pytest.mark.parametrize(
         "forslag",
@@ -962,12 +1026,12 @@ class TestAvvisning:
     )
     def test_avvises(self, forslag):
         with pytest.raises(skriver.Avvist):
-            _skriv(EKTE, forslag)
+            _skriv(_frosset(), forslag)
 
     def test_time_maa_vaere_heltall(self):
         forslag = _forslag("bkk", [_felt(["dag_start_time"], 6, 8.0, standard=True)])
         with pytest.raises(skriver.Avvist, match="heltall"):
-            _skriv(EKTE, forslag)
+            _skriv(_frosset(), forslag)
 
     def test_bare_valgfrie_skalarer_kan_mangle(self):
         # Frosset BKK: forslaget bygger på toppnivået, og det gjør det ikke
@@ -1018,14 +1082,14 @@ class TestAvvisning:
         forslag = _med_felt(merknad=lur)
         forslag["kilder"] = [lur]
         forslag["tidsregel"] = {"forklaring": lur}
-        res = _skriv(EKTE, forslag)
+        res = _skriv(_frosset(), forslag)
         assert lur not in res.tekst
         assert res.rapport["merknader"] == [lur]
 
     def test_forslag_for_et_annet_nettselskap_avvises(self):
         lest = [skriver.les_forslag(GYLDIG)]
         with pytest.raises(skriver.Avvist, match="samme nettselskap"):
-            skriver.skriv(EKTE, lest, "elvia")
+            skriver.skriv(_frosset(), lest, "elvia")
 
 
 # ---------------------------------------------------------------------------
@@ -1094,3 +1158,181 @@ class TestEgenkontroll:
         dso.write_text(_med_frosset_bkk(), encoding="utf-8")
         assert skriver.main(["--forslag", str(forslag), "--dso-fil", str(dso)]) == 1
         assert dso.read_text(encoding="utf-8") == _med_frosset_bkk()
+
+
+# ---------------------------------------------------------------------------
+# Datoer, ukjent nettselskap, grenser, standardverdier og videreførte felt
+
+
+class TestDatoer:
+    """Ugyldige og ytterliggående datoer avvises med melding, aldri med en traceback."""
+
+    @pytest.mark.parametrize("endring", ["ny_versjon", "retting"])
+    @pytest.mark.parametrize(
+        "dato",
+        ["0001-01-01", "1999-12-31", "2101-01-01", "9999-12-31", "2027-02-29", "2027-04-31", "2027-13-01"],
+    )
+    def test_avvises(self, dato, endring):
+        forslag = _forslag(
+            "nabo", [_felt(["energiledd_dag_eks_mva"], 0.25, 0.26)], gyldig_fra=dato, endring=endring
+        )
+        with pytest.raises(skriver.Avvist, match="gyldig_fra"):
+            _skriv(SYNTETISK, forslag)
+
+    @pytest.mark.parametrize("dato", ["0001-01-01", "9999-12-31", "2101-01-01"])
+    def test_gyldig_til_utenfor_spennet_avvises(self, dato):
+        forslag = _forslag("nabo", [_felt(["energiledd_dag_eks_mva"], 0.25, 0.26)])
+        forslag["gyldig_til"] = dato
+        with pytest.raises(skriver.Avvist, match="gyldig_til"):
+            _skriv(SYNTETISK, forslag)
+
+    @pytest.mark.parametrize("dato", ["2028-02-29", "2028-03-01", "2000-01-01", "2100-12-31"])
+    def test_skuddag_og_ytterpunkter_i_spennet_skrives(self, dato):
+        res = _skriv(
+            SYNTETISK, _forslag("nabo", [_felt(["energiledd_dag_eks_mva"], 0.25, 0.26)], gyldig_fra=dato)
+        )
+        versjon = skriver.Katalog.les(res.tekst).data["nabo"]["tariffversjoner"][0]
+        assert versjon["gyldig_fra"] == dato
+
+    def test_kommandolinjen_gir_melding_og_rorer_ikke_filen(self, tmp_path, capsys):
+        forslag = tmp_path / "forslag.json"
+        forslag.write_text(
+            json.dumps(
+                {
+                    "forslag": [
+                        _forslag(
+                            "nabo", [_felt(["energiledd_dag_eks_mva"], 0.25, 0.26)], gyldig_fra="0001-01-01"
+                        )
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        dso = tmp_path / "dso.py"
+        dso.write_text(SYNTETISK, encoding="utf-8")
+        assert skriver.main(["--forslag", str(forslag), "--dso-fil", str(dso)]) == 1
+        assert dso.read_text(encoding="utf-8") == SYNTETISK
+        feil = capsys.readouterr().err
+        assert "gyldig_fra" in feil and "Traceback" not in feil
+
+
+class TestUkjentNettselskap:
+    """En skrivefeil i --dso skal ikke bli en stille grønn kjøring."""
+
+    @pytest.fixture
+    def filer(self, tmp_path) -> tuple[Path, Path]:
+        forslag = tmp_path / "forslag.json"
+        forslag.write_text(json.dumps(BKK_2027), encoding="utf-8")
+        dso = tmp_path / "dso.py"
+        dso.write_text(_med_frosset_bkk(), encoding="utf-8")
+        return forslag, dso
+
+    def test_navn_som_ikke_finnes_i_katalogen_gir_feil(self, filer, capsys):
+        forslag, dso = filer
+        assert skriver.main(["--forslag", str(forslag), "--dso-fil", str(dso), "--dso", "bkkk"]) == 2
+        assert "bkkk" in capsys.readouterr().err
+
+    def test_navn_som_ikke_folger_monsteret_gir_feil(self, filer):
+        forslag, dso = filer
+        assert skriver.main(["--forslag", str(forslag), "--dso-fil", str(dso), "--dso", "BKK"]) == 2
+
+    def test_kjent_nettselskap_uten_forslag_er_ingen_endring(self, filer, capsys):
+        forslag, dso = filer
+        assert skriver.main(["--forslag", str(forslag), "--dso-fil", str(dso), "--dso", "elvia"]) == 0
+        assert "Ingen forslag for elvia" in capsys.readouterr().out
+
+
+class TestGrenserFolgerSatsforslag:
+    """Skriveren har sine egne grenser, men de skal være satsforslags, regnet om til dso.py."""
+
+    def test_grensene_er_de_samme(self):
+        sys.path.insert(0, str(SCRIPTS))
+        satsforslag = importlib.import_module("satsforslag")
+        lav, hoy = satsforslag.ENERGILEDD_ORE
+        assert skriver.ENERGILEDD[1:] == (lav / 100, hoy / 100)
+        assert skriver.KW[1:] == satsforslag.TERSKEL
+        assert skriver.KR_AAR[1:] == satsforslag.FASTLEDD_KR_AAR
+        # Høyeste årspris med 25 % mva delt på 12, rundet opp til øre slik
+        # satsforslag runder den nye verdien.
+        maks = math.ceil(satsforslag.FASTLEDD_KR_AAR[1] * 125 / 12) / 100
+        assert skriver.KR_MND[1:] == (satsforslag.FASTLEDD_KR_AAR[0], maks)
+
+
+class TestStandardverdier:
+    """gammel_er_standard betyr det samme for retting og ny versjon."""
+
+    @pytest.mark.parametrize("endring", ["ny_versjon", "retting"])
+    def test_felt_som_finnes_kan_ikke_vaere_standard(self, endring):
+        tekst = SYNTETISK.replace(
+            '        "energiledd_natt_eks_mva": 0.25,\n',
+            '        "energiledd_natt_eks_mva": 0.25,\n        "dag_start_time": 7,\n',
+        )
+        # Forslaget sier at feltet mangler og har standardverdien 6, men filen har 7.
+        forslag = _forslag("nabo", [_felt(["dag_start_time"], 6, 8, standard=True)], endring=endring)
+        with pytest.raises(skriver.Avvist, match="forslaget sier at feltet mangler"):
+            _skriv(tekst, forslag)
+
+    @pytest.mark.parametrize("endring", ["ny_versjon", "retting"])
+    @pytest.mark.parametrize(
+        ("navn", "feil"), [("dag_start_time", 7), ("dag_slutt_time", 21), ("helg_som_natt", False)]
+    )
+    def test_standard_maa_vaere_standardverdien(self, endring, navn, feil):
+        ny = True if navn == "helg_som_natt" else 8
+        forslag = _forslag("nabo", [_felt([navn], feil, ny, standard=True)], endring=endring)
+        with pytest.raises(skriver.Avvist, match="standardverdien"):
+            _skriv(SYNTETISK, forslag)
+
+    @pytest.mark.parametrize("endring", ["ny_versjon", "retting"])
+    @pytest.mark.parametrize(
+        "felt",
+        [
+            [_felt(["dag_start_time"], 6, 23, standard=True)],
+            [_felt(["dag_slutt_time"], 22, 5, standard=True)],
+            [
+                _felt(["dag_start_time"], 6, 24, standard=True),
+                _felt(["dag_slutt_time"], 22, 0, standard=True),
+            ],
+            [
+                _felt(["dag_start_time"], 6, 20, standard=True),
+                _felt(["dag_slutt_time"], 22, 8, standard=True),
+            ],
+            [
+                _felt(["dag_start_time"], 6, 10, standard=True),
+                _felt(["dag_slutt_time"], 22, 10, standard=True),
+            ],
+        ],
+    )
+    def test_dagvinduet_maa_henge_sammen(self, endring, felt):
+        with pytest.raises(skriver.Avvist, match="dagvinduet"):
+            _skriv(SYNTETISK, _forslag("nabo", felt, endring=endring))
+
+    @pytest.mark.parametrize("endring", ["ny_versjon", "retting"])
+    def test_gyldig_dagvindu_skrives(self, endring):
+        felt = [
+            _felt(["dag_start_time"], 6, 0, standard=True),
+            _felt(["dag_slutt_time"], 22, 24, standard=True),
+        ]
+        res = _skriv(SYNTETISK, _forslag("nabo", felt, endring=endring))
+        data = skriver.Katalog.les(res.tekst).data["nabo"]
+        tariff = data["tariffversjoner"][0] if endring == "ny_versjon" else data
+        assert (tariff["dag_start_time"], tariff["dag_slutt_time"]) == (0, 24)
+
+
+class TestVidereforteHelligdager:
+    """helligdager_ekstra krever faktura. Videreført til en ny periode må det bekreftes."""
+
+    def test_bkk_2027_har_merknaden(self):
+        res = skriver.skriv(_med_frosset_bkk(), skriver.les_forslagsfil(BKK_2027), "bkk")
+        (rad,) = res.rapport["forslag"]
+        assert skriver.MERKNAD_HELLIGDAGER in rad["merknader"]
+        assert skriver.MERKNAD_HELLIGDAGER in res.rapport["merknader"]
+        assert "helligdager_ekstra" in skriver.MERKNAD_HELLIGDAGER
+
+    def test_ingen_merknad_uten_feltet(self):
+        res = _skriv(SYNTETISK, _forslag("nabo", [_felt(["energiledd_dag_eks_mva"], 0.25, 0.26)]))
+        assert res.rapport["merknader"] == []
+
+    def test_ingen_merknad_ved_retting(self):
+        gammel = BKK_2027["forslag"][0]["felt"][2]["gammel"]
+        forslag = _forslag("bkk", [_felt(["energiledd_dag_eks_mva"], gammel, 0.3)], endring="retting")
+        assert _skriv(_med_frosset_bkk(), forslag).rapport["merknader"] == []

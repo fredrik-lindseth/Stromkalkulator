@@ -67,7 +67,7 @@ uv run --with pyyaml python scripts/sjekk_mot_fri_nettleie.py --bare-avvik
 | 1 | Pris, fastleddmetode eller dagvindu avviker, også i en kommende tariff. |
 | 2 | Minst én kontroll er ufullstendig, for eksempel ved manglende tariff eller nettverksfeil. Eventuelle avvik listes også. |
 
-Vakten sammenligner også kommende tariffer, altså perioder fri-nettleie har lagt inn med en dato fram i tid, og hver tariffversjon i dso.py fra og med forrige måned. En kommende tariff vi mangler, gir avvik med en gang. Før den inn som tariffversjon fra datoen når prislisten er kontrollert.
+Vakten sammenligner også kommende tariffer, altså perioder fri-nettleie har lagt inn med en dato fram i tid, og hver tariffversjon i dso.py fra og med forrige måned. En kommende tariff som mangler i dso.py, gir avvik med en gang. Før den inn som tariffversjon fra datoen når prislisten er kontrollert.
 
 ### Kjente avvik har utløpsdato
 

@@ -534,19 +534,36 @@ KILDEKRAV = (
 )
 # Satsjobbens referanse, slik dso_skriver.py skriver den: slug og hele commit-SHA-en.
 FORSLAG_FRA = re.compile(r"fri-nettleie:[a-z0-9]+(?:-[a-z0-9]+)*@[0-9a-f]{40}")
-# Der fri-nettleie ligger. En adresse dit er en avskrift av prislisten, ikke
+# Der fri-nettleie ligger: i organisasjonen kraftsystemet på GitHub og på
+# kraftsystemet.no. En adresse dit er en avskrift av prislisten, ikke
 # nettselskapets egen side, og gir ingen uavhengig kontroll av tallene.
-FRI_NETTLEIE_ADRESSER = ("github.com/kraftsystemet/", "raw.githubusercontent.com/kraftsystemet/")
+FRI_NETTLEIE_GITHUB = ("github.com", "raw.githubusercontent.com")
+FRI_NETTLEIE_ORGANISASJON = "kraftsystemet"
+FRI_NETTLEIE_DOMENER = ("kraftsystemet.no", "kraftsystemet.github.io")
+
+
+def _peker_paa_fri_nettleie(vert: str, sti: str) -> bool:
+    """Om adressen ligger hos fri-nettleie, også skrevet med www, punktum til slutt eller doble skråstreker."""
+    vert = vert.lower().rstrip(".").removeprefix("www.")
+    if any(vert == domene or vert.endswith("." + domene) for domene in FRI_NETTLEIE_DOMENER):
+        return True
+    ledd = [del_ for del_ in sti.lower().split("/") if del_]
+    return vert in FRI_NETTLEIE_GITHUB and ledd[:1] == [FRI_NETTLEIE_ORGANISASJON]
 
 
 def _feil_i_kilde(kilde: object) -> str | None:
     """Hvorfor kilden ikke er en https-adresse til nettselskapets egen prisliste, eller None."""
     if not isinstance(kilde, str) or not kilde.strip():
         return "mangler kilde"
-    adresse = urlsplit(kilde)
-    if adresse.scheme != "https" or not adresse.hostname or any(tegn.isspace() for tegn in kilde):
+    try:
+        adresse = urlsplit(kilde)
+        vert = adresse.hostname
+    except ValueError:
+        # urlsplit kaster på en vert som ikke lar seg lese, som «https://[».
         return f"kilde {kilde!r} er ikke en https-adresse"
-    if f"{adresse.hostname}{adresse.path}/".lower().startswith(FRI_NETTLEIE_ADRESSER):
+    if adresse.scheme != "https" or not vert or any(tegn.isspace() for tegn in kilde):
+        return f"kilde {kilde!r} er ikke en https-adresse"
+    if _peker_paa_fri_nettleie(vert, adresse.path):
         return f"kilde {kilde!r} peker på fri-nettleie"
     return None
 
@@ -998,6 +1015,25 @@ class TestKildeIVersjonen:
             pytest.param(
                 "https://GitHub.com/Kraftsystemet/fri-nettleie", "peker på fri-nettleie", id="store-bokstaver"
             ),
+            pytest.param(
+                "https://www.github.com/kraftsystemet/fri-nettleie/blob/main/tariffer/bkk.yml",
+                "peker på fri-nettleie",
+                id="fri-nettleie-med-www",
+            ),
+            pytest.param(
+                "https://github.com//kraftsystemet/fri-nettleie",
+                "peker på fri-nettleie",
+                id="dobbel-skraastrek",
+            ),
+            pytest.param(
+                "https://github.com./kraftsystemet", "peker på fri-nettleie", id="punktum-etter-vert"
+            ),
+            pytest.param(
+                "https://kraftsystemet.no/fri-nettleie/innsamler/",
+                "peker på fri-nettleie",
+                id="fri-nettleies-nettsted",
+            ),
+            pytest.param("https://[", "ikke en https-adresse", id="vert-som-ikke-kan-leses"),
         ],
     )
     def test_kilde_som_ikke_er_nettselskapets_https_adresse_avvises(self, kilde, grunn):

@@ -18,6 +18,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - Attributtene `stromstotte_sats_kjent` og `avgifter_sats_kjent` er `false` når strømstøtten eller avgiftene er regnet med fjorårets sats fordi årets ikke er lagt inn ennå. [Se sensorene](docs/sensorer.md#strømstøtte). <!--kort-->
 - Nettselskapslisten kan ha tariffversjoner som gjelder fra en dato, og tariffen som gjelder på en dato slås opp i ett felles oppslag. Beregningen bruker fortsatt grunntariffen. [Slik legges en tariff fra en dato inn](docs/contributing.md#tariff-som-gjelder-fra-en-dato).
 - Forrige måned arkiverer nå grunnlaget en fakturakontroll trenger: fastledd-metoden og effektgrunnlaget, toppene metoden bruker med dato og time, valgt sikringsrad, satsene uten mva og avgifter og om en av dem byttet i måneden, og datakvaliteten da måneden ble lukket. Feltene står i diagnostikken. Måneder lukket før oppgraderingen har ikke grunnlaget. [Se avregningskontrakten](docs/kontrakter/avregning.md#forrige-måneds-verifiseringsgrunnlag).
+- `scripts/satsforslag.py` gjør avvik mot fri-nettleie om til forslag til nye tall i dso.py, med gammel og ny verdi per felt, råverdien fra fri-nettleie, gyldighet, kilder og commit-SHA. Fastleddet regnes eksakt fra årspris til månedspris med mva på tariffens dato og foreslås med øre, og en forskjell som bare er avrunding blir ikke et forslag. Filene fra fri-nettleie kontrolleres før de kan bli forslag, og utdata er deterministisk JSON. Vaktens rapport og exit-koder er uendret.
 
 ### Endret
 

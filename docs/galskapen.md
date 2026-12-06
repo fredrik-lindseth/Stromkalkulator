@@ -230,8 +230,10 @@ Fakturaer viser hvilke regler og satser som slo inn i praksis. [Bidra med en fak
     en sesongpris kan sette grunnlinjen før tidsstyrte unntak legges oppå den.
 
 [^timer]: `timer: 6-21` hos 52 selskap, `timer: 22-5` hos fem. Begge betyr dag
-    06-22 og natt 22-06. Klokken ligger i `DAY_RATE_START_HOUR` og
-    `DAY_RATE_END_HOUR` i `const.py` og gjelder alle. Elvenett-kommentaren om
+    06-22 og natt 22-06. Dagvinduet følger nettselskapets tariff på datoen
+    (`dag_start_time` og `dag_slutt_time` i `dso.py`), med 06-22 fra
+    `DAY_RATE_START_HOUR` og `DAY_RATE_END_HOUR` i `const.py` som standard når
+    tariffen ikke setter det. Elvenett-kommentaren om
     natt 22-05 ble fjernet 28. juli 2026: fri-nettleie oppgir høylast 6-21 for
     dem, altså dag fra 06 som hos de andre, så det var ingenting å implementere.
 

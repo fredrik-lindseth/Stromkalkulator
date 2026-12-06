@@ -2367,8 +2367,10 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "name": "Elvenett",
         "prisomrade": "NO1",
         "supported": True,
-        # Dag-vinduet 06-22 er globalt (DAY_RATE_START_HOUR/END_HOUR), så en
-        # tidligere kommentar her om at natten slutter 05:00 hadde ingen virkning.
+        # Dagvinduet følger tariffen på datoen, med 06-22
+        # (DAY_RATE_START_HOUR/END_HOUR) som standard når dag_start_time og
+        # dag_slutt_time ikke er satt. En tidligere kommentar her om at natten
+        # slutter 05:00 hadde ingen virkning.
         # fri-nettleie oppgir høylast 6-21 for Elvenett, altså dag fra 06 som hos
         # de andre, så det var ikke noe å implementere. Fjernet 2026-07-28.
         # Oppdatert 2026-09-12 til tariffen fra 01.09.2026. Kilde: elvenett.no

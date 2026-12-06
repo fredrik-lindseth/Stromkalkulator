@@ -901,8 +901,13 @@ class TestNyVersjon:
         res = _skriv(EKTE, _syntetisk_versjon("nettselskapet"))
         tillagt = _bare_tillegg_i(EKTE, res.tekst, "nettselskapet")
         assert '                "energiledd_perioder": [' in tillagt
-        # Trinnene som ikke er endret, beholder skrivemåten fra prislisten.
-        assert "                    (10, 512.50)," in tillagt
+        # Trinnene som ikke er endret, beholder skrivemåten fra prislisten, som
+        # 512.50 med null til slutt. Teksten leses fra filen, så testen ikke
+        # har satsen skrevet inn.
+        katalog = skriver.Katalog.les(EKTE)
+        trinn = skriver.node_ved(katalog.oppforing("nettselskapet")[1], ("kapasitetstrinn", 2))
+        assert trinn is not None
+        assert f"                    {katalog.utsnitt(trinn)}," in tillagt
         # Kommentarene i den gamle tariffen beskriver den, ikke den nye.
         assert not any("#" in linje for linje in tillagt)
 

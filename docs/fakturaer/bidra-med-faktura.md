@@ -12,7 +12,14 @@ En sak på GitHub kan leses av alle, så sladd før du laster opp.
 
 ## Nettleiefakturaen
 
-Bruk PDF-en eller et bilde av fakturaen. Sladd navn, adresse, kunde- og fakturanummer, betalingsinformasjon som KID og kontonummer, og målepunkt-ID. La periode, nettselskap, forbruk, satser og beløp stå.
+Sladd i et bilde, ikke i PDF-en. En firkant tegnet i en PDF-leser skjuler bare teksten, som fortsatt ligger i filen og kan kopieres ut.
+
+1. Ta et skjermbilde av hver fakturaside.
+2. Tegn over feltene under i et bildeprogram, og lagre som PNG eller JPG.
+
+Dekk til navn, adresse og anleggsadresse, kunde- og fakturanummer, KID og kontonummer, målepunkt-ID, målernummer, og QR-kode og strekkode, siden de inneholder betalingsinformasjon. La periode, nettselskap, forbruk, satser og beløp stå.
+
+Har du tatt bilde av en papirfaktura med mobilen, tar du heller et skjermbilde av bildet og sladder det, siden et mobilbilde kan ha stedsinformasjon lagret i filen.
 
 ## Timeverdier fra Elhub
 

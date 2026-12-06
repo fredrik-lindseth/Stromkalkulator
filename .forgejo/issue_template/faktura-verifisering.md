@@ -17,7 +17,7 @@ Lim inn hele rapporten fra knappen **Lag fakturaverifiserings-rapport** her, og 
 
 Dra filene inn her:
 
-- nettleiefakturaen, sladdet
+- nettleiefakturaen som sladdet bilde (PNG eller JPG)
 - timeverdiene fra Elhub for samme måned, med nytt filnavn
 
-- [ ] Fakturaen er sladdet for navn, adresse, kunde- og fakturanummer, betalingsinformasjon og målepunkt-ID, og CSV-filen har fått nytt navn.
+- [ ] Fakturaen er sladdet i et bilde slik veiledningen beskriver, og CSV-filen har fått nytt navn.

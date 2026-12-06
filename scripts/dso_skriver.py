@@ -682,7 +682,9 @@ def _slett_linjen(katalog: Katalog, nokkel: ast.expr, verdinode: ast.expr, felts
         raise Avvist(f"{feltsted}: kontrollert står ikke alene på én linje og kan ikke fjernes")
     assert verdinode.end_col_offset is not None
     etter = katalog.linje(linje).encode("utf-8")[verdinode.end_col_offset :].decode("utf-8").strip()
-    if not (etter in ("", ",") or etter.startswith(("#", ", #", ",#"))):
+    # Etter verdien står det bare komma og kanskje en kommentar, med så mange mellomrom ruff setter.
+    etter = etter.removeprefix(",").strip()
+    if etter and not etter.startswith("#"):
         raise Avvist(f"{feltsted}: linjen med kontrollert har mer enn feltet og kan ikke fjernes")
     return Tekstendring(katalog.linjestart[linje - 1], katalog.linjestart[linje], "", -1)
 

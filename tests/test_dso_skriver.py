@@ -717,6 +717,21 @@ class TestRetting:
         oppforing = skriver.Katalog.les(res.tekst).data["testnett"]
         assert any("kontrollert" in f for f in feil_i_tariffversjoner("testnett", oppforing))
 
+    @pytest.mark.parametrize("hale", [",  # lest mot prislisten", ", # lest", ",# lest", ","])
+    def test_kontrolldatoen_fjernes_ogsaa_med_kommentar_paa_linjen(self, hale):
+        gml = '                "kontrollert": "2026-12-05",\n'
+        assert SYNTETISK.count(gml) == 1
+        tekst = SYNTETISK.replace(gml, f'                "kontrollert": "2026-12-05"{hale}\n')
+        forslag = _forslag(
+            "testnett",
+            [_felt(["tariffversjoner", 0, "energiledd_dag_eks_mva"], 0.35, 0.36)],
+            endring="retting",
+            gyldig_fra="2027-01-01",
+            tariff_sti=["tariffversjoner", 0],
+        )
+        etter = skriver.skriv(tekst, [skriver.les_forslag(forslag)], "testnett", "dso.py").tekst
+        assert "kontrollert" not in skriver.Katalog.les(etter).data["testnett"]["tariffversjoner"][0]
+
     def test_retting_som_alt_er_gjort_i_versjonen_rorer_ikke_kontrolldatoen(self):
         forslag = _forslag(
             "testnett",

@@ -85,6 +85,7 @@ from .norgespris_avtale import (
     norgespris_start_ved,
     norsk_tid,
 )
+from .tariff import tariff_ved
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -437,10 +438,13 @@ def _tariffhint(current: dict[str, Any]) -> dict[str, str]:
         # framfor et plausibelt tall (incident 006), og setningen etter i
         # teksten forklarer hvorfor de er tomme.
         return {"dso": "Egendefinert", "katalog_dag": "-", "katalog_natt": "-"}
+    # Tariffen som gjelder i dag. En versjon som først gjelder fra en senere
+    # dato, er ikke det anlegget regner med når skjemaet lagres.
+    tariff = tariff_ved(dso, norsk_tid(dt_util.now()).date())
     return {
         "dso": dso["name"],
-        "katalog_dag": _ore(compute_energiledd_inkl_mva(dso["energiledd_dag_eks_mva"], sone)),
-        "katalog_natt": _ore(compute_energiledd_inkl_mva(dso["energiledd_natt_eks_mva"], sone)),
+        "katalog_dag": _ore(compute_energiledd_inkl_mva(tariff.energiledd_dag_eks_mva, sone)),
+        "katalog_natt": _ore(compute_energiledd_inkl_mva(tariff.energiledd_natt_eks_mva, sone)),
     }
 
 

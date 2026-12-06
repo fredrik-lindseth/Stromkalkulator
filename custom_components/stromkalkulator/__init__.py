@@ -55,6 +55,7 @@ from .dso import (
     parse_kapasitetstrinn,
 )
 from .norgespris_avtale import CONF_NORGESPRIS_AVTALER, CONFIG_ENTRY_VERSION, norgespris_avtaler, norsk_tid
+from .tariff import tariff_ved
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -595,13 +596,23 @@ def _check_tariffmodus(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -
         resolve_avgiftssone(dso) if dso is not None else AVGIFTSSONE_STANDARD
     )
 
+    # Katalogen sammenlignes slik den gjelder i dag. En tariffversjon som
+    # først gjelder fra neste måned, er ikke det anlegget regner med nå.
+    tariff = tariff_ved(dso, norsk_tid(dt_util.now()).date()) if dso is not None else None
     uavklart = (
         les_tariffmodus(entry.data) == TARIFFMODUS_LEGACY
-        and dso is not None
-        and not dso.get("energiledd_perioder")
-        and energiledd_avviker(entry.data, dso, sone)
+        and tariff is not None
+        and not tariff.energiledd_perioder
+        and energiledd_avviker(
+            entry.data,
+            {
+                "energiledd_dag_eks_mva": tariff.energiledd_dag_eks_mva,
+                "energiledd_natt_eks_mva": tariff.energiledd_natt_eks_mva,
+            },
+            sone,
+        )
     )
-    if not uavklart or dso is None:
+    if not uavklart or dso is None or tariff is None:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
 
@@ -621,10 +632,10 @@ def _check_tariffmodus(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -
         data={"entry_id": entry.entry_id},
         translation_placeholders={
             "dso": dso["name"],
-            "lagret_dag": inkl(entry.data.get(CONF_ENERGILEDD_DAG, dso["energiledd_dag_eks_mva"])),
-            "lagret_natt": inkl(entry.data.get(CONF_ENERGILEDD_NATT, dso["energiledd_natt_eks_mva"])),
-            "katalog_dag": inkl(dso["energiledd_dag_eks_mva"]),
-            "katalog_natt": inkl(dso["energiledd_natt_eks_mva"]),
+            "lagret_dag": inkl(entry.data.get(CONF_ENERGILEDD_DAG, tariff.energiledd_dag_eks_mva)),
+            "lagret_natt": inkl(entry.data.get(CONF_ENERGILEDD_NATT, tariff.energiledd_natt_eks_mva)),
+            "katalog_dag": inkl(tariff.energiledd_dag_eks_mva),
+            "katalog_natt": inkl(tariff.energiledd_natt_eks_mva),
         },
     )
 

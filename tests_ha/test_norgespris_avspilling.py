@@ -3,16 +3,15 @@
 import json
 import logging
 from datetime import UTC, datetime, timedelta
-from functools import partial
 from statistics import fmean
 
 import pytest
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.stromkalkulator import const, coordinator
-from custom_components.stromkalkulator.avregning import Tariffregel
+from custom_components.stromkalkulator import const
 from custom_components.stromkalkulator.config_flow import CONF_NORGESPRIS_STARTVALG
+from custom_components.stromkalkulator.dso import DSO_LIST, TARIFFELT
 from custom_components.stromkalkulator.sensor import AkkumulertKostnadSensor
 from tests_e2e.fixture import ROOT
 
@@ -44,7 +43,18 @@ async def test_etterberegn_januar_fra_ekte_bkk_maalinger(hass, freezer, monkeypa
     monkeypatch.setitem(const._NORGESPRIS_EKS_MVA_PER_AAR, 2027, fastpris)
     monkeypatch.setitem(const._STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR, 2027, terskel)
     monkeypatch.setattr(AkkumulertKostnadSensor, "_attr_entity_registry_enabled_default", True)
-    monkeypatch.setattr(coordinator, "Tariffregel", partial(Tariffregel, dag_start_time=8, dag_slutt_time=20))
+    # Testtariffen har dag fra 08 til 20 fra nyttår, som en oppdiktet versjon
+    # av BKKs tariff. Satsene er de samme som før, bare tidsvinduet byttes.
+    bkk = DSO_LIST["bkk"]
+    testversjon = {
+        **{felt: verdi for felt, verdi in bkk.items() if felt in TARIFFELT},
+        "gyldig_fra": "2027-01-01",
+        "kilde": "https://example.invalid/prisliste",
+        "kontrollert": "2026-12-01",
+        "dag_start_time": 8,
+        "dag_slutt_time": 20,
+    }
+    monkeypatch.setitem(DSO_LIST, "bkk", {**bkk, "tariffversjoner": [testversjon]})
 
     assert any(len(set(kvarter)) == 4 for _, kvarter in timer)
     timepriser = [(energi, fmean(kvarter)) for energi, kvarter in timer]

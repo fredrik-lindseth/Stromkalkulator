@@ -44,6 +44,9 @@ from stromkalkulator.tariff import (
 GYLDEN_FIL = Path(__file__).parent / "fixtures" / "tariff_gylden.json"
 TARIFF_PY = Path(__file__).parent.parent / "custom_components" / "stromkalkulator" / "tariff.py"
 GYLDNE_DATOER = (date(2025, 6, 15), date.today(), date(2030, 6, 15))
+LAG_GYLDEN_PA_NYTT = (
+    "STROMKALKULATOR_LAG_TARIFF_GYLDEN=1 just test-unit tests/test_tariffversjoner.py -k gylden"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -166,8 +169,21 @@ class TestGyldenNoytralitet:
                 continue
             assert tariff_ved(oppforing, dato) == forventet, (
                 f"{dso_id} {dato}: tariffen avviker fra det coordinatoren leste før. "
-                "Er toppnivået endret med vilje, se modulens docstring."
+                f"Er toppnivået endret med vilje, lag fasiten på nytt med `{LAG_GYLDEN_PA_NYTT}` "
+                "og les diffen før du committer den."
             )
+
+    def test_avviket_sier_hvordan_fasiten_lages_paa_nytt(self, monkeypatch):
+        """Den som endrer toppnivået med vilje, skal få kommandoen i feilmeldingen."""
+        endret = {
+            **DSO_LIST["bkk"],
+            "energiledd_dag_eks_mva": DSO_LIST["bkk"]["energiledd_dag_eks_mva"] + 0.01,
+        }
+        monkeypatch.setitem(DSO_LIST, "bkk", endret)
+        with pytest.raises(AssertionError) as avvik:
+            self.test_gylden_tariff_pa_tre_datoer("bkk")
+        assert "STROMKALKULATOR_LAG_TARIFF_GYLDEN=1" in str(avvik.value)
+        assert "test_tariffversjoner.py -k gylden" in str(avvik.value)
 
     @pytest.mark.parametrize("dso_id", list(DSO_LIST))
     def test_trinn_per_boligtype_som_coordinatoren(self, dso_id):

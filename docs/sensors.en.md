@@ -27,6 +27,8 @@ Main device, named "Nettleie ({grid company})".
 
 Tariff hours vary by grid company. The night rate can also apply all weekend. [See tariff rules (Norwegian).](beregninger.md#energiledd)
 
+When the grid company has a tariff that applies from a date, the Energiledd sensor shows `tariff_gjelder_fra` with the date the current tariff took over, and `neste_tariff` with `gyldig_fra`, `energiledd_dag` and `energiledd_natt` for the next one. The rates in `neste_tariff` include taxes and VAT as they apply from that date. The energy component and the day/night hours for each hour follow the tariff on that hour's date.
+
 ### Capacity
 
 | Sensor                                   | Unit     | Description                                                       |

@@ -264,6 +264,10 @@ BEREGNING_ALLOWLIST: tuple[str, ...] = (
 BEREGNING_UTELATT: dict[str, str] = {
     "input_problemer": "aliaseres og vises under vakthold",
     "dso": "står i dso-seksjonen",
+    # Versjonen som ble brukt, står med dato i tarifforigin. Neste versjon er
+    # katalogdata for visning og sier ingenting om denne oppdateringen.
+    "tariff_gjelder_fra": "står som gyldig_fra i tarifforigin",
+    "neste_tariff": "katalogdata for visning, ikke en del av beregningen",
     "sist_energi_okning": "står i vakthold-seksjonen",
     "energi_frossen_terskel_timer": "står i vakthold-seksjonen",
     # De to under har entity-id og kildeidentitet i seg. De vises der de hører
@@ -456,6 +460,7 @@ NESTEDE_NOKLER: frozenset[str] = frozenset(
     | {
         "modus",
         "dso",
+        "gyldig_fra",
         "sesongperioder_styrer",
         "manual_ignorert",
         "energiledd_dag_eks_mva",
@@ -964,8 +969,9 @@ def _repairs_seksjon(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
 def _dso_seksjon(coordinator: Any) -> dict[str, Any]:
     """Tariffgrunnlaget slik det er satt opp.
 
-    Satsene her er de lagrede. Hvilke som faktisk ble brukt i oppdateringen
-    står i `beregning.tarifforigin`, og på en sesong-DSO er de to ulike.
+    Satsene her er grunnsatsene i tariffen som gjelder i dag, eller brukerens
+    egne i manual. Hvilke som faktisk ble brukt i oppdateringen står i
+    `beregning.tarifforigin`, og på en sesong-DSO er de to ulike.
     """
     dso = getattr(coordinator, "dso", {}) or {}
     return {

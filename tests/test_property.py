@@ -157,8 +157,9 @@ def _calculate_stromstotte(spot_price: float) -> float:
 
     Setter monthly_total_kwh=0 og boligtype=bolig slik at strømstøtte-taket
     aldri slår inn - vi fuzz-tester selve formel-grenen for spot > terskel.
+    Terskelen har ingen standardverdi, så den oppgis her.
     """
-    return NettleieCoordinator._calculate_stromstotte(spot_price, 0.0, BOLIGTYPE_BOLIG)
+    return NettleieCoordinator._calculate_stromstotte(spot_price, 0.0, BOLIGTYPE_BOLIG, STROMSTOTTE_LEVEL)
 
 
 # =============================================================================

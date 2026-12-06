@@ -29,7 +29,7 @@ from __future__ import annotations
 import math
 from bisect import bisect_left
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Final
 from zoneinfo import ZoneInfo
@@ -259,10 +259,12 @@ def fordel_delta(fra: datetime, til: datetime, delta_kwh: float) -> dict[datetim
 class Tariffregel:
     """Regelen som avgjør dag eller natt for et intervall.
 
-    Klokkeslettene er globale (`DAY_RATE_START_HOUR`/`DAY_RATE_END_HOUR`),
-    mens `helg_som_natt` og `helligdager_ekstra` kommer fra nettselskapet.
-    `helligdager_ekstra` er `MM-DD`-strenger og skal bare settes når en ekte
-    faktura bekrefter at hele dagen behandles som natt (se AGENTS.md).
+    Tidsvinduet, `helg_som_natt` og `helligdager_ekstra` kommer fra
+    nettselskapets tariff. Uten tidsvindu gjelder `DAY_RATE_START_HOUR` og
+    `DAY_RATE_END_HOUR`. `helligdager_ekstra` er `MM-DD`-strenger og skal bare
+    settes når en ekte faktura bekrefter at hele dagen behandles som natt (se
+    AGENTS.md). Regelen for én tariff; den som bytter med datoen, er
+    `Tariffkalender`.
     """
 
     helg_som_natt: bool = True
@@ -290,6 +292,40 @@ class Tariffregel:
         if f"{lokal:%Y-%m-%d}" in _bevegelige_helligdager(lokal.year):
             return Tariff.NATT
         return Tariff.DAG
+
+
+@dataclass(frozen=True, slots=True)
+class Tariffkalender:
+    """Tariffregelen som gjelder på hver lokal dato.
+
+    Et nettselskap kan bytte tidsvindu, helgeregel eller ekstra helligdager fra
+    en dato. Intervallet merkes med regelen som gjaldt på dets egen lokale
+    dato, avgjort av `start_utc` i Europe/Oslo, ikke med regelen som gjelder
+    når det bokføres. `grunnregel` gjelder før første dato i `bytter`, og
+    `bytter` er `(gyldig_fra, regel)` stigende på datoen.
+    """
+
+    grunnregel: Tariffregel = field(default_factory=Tariffregel)
+    bytter: tuple[tuple[date, Tariffregel], ...] = ()
+
+    def __post_init__(self) -> None:
+        datoer = [dato for dato, _ in self.bytter]
+        if datoer != sorted(set(datoer)):
+            raise ValueError("bytter skal stå stigende på dato, uten like datoer")
+
+    def regel_ved(self, dato: date) -> Tariffregel:
+        """Regelen som gjelder på den lokale datoen."""
+        regel = self.grunnregel
+        for gyldig_fra, neste in self.bytter:
+            if gyldig_fra > dato:
+                break
+            regel = neste
+        return regel
+
+    def tariff(self, start_utc: datetime) -> Tariff:
+        """Tariffen for intervallet som starter `start_utc`, etter dets lokale dato."""
+        lokal = krev_aware(start_utc, "intervallstart").astimezone(OSLO)
+        return self.regel_ved(lokal.date()).tariff(start_utc)
 
 
 # ---------------------------------------------------------------------------
@@ -679,7 +715,7 @@ class Avregningsbok:
     def __init__(
         self,
         *,
-        tariffregel: Tariffregel | None = None,
+        tariffregel: Tariffregel | Tariffkalender | None = None,
         tariffmodus: str = "catalog",
         dso_id: str = "",
         prisadapter: Prisadapter | None = None,

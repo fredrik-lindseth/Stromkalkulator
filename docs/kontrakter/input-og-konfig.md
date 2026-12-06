@@ -241,18 +241,25 @@ Tre presiseringer:
   migreringen uten at brukeren enten kjører Egendefinert eller har svart på
   varselet.
 
-**Sesong-DSO.** Har nettselskapet `energiledd_perioder`, gjelder periodene,
-også for `manual`. En fast dag- og nattsats gir ikke mening for et selskap som
+**Daterte tariffer.** Katalogen kan ha tariffversjoner som gjelder fra en
+dato. `catalog` og `legacy_unconfirmed` regner hver time med tariffen som
+gjelder på timens lokale dato ([avregning.md C9](avregning.md#c9-nettselskapets-tariff-hører-til-intervallets-lokale-dato)).
+I `manual` gjelder brukerens dag- og nattsats for alle datoer, før og etter et
+bytte, mens dag/natt-regelen følger katalogens versjon på datoen.
+
+**Sesong-DSO.** Har tariffen på datoen `energiledd_perioder`, gjelder
+periodene, også for `manual`. En fast dag- og nattsats gir ikke mening for et selskap som
 bytter pris flere ganger i året, og dette er allerede dagens oppførsel. Det nye
 er at det skal være synlig: sensoren `energiledd` får attributtet
-`manual_ignorert: true` når entryet står i `manual` og DSO-en har perioder.
-Ingen repair, siden tallene ikke endrer seg.
+`manual_ignorert: true` når entryet står i `manual` og tariffen som gjelder i
+dag har perioder. Ingen repair, siden tallene ikke endrer seg.
 
 **Egendefinert.** `custom` er alltid `manual`. Det finnes ingen katalog å falle
 tilbake på.
 
 **Options og reconfigure.** Energiledd vises som overstyringsfelt, ikke som
-påkrevde tall med forrige verdi som default. Katalogverdien står som hint.
+påkrevde tall med forrige verdi som default. Katalogverdien står som hint,
+fra tariffen som gjelder i dag.
 Tomt felt betyr `catalog`, altså at overstyringen fjernes fra `entry.data`.
 Et utfylt felt betyr `manual`. Dette gjelder også en bruker som står i
 `legacy_unconfirmed`: åpner de innstillingene og lagrer uten å røre feltet, er
@@ -322,7 +329,10 @@ bare vært å beholde et tall som ser ut som en regel og ikke er det.
 ## 8. Når repair-varselet om satser reises, og når det ikke gjør det
 
 Varselet `tariff_ubekreftet_{entry_id}` reises **kun** når entryets lagrede
-energiledd faktisk avviker fra det `dso.py` sier i dag. Et varsel hos en bruker
+energiledd faktisk avviker fra det `dso.py` sier i dag. «I dag» er
+tariffversjonen som gjelder på dagens lokale dato, og katalogtallene i
+varselet er de samme. En versjon som først gjelder fra en senere dato, teller
+ikke før den dagen, og en tariff med sesongperioder gir ikke varselet. Et varsel hos en bruker
 som allerede ligger riktig er en falsk positiv, og falske positiver er grunnen
 til at forrige runde med vakthold ble avvist to ganger.
 
@@ -425,9 +435,10 @@ diagnostikken aldri viser en blanding av to polls.
   `observed_at` og `avlest_kl`; andre resultater har `None` i disse feltene.
   Entity-id-er aliaseres av diagnostikklaget, ikke
   her.
-- `tarifforigin`: modus (`catalog`, `manual`, `legacy_unconfirmed`), DSO-id, om
-  sesongperioder styrer, og de effektive satsene eks. og inkl. mva som faktisk
-  ble brukt i denne oppdateringen.
+- `tarifforigin`: modus (`catalog`, `manual`, `legacy_unconfirmed`), DSO-id,
+  `gyldig_fra` for tariffversjonen som gjelder i dag (`None` for grunntariffen),
+  om sesongperioder styrer, og de effektive satsene eks. og inkl. mva som
+  faktisk ble brukt i denne oppdateringen.
 - `baseline`: `source_identity` (aliasert av diagnostikklaget), `value_kwh`,
   `observed_at`, `schema_version`, og om den ble forkastet ved siste lasting.
 - `fastledd_ukjent` og `fastledd_mangler_sikringsvalg` som de er.

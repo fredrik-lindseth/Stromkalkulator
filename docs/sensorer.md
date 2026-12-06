@@ -40,6 +40,8 @@ En ferdig `utility_meter`-pakke som splitter forbruket på dag/natt-tariff ligge
 
 Hos nettselskap med sesongpriser bærer Energiledd-sensoren attributtene `sesongprising`, `aktiv_periode` og `perioder`. Se [beregninger.md](beregninger.md#energiledd).
 
+Når nettselskapet har en tariff som gjelder fra en dato, viser Energiledd-sensoren `tariff_gjelder_fra` med datoen tariffen som gjelder nå tok over, og `neste_tariff` med `gyldig_fra`, `energiledd_dag` og `energiledd_natt` for den neste. Satsene i `neste_tariff` er inkl. avgifter og mva slik de regnes fra den datoen. Energileddet og dag/natt-tiden for hver time følger tariffen på timens dato.
+
 ### Kapasitet
 
 | Sensor                                  | Enhet  | Beskrivelse                                               |

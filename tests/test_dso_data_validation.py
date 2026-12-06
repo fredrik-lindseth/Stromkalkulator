@@ -23,6 +23,9 @@ from stromkalkulator.const import (
 )
 from stromkalkulator.dso import (
     DSO_LIST,
+    FASTLEDD_FEM_VEKTET_AR,
+    FASTLEDD_METODER,
+    FASTLEDD_OV_TREFASE,
     FASTLEDD_TRINNBASERTE,
     TARIFFELT,
     DSOEntry,
@@ -47,6 +50,45 @@ REQUIRED_FIELDS = {
 def dso_entry(request) -> tuple[str, DSOEntry]:
     """Parametrized fixture yielding (dso_id, dso_data) for each DSO."""
     return request.param, DSO_LIST[request.param]
+
+
+# Feltene som ikke er tariff, og som en versjon låner av oppføringen sin. Uten
+# dem kan ikke avgiftssonen avgjøres, og innholdskravene under trenger den.
+_IDENTITET = (
+    frozenset(DSOEntry.__required_keys__ | DSOEntry.__optional_keys__) - TARIFFELT - {"tariffversjoner"}
+)
+
+
+def _som_tariff(oppforing: Any, versjon: Any) -> dict[str, Any]:
+    """En versjon med identitetsfeltene fra oppføringen, så den kan valideres alene."""
+    return {**{felt: oppforing[felt] for felt in _IDENTITET if felt in oppforing}, **versjon}
+
+
+def _alle_tariffer() -> list[tuple[str, dict[str, Any]]]:
+    """Toppnivået og hver versjon i katalogen, merket `dso_id` og `dso_id@gyldig_fra`."""
+    tariffer: list[tuple[str, dict[str, Any]]] = []
+    for dso_id, oppforing in DSO_LIST.items():
+        tariffer.append((dso_id, dict(oppforing)))
+        tariffer.extend(
+            (f"{dso_id}@{versjon.get('gyldig_fra')}", _som_tariff(oppforing, versjon))
+            for versjon in oppforing.get("tariffversjoner", [])
+        )
+    return tariffer
+
+
+def _oppforing_id(navn: str) -> str:
+    """Nettselskapets id, uten datoen en versjon er merket med."""
+    return navn.split("@", 1)[0]
+
+
+@pytest.fixture(params=_alle_tariffer(), ids=[navn for navn, _ in _alle_tariffer()])
+def tariff_entry(request) -> tuple[str, dict[str, Any]]:
+    """Hver tariff i katalogen: toppnivået og hver daterte versjon.
+
+    Innholdskravene gjelder en tariff, ikke en oppføring. En versjon med
+    usorterte trinn eller negativ sats er like feil som et toppnivå med det.
+    """
+    return request.param
 
 
 class TestDSORequiredFields:
@@ -95,21 +137,21 @@ class TestDSOAvgiftssone:
 class TestDSOEnergiledd:
     """energiledd_*_eks_mva must be positive numbers."""
 
-    def test_energiledd_dag_is_positive(self, dso_entry):
-        dso_id, data = dso_entry
+    def test_energiledd_dag_is_positive(self, tariff_entry):
+        dso_id, data = tariff_entry
         val = data["energiledd_dag_eks_mva"]
         assert isinstance(val, (int, float)), f"{dso_id}: energiledd_dag_eks_mva er ikke et tall"
         assert val > 0, f"{dso_id}: energiledd_dag_eks_mva skal være positiv, fikk {val}"
 
-    def test_energiledd_natt_is_positive(self, dso_entry):
-        dso_id, data = dso_entry
+    def test_energiledd_natt_is_positive(self, tariff_entry):
+        dso_id, data = tariff_entry
         val = data["energiledd_natt_eks_mva"]
         assert isinstance(val, (int, float)), f"{dso_id}: energiledd_natt_eks_mva er ikke et tall"
         assert val > 0, f"{dso_id}: energiledd_natt_eks_mva skal være positiv, fikk {val}"
 
-    def test_dag_greater_than_or_equal_to_natt(self, dso_entry):
+    def test_dag_greater_than_or_equal_to_natt(self, tariff_entry):
         """Day rate should normally be >= night rate."""
-        dso_id, data = dso_entry
+        dso_id, data = tariff_entry
         dag = data["energiledd_dag_eks_mva"]
         natt = data["energiledd_natt_eks_mva"]
         assert dag >= natt, (
@@ -130,19 +172,19 @@ class TestDSOKapasitetstrinn:
 
     @staticmethod
     def _krev_trinn(dso_id, data):
-        if dso_id == DSO_EGENDEFINERT:
+        if _oppforing_id(dso_id) == DSO_EGENDEFINERT:
             pytest.skip("Egendefinert har ingen prisliste; trinnene kommer fra brukeren")
         if hent_fastledd_metode(data) not in FASTLEDD_TRINNBASERTE:
             pytest.skip(f"{dso_id} har ikke kW-trinn ({hent_fastledd_metode(data)})")
 
-    def test_has_at_least_one_trinn(self, dso_entry):
-        dso_id, data = dso_entry
+    def test_has_at_least_one_trinn(self, tariff_entry):
+        dso_id, data = tariff_entry
         self._krev_trinn(dso_id, data)
         assert len(data["kapasitetstrinn"]) >= 1, f"{dso_id}: kapasitetstrinn skal ha minst ett trinn"
 
-    def test_last_trinn_has_inf_or_high_max(self, dso_entry):
+    def test_last_trinn_has_inf_or_high_max(self, tariff_entry):
         """Last tier must have float('inf') threshold (tuple) or high max (dict)."""
-        dso_id, data = dso_entry
+        dso_id, data = tariff_entry
         self._krev_trinn(dso_id, data)
         last = data["kapasitetstrinn"][-1]
         if isinstance(last, dict):
@@ -154,9 +196,9 @@ class TestDSOKapasitetstrinn:
                 f"{dso_id}: siste trinn skal ha float('inf') som grense, fikk {last[0]}"
             )
 
-    def test_trinn_sorted_ascending(self, dso_entry):
+    def test_trinn_sorted_ascending(self, tariff_entry):
         """Kapasitetstrinn thresholds must be sorted ascending."""
-        dso_id, data = dso_entry
+        dso_id, data = tariff_entry
         trinn = data["kapasitetstrinn"]
         thresholds = []
         for t in trinn:
@@ -170,9 +212,9 @@ class TestDSOKapasitetstrinn:
                 f"{thresholds[i - 1]} >= {thresholds[i]}"
             )
 
-    def test_trinn_prices_are_positive(self, dso_entry):
+    def test_trinn_prices_are_positive(self, tariff_entry):
         """Capacity tier prices retain published ore and must be positive numbers."""
-        dso_id, data = dso_entry
+        dso_id, data = tariff_entry
         for i, t in enumerate(data["kapasitetstrinn"]):
             if isinstance(t, dict):
                 price = t["pris"]
@@ -183,9 +225,9 @@ class TestDSOKapasitetstrinn:
             )
             assert price > 0, f"{dso_id}: trinn {i + 1} pris skal være positiv, fikk {price}"
 
-    def test_trinn_prices_non_decreasing(self, dso_entry):
+    def test_trinn_prices_non_decreasing(self, tariff_entry):
         """Capacity tier prices should generally not decrease (higher tier = higher price)."""
-        dso_id, data = dso_entry
+        dso_id, data = tariff_entry
         prices = []
         for t in data["kapasitetstrinn"]:
             if isinstance(t, dict):
@@ -220,15 +262,15 @@ class TestDSOAvgiftskonsistens:
     inkl-mva-pris bygges deterministisk i coordinator.
     """
 
-    def test_eks_mva_within_reasonable_range(self, dso_entry):
+    def test_eks_mva_within_reasonable_range(self, tariff_entry):
         """eks_mva-verdier skal være positive og under en rimelig grense.
 
         Norske husholdningsenergiledd ligger typisk i området 0.001-0.6 NOK/kWh
         eks. mva. Verdier utenfor området tyder på at gammel inkl-mva-verdi har
         sneket seg inn i den nye strukturen.
         """
-        dso_id, data = dso_entry
-        if dso_id == "custom":
+        dso_id, data = tariff_entry
+        if _oppforing_id(dso_id) == DSO_EGENDEFINERT:
             pytest.skip("custom DSO har brukervalgte priser")
 
         for label in ("energiledd_dag_eks_mva", "energiledd_natt_eks_mva"):
@@ -239,10 +281,10 @@ class TestDSOAvgiftskonsistens:
                 f"Mulig feil: inkl-mva-verdi ikke konvertert til eks-mva."
             )
 
-    def test_dag_natt_diff_makes_sense(self, dso_entry):
+    def test_dag_natt_diff_makes_sense(self, tariff_entry):
         """Hvis dag og natt er forskjellig, skal forskjellen ha rimelig størrelse."""
-        dso_id, data = dso_entry
-        if dso_id == "custom":
+        dso_id, data = tariff_entry
+        if _oppforing_id(dso_id) == DSO_EGENDEFINERT:
             pytest.skip("custom DSO har brukervalgte priser")
 
         dag = data["energiledd_dag_eks_mva"]
@@ -255,12 +297,12 @@ class TestDSOAvgiftskonsistens:
         assert diff > 0, f"{dso_id}: dag-natt-diff må være positiv, fikk {diff}"
         assert diff < 0.30, f"{dso_id}: dag-natt-forskjell {diff} virker urimelig stor for eks-mva-verdier."
 
-    def test_inkl_mva_matches_legacy_formula(self, dso_entry):
+    def test_inkl_mva_matches_legacy_formula(self, tariff_entry):
         """Inkl-mva-verdien (utledet fra eks-mva via coordinator-formelen) skal
         fortsatt ligge i et rimelig område for norske nettselskap.
         """
-        dso_id, data = dso_entry
-        if dso_id == "custom":
+        dso_id, data = tariff_entry
+        if _oppforing_id(dso_id) == DSO_EGENDEFINERT:
             pytest.skip("custom DSO har brukervalgte priser")
 
         sone = resolve_avgiftssone(data)
@@ -286,26 +328,101 @@ class TestDSOAvgiftskonsistens:
 class TestDSOHelgSomNatt:
     """Verify helg_som_natt flag consistency."""
 
-    def test_helg_som_natt_false_requires_dag_natt_diff(self):
+    def test_helg_som_natt_false_requires_dag_natt_diff(self, tariff_entry):
         """DSO-er med helg_som_natt=False bor ha dag != natt.
 
         Hvis dag == natt (flat sats), gir flagget ingen mening.
         """
-        for dso_id, data in DSO_LIST.items():
-            if data.get("helg_som_natt") is False:
-                assert data["energiledd_dag_eks_mva"] != data["energiledd_natt_eks_mva"], (
-                    f"{dso_id}: har helg_som_natt=False men dag == natt (flat sats). "
-                    f"Flagget har ingen effekt."
+        dso_id, data = tariff_entry
+        if data.get("helg_som_natt") is False:
+            assert data["energiledd_dag_eks_mva"] != data["energiledd_natt_eks_mva"], (
+                f"{dso_id}: har helg_som_natt=False men dag == natt (flat sats). Flagget har ingen effekt."
+            )
+
+    def test_helg_som_natt_only_bool_or_absent(self, tariff_entry):
+        """helg_som_natt skal vaere bool eller ikke satt."""
+        dso_id, data = tariff_entry
+        val = data.get("helg_som_natt")
+        if val is not None:
+            assert isinstance(val, bool), (
+                f"{dso_id}: helg_som_natt skal vaere bool, fikk {type(val).__name__}"
+            )
+
+
+class TestTariffinnhold:
+    """Fastleddmetoden, sesongperiodene og helligdagene i hver tariff."""
+
+    def test_fastledd_metoden_er_kjent_og_har_dataene_sine(self, tariff_entry):
+        dso_id, data = tariff_entry
+        metode = hent_fastledd_metode(data)
+        assert metode in FASTLEDD_METODER, f"{dso_id}: ukjent fastledd_metode {metode!r}"
+        if metode == FASTLEDD_OV_TREFASE:
+            assert data.get("fastledd_sikringstrinn"), f"{dso_id}: OV_TREFASE krever fastledd_sikringstrinn"
+        elif metode == FASTLEDD_FEM_VEKTET_AR:
+            lineaer = data.get("fastledd_lineaer")
+            assert lineaer, f"{dso_id}: FEM_VEKTET_ÅR krever fastledd_lineaer"
+            assert lineaer["grunnbelop_aar_eks_mva"] > 0 and lineaer["sats_kw_aar_eks_mva"] > 0, (
+                f"{dso_id}: fastledd_lineaer skal ha positive satser"
+            )
+            faktorer = data.get("fastledd_sesongfaktor")
+            assert faktorer and set(faktorer) == set(range(1, 13)), (
+                f"{dso_id}: FEM_VEKTET_ÅR krever sesongfaktor for alle tolv månedene"
+            )
+
+    def test_sesongperiodene_er_gyldige(self, tariff_entry):
+        dso_id, data = tariff_entry
+        for periode in data.get("energiledd_perioder", []):
+            for grense in (periode["fra"], periode["til"]):
+                assert _er_mm_dd(grense), f"{dso_id}: sesonggrensen {grense!r} er ingen dato på formen MM-DD"
+            for felt in ("dag_eks_mva", "natt_eks_mva"):
+                verdi = periode[felt]
+                assert isinstance(verdi, (int, float)) and verdi > 0, (
+                    f"{dso_id}: {felt} i perioden {periode['fra']} til {periode['til']} skal være positiv"
                 )
 
-    def test_helg_som_natt_only_bool_or_absent(self):
-        """helg_som_natt skal vaere bool eller ikke satt."""
-        for dso_id, data in DSO_LIST.items():
-            val = data.get("helg_som_natt")
-            if val is not None:
-                assert isinstance(val, bool), (
-                    f"{dso_id}: helg_som_natt skal vaere bool, fikk {type(val).__name__}"
-                )
+    def test_ekstra_helligdager_er_gyldige(self, tariff_entry):
+        dso_id, data = tariff_entry
+        for dag in data.get("helligdager_ekstra", []):
+            assert _er_mm_dd(dag), f"{dso_id}: helligdagen {dag!r} er ingen dato på formen MM-DD"
+
+
+def _er_mm_dd(verdi: object) -> bool:
+    """Om verdien er en ekte kalenderdag på formen MM-DD. 29. februar teller."""
+    if not isinstance(verdi, str) or not re.fullmatch(r"\d{2}-\d{2}", verdi):
+        return False
+    try:
+        date.fromisoformat(f"2000-{verdi}")
+    except ValueError:
+        return False
+    return True
+
+
+# Klassene som stiller krav til innholdet i én tariff. Valideringen av
+# versjonene kjører de samme testene på hver versjon, så et krav som legges
+# til her, gjelder toppnivået og versjonene likt.
+INNHOLDSKLASSER = (
+    TestDSOEnergiledd,
+    TestDSOKapasitetstrinn,
+    TestDSOAvgiftskonsistens,
+    TestDSOHelgSomNatt,
+    TestTariffinnhold,
+)
+
+
+def feil_i_tariffinnhold(navn: str, tariff: dict[str, Any]) -> list[str]:
+    """Innholdsfeilene i én tariff, fra de samme testene som går over katalogen."""
+    feil: list[str] = []
+    for klasse in INNHOLDSKLASSER:
+        for metode in sorted(navn_ for navn_ in vars(klasse) if navn_.startswith("test_")):
+            try:
+                getattr(klasse(), metode)((navn, tariff))
+            except pytest.skip.Exception:
+                continue
+            except AssertionError as feilen:
+                feil.append(f"{navn}: {metode}: {str(feilen).splitlines()[0]}")
+            except (KeyError, IndexError, TypeError, ValueError) as feilen:
+                feil.append(f"{navn}: {metode}: {type(feilen).__name__} {feilen}")
+    return feil
 
 
 class TestDSOListIntegrity:
@@ -386,6 +503,16 @@ PAKREVD_I_VERSJON = Tariffversjon.__required_keys__
 TILLATT_FJERNET: dict[tuple[str, str, str], str] = {}
 
 
+def _iso_dato(verdi: object) -> date | None:
+    """Datoen i en streng skrevet ÅÅÅÅ-MM-DD, eller None. «2027-02-30» er ingen dato."""
+    if not isinstance(verdi, str) or not ISO_DATO.match(verdi):
+        return None
+    try:
+        return date.fromisoformat(verdi)
+    except ValueError:
+        return None
+
+
 def _tariffer_i_rekkefolge(oppforing: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     """Toppnivået og versjonene, merket med navnet som brukes i feilmeldingene."""
     return [("toppnivået", oppforing)] + [
@@ -403,20 +530,23 @@ def feil_i_tariffversjoner(
     if not isinstance(versjoner, list):
         return [f"{dso_id}: tariffversjoner skal være en liste"]
 
+    if versjoner and dso_id == DSO_EGENDEFINERT:
+        feil.append(f"{dso_id}: Egendefinert har ingen katalog og kan ikke ha tariffversjoner")
+
     datoer: list[date] = []
     for versjon in versjoner:
         gyldig_fra = versjon.get("gyldig_fra")
         navn = f"{dso_id} {gyldig_fra}"
-        if not isinstance(gyldig_fra, str) or not ISO_DATO.match(gyldig_fra):
-            feil.append(f"{navn}: gyldig_fra skal være ÅÅÅÅ-MM-DD")
+        if (dato := _iso_dato(gyldig_fra)) is None:
+            feil.append(f"{navn}: gyldig_fra skal være en dato skrevet ÅÅÅÅ-MM-DD")
         else:
-            try:
-                datoer.append(date.fromisoformat(gyldig_fra))
-            except ValueError:
-                feil.append(f"{navn}: gyldig_fra er ingen dato")
-        kontrollert = versjon.get("kontrollert")
-        if kontrollert is not None and (not isinstance(kontrollert, str) or not ISO_DATO.match(kontrollert)):
-            feil.append(f"{navn}: kontrollert skal være ÅÅÅÅ-MM-DD")
+            datoer.append(dato)
+        # Datoen eieren kontrollerte versjonen mot kilden. Påkrevd, så en
+        # versjon ingen har sett over, ikke kan slippes med grønne tester.
+        if _iso_dato(versjon.get("kontrollert")) is None:
+            feil.append(
+                f"{navn}: kontrollert skal være datoen versjonen ble kontrollert mot kilden, skrevet ÅÅÅÅ-MM-DD"
+            )
         if not str(versjon.get("kilde", "")).strip():
             feil.append(f"{navn}: mangler kilde")
         mangler = PAKREVD_I_VERSJON - set(versjon)
@@ -425,6 +555,8 @@ def feil_i_tariffversjoner(
         ukjente = set(versjon) - TARIFFELT - VERSJONSMETADATA
         if ukjente:
             feil.append(f"{navn}: {sorted(ukjente)} er ikke tariffelt og kan ikke dateres")
+        if not mangler:
+            feil.extend(feil_i_tariffinnhold(navn, _som_tariff(oppforing, versjon)))
 
     if len(datoer) == len(versjoner) and datoer != sorted(set(datoer)):
         feil.append(f"{dso_id}: tariffversjoner skal stå stigende på gyldig_fra, uten like datoer")
@@ -504,7 +636,10 @@ def _syntetisk(*versjoner: dict[str, Any], **toppniva: Any) -> dict[str, Any]:
         "url": "https://example.invalid",
         **grunn,
         **toppniva,
-        "tariffversjoner": [{"kilde": "https://example.invalid/prisliste", **grunn, **v} for v in versjoner],
+        "tariffversjoner": [
+            {"kilde": "https://example.invalid/prisliste", "kontrollert": "2026-12-05", **grunn, **v}
+            for v in versjoner
+        ],
     }
 
 
@@ -621,3 +756,79 @@ class TestTariffversjonValidering:
             {"gyldig_fra": "2027-01-01", "dag_start_time": 22, "dag_slutt_time": 6},
         )
         assert any("dagvinduet" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    @pytest.mark.parametrize("kontrollert", [None, "", "2027-02-30", "05.12.2026", 20261205])
+    def test_versjon_uten_gyldig_kontrolldato_avvises(self, kontrollert):
+        versjon = {"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35, "kontrollert": kontrollert}
+        oppforing = _syntetisk(versjon)
+        if kontrollert is None:
+            del oppforing["tariffversjoner"][0]["kontrollert"]
+        assert any("kontrollert" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_egendefinert_kan_ikke_ha_versjoner(self):
+        oppforing = _syntetisk({"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35})
+        assert any("Egendefinert" in f for f in feil_i_tariffversjoner(DSO_EGENDEFINERT, oppforing))
+
+
+class TestInnholdIVersjonen:
+    """Innholdskravene til toppnivået gjelder hver versjon, på syntetiske oppføringer."""
+
+    @staticmethod
+    def _feil(**versjon: Any) -> list[str]:
+        oppforing = _syntetisk({"gyldig_fra": "2027-01-01", **versjon})
+        return feil_i_tariffversjoner("testnett", oppforing)
+
+    def test_gyldig_versjon_har_ingen_innholdsfeil(self):
+        assert self._feil(energiledd_dag_eks_mva=0.35) == []
+
+    @pytest.mark.parametrize(
+        ("versjon", "regel"),
+        [
+            pytest.param(
+                {"kapasitetstrinn": [(10, 200), (5, 100), (float("inf"), 400)]},
+                "sorted",
+                id="usorterte-trinn",
+            ),
+            pytest.param(
+                {"kapasitetstrinn": [(5, 100), (float("inf"), 50)]}, "non_decreasing", id="synkende-pris"
+            ),
+            pytest.param({"kapasitetstrinn": [(5, 100), (10, 400)]}, "inf_or_high_max", id="uten-topptrinn"),
+            pytest.param({"kapasitetstrinn": []}, "at_least_one_trinn", id="tom-trinntabell-uten-metode"),
+            pytest.param({"energiledd_natt_eks_mva": -0.1}, "natt_is_positive", id="negativ-sats"),
+            pytest.param({"energiledd_dag_eks_mva": 0.1}, "dag_greater_than_or_equal", id="dag-under-natt"),
+            pytest.param({"energiledd_dag_eks_mva": 0.9}, "reasonable_range", id="inkl-mva-sats"),
+            pytest.param({"fastledd_metode": "SNITT_AV_ALT"}, "fastledd_metoden", id="ukjent-metode"),
+            pytest.param(
+                {"fastledd_metode": "FEM_VEKTET_ÅR", "kapasitetstrinn": []},
+                "fastledd_metoden",
+                id="fem-vektet-uten-lineaer",
+            ),
+            pytest.param(
+                {"fastledd_metode": "OV_TREFASE", "kapasitetstrinn": []},
+                "fastledd_metoden",
+                id="sikring-uten-rader",
+            ),
+            pytest.param(
+                {
+                    "energiledd_perioder": [
+                        {"fra": "01-01", "til": "13-40", "dag_eks_mva": 0.3, "natt_eks_mva": 0.2},
+                    ]
+                },
+                "sesongperiodene",
+                id="ugyldig-sesongperiode",
+            ),
+            pytest.param({"helligdager_ekstra": ["24.12"]}, "helligdager", id="ugyldig-helligdag"),
+            pytest.param(
+                {"helg_som_natt": False, "energiledd_dag_eks_mva": 0.2},
+                "helg_som_natt_false",
+                id="helgeregel-uten-forskjell",
+            ),
+        ],
+    )
+    def test_ugyldig_innhold_i_en_versjon_avvises(self, versjon, regel):
+        feil = self._feil(**versjon)
+        assert any(regel in f for f in feil), feil
+
+    def test_innholdsfeil_peker_paa_versjonen(self):
+        feil = self._feil(kapasitetstrinn=[(10, 200), (5, 100), (float("inf"), 400)])
+        assert feil and all(f.startswith("testnett 2027-01-01") for f in feil), feil

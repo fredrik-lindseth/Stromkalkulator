@@ -23,7 +23,8 @@ sommertidsskiftene).
 
 Europe/Oslo brukes kun til to ting: å avgjøre dag- eller natt-tariff, og å
 avgjøre hvilken fakturamåned intervallet hører til. Begge avgjøres av
-intervallets **start**, ikke slutt. Alt annet regnes i UTC.
+intervallets **start**, ikke slutt. Alt annet regnes i UTC. Den samme lokale
+datoen avgjør hvilken tariff nettselskapet har for intervallet (C9).
 
 Poll-tidspunktet er behandlingstid. Det har ingen plass i avregningen utover å
 være anledningen til at en avlesning ble hentet.
@@ -270,7 +271,7 @@ tallets absoluttverdi, så en negativ pris passerer den.
 | `kwh`            | float                 | Fordelt energi, se C1.                                                                                                                                       |
 | `lokal_maned`    | str                   | `YYYY-MM` i Europe/Oslo, avgjort av `start_utc`.                                                                                                             |
 | `lokal_time`     | int                   | 0 til 23 i Europe/Oslo, avgjort av `start_utc`.                                                                                                              |
-| `tariff`         | enum                  | `dag` eller `natt`, avgjort av `start_utc` i Europe/Oslo.                                                                                                    |
+| `tariff`         | enum                  | `dag` eller `natt`, avgjort av `start_utc` i Europe/Oslo med dag/natt-regelen i tariffen for den lokale datoen (C9).                                         |
 | `pris`           | prisintervall \| None | Se B2.                                                                                                                                                       |
 | `regelkilde`     | str                   | `{tariffmodus}:{dso_id}:{avgiftsaar}`, for eksempel `catalog:bkk:2027`. Alle tre leddene avgjøres av `start_utc`, og avgiftsåret er året i Europe/Oslo (C3). |
 | `kvalitet`       | enum                  | `komplett`, `delvis_pris`, `uten_pris`, `ufullstendig`. Priskvaliteten, med `ufullstendig` som overstyring. Se under.                                        |
@@ -582,6 +583,37 @@ rutestart fortsatt bærer forrige rutes pris og ikke teller. P6 er en sensor som
 bare ble lest inne i settlevinduene, og den gir ingen pris i det hele tatt,
 ikke en halv. P7 er en kilde som publiserte på nytt inne i ruten.
 
+### C9 Nettselskapets tariff hører til intervallets lokale dato
+
+Et nettselskap kan bytte tariff fra en dato (`tariffversjoner` i `dso.py`).
+Energileddet og dag/natt-regelen et intervall avregnes med, er tariffen som
+gjelder på intervallets lokale dato, avgjort av `start_utc` i Europe/Oslo. Det
+er samme regel som for fakturamåneden og avgiftsåret (C3), og ikke datoen
+intervallet bokføres, klokken pollen står på eller tariffen ved oppstart.
+
+- Timen som starter 23:00 dagen før en ny versjon, har den gamle satsen og den
+  gamle dag/natt-regelen. Timen som starter 00:00, har den nye. På døgnet med
+  25 timer gjelder den nye versjonen for begge timene med lokal merkelapp 02.
+- Dag/natt-regelen er tidsvinduet for dag, helgeregelen og de ekstra
+  helligdagene, og alle tre følger versjonen. Uten tidsvindu i versjonen er
+  dagen 06 til 22. Boken merker hvert intervall med regelen på intervallets
+  dato, så summene for dag og natt følger versjonen time for time.
+- Sesongperiodene slås opp i versjonen som gjelder på datoen, og først
+  deretter på `MM-DD` i den.
+- En sen hale inn i en lukket måned prises med versjonen som gjaldt på halens
+  dato, ikke med den som gjelder når halen kommer inn.
+- Ved omstart regnes kronene for de lagrede intervallene opp igjen med det
+  samme oppslaget (C5). Et intervall på hver side av en versjonsgrense
+  bidrar derfor én gang, med sin egen versjon.
+- I `manual` gjelder brukerens dag- og nattsats for alle datoer. Dag/natt-
+  regelen følger katalogens versjon, og har versjonen på datoen
+  sesongperioder, styrer periodene ([input-og-konfig.md
+  §6](input-og-konfig.md#6-tariffmodus)).
+
+Fastleddet er ikke datostyrt ennå. Det regnes av toppnivået i katalogen, og
+derfor stopper en test enhver tariffversjon i `DSO_LIST` til fastleddet også
+slås opp per fakturamåned.
+
 ## D. Persistens og migrering
 
 Lagringsnøkkelen er `entry.entry_id`, som før ([incident
@@ -684,7 +716,7 @@ Felt som beholdes med samme navn:
 | `monthly_accumulated_cost_energiledd_kr`     | Nettleiens energidel med forbruksavgift og Enova, med satsen som gjaldt i intervallet. Navnet er upresist og står likevel: se avsnittet under.              |
 | `monthly_accumulated_cost_kapasitetsledd_kr` | Fastleddet som periodebeløp: kr/mnd ganger forløpt andel av måneden, regnet på nytt ved hver poll.                                                          |
 | `monthly_cost_kr`                            | Samme tall som `monthly_accumulated_cost_kr`. Én akkumulator, ikke to.                                                                                      |
-| `is_day_rate`                                | Uendret: tariffen akkurat nå, for visning. Avregningen bruker intervallets egen `tariff`. Begge leser samme `Tariffregel`; kopien i coordinatoren er borte. |
+| `is_day_rate`                                | Uendret: tariffen akkurat nå, for visning. Avregningen bruker intervallets `tariff`. Begge leser `Tariffkalender` (C9); kopien i coordinatoren er borte.    |
 
 ### Navnet `monthly_accumulated_cost_energiledd_kr`
 
@@ -710,9 +742,9 @@ inn og når boken arkiverer måneden, for boken lukker på observasjonstid og
 coordinatoren på klokken. `timer_i_maaneden` er målt i absolutt tid, så mars
 har 743 timer og oktober 745.
 
-Satsene slås opp for hver dag i måneden. Feltene viser satsen ved månedens
-slutt, og `sats_byttet` er sann når en av dem var en annen tidligere i
-måneden.
+Satsene slås opp for hver dag i måneden, energileddet i tariffversjonen som
+gjaldt den dagen (C9). Feltene viser satsen ved månedens slutt, og
+`sats_byttet` er sann når en av dem var en annen tidligere i måneden.
 
 Boken fjerner `avregning_ufullstendig` i det den arkiverer måneden. Månedssummen
 i arkivet bærer derfor flagget selv (`ufullstendig` per måned under `arkiv` i

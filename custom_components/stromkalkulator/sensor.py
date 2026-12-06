@@ -420,6 +420,13 @@ class EnergileddSensor(NettleieBaseSensor):
             # å la satsen se ut som om den gjelder.
             if opprinnelse.get("manual_ignorert"):
                 attrs["manual_ignorert"] = True
+            # Bare hos nettselskap med daterte tariffer. Grunntariffen har ingen
+            # dato å vise, og et attributt som alltid er tomt er bare støy i
+            # recorderen.
+            if gjelder_fra := self.coordinator.data.get("tariff_gjelder_fra"):
+                attrs["tariff_gjelder_fra"] = gjelder_fra
+            if neste := self.coordinator.data.get("neste_tariff"):
+                attrs["neste_tariff"] = dict(neste)
             return attrs
         return None
 

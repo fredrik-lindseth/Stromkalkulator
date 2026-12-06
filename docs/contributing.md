@@ -34,14 +34,16 @@ Energiledd oppgis i NOK/kWh uten mva og avgifter. Kapasitetstrinn oppgis i kr/mn
 
 ### Tariff som gjelder fra en dato
 
-Toppnivået er nettselskapets grunntariff. En tariff som gjelder fra en bestemt dato, kan legges til i den valgfrie listen `tariffversjoner`, med nye versjoner nederst og eldre linjer urørt. En versjon er en hel tariff med de samme tariffeltene som toppnivået, pluss `gyldig_fra` (lokal dato, fra og med) og `kilde`. Felt du utelater, får standardverdien og arves ikke fra versjonen før. Navn, prisområde, URL og avgiftssone dateres ikke. Foreløpig leser beregningen bare toppnivået; versjonene valideres av testene og slås opp i `tariff.py`.
+Toppnivået er nettselskapets grunntariff. En tariff som gjelder fra en bestemt dato, kan legges til i den valgfrie listen `tariffversjoner`, med nye versjoner nederst og eldre linjer urørt. En versjon er en hel tariff med de samme tariffeltene som toppnivået, pluss `gyldig_fra` (lokal dato, fra og med), `kilde` og `kontrollert` (datoen du kontrollerte satsene mot kilden). Felt du utelater, får standardverdien og arves ikke fra versjonen før. Navn, prisområde, URL og avgiftssone dateres ikke. Testene stiller de samme kravene til innholdet i hver versjon som til toppnivået.
+
+Energileddet og dag/natt-regelen (tidsvinduet `dag_start_time` til `dag_slutt_time`, helgeregelen og ekstra helligdager) slås opp på timens lokale dato, så en versjon gjelder fra midnatt den datoen. Fastleddet leser ennå bare toppnivået. Til det også følger versjonene, stopper en test enhver versjon i `DSO_LIST`, ellers ville fastleddet stille brukt den gamle tariffen.
 
 ```python
     "tariffversjoner": [
         {
             "gyldig_fra": "ÅÅÅÅ-MM-DD",
             "kilde": "https://www.eksempelnett.no/nettleiepriser",
-            "kontrollert": "ÅÅÅÅ-MM-DD",  # valgfri: datoen satsene ble kontrollert mot kilden
+            "kontrollert": "ÅÅÅÅ-MM-DD",  # datoen satsene ble kontrollert mot kilden
             "energiledd_dag_eks_mva": 0.0,
             "energiledd_natt_eks_mva": 0.0,
             "kapasitetstrinn": [(0, 0), (float("inf"), 0)],

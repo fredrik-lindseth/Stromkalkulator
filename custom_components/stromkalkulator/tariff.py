@@ -24,7 +24,7 @@ import hashlib
 import json
 import math
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Final
 
 from .const import DAY_RATE_END_HOUR, DAY_RATE_START_HOUR
@@ -150,7 +150,16 @@ def tariff_ved(oppforing: Mapping[str, Any], dato: date) -> Tariff:
 
     Den siste versjonen med `gyldig_fra` på eller før datoen vinner. Før den
     første versjonen gjelder toppnivået.
+
+    Et tidspunkt avvises. `datetime` er en underklasse av `date`, så det ville
+    gått stille gjennom for et nettselskap uten versjoner og kastet først den
+    dagen nettselskapet fikk sin første. Hvilken lokal dato et tidspunkt
+    hører til, avgjøres av kalleren med riktig tidssone.
     """
+    if isinstance(dato, datetime):
+        raise TypeError(
+            f"tariff_ved tar en lokal dato, ikke et tidspunkt ({dato!r}). Regn om til Europe/Oslo og bruk .date()."
+        )
     return _normaliser(_grunnlag_ved(oppforing, dato))
 
 

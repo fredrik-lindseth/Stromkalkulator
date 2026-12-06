@@ -53,12 +53,12 @@ METODER: dict[str, tuple[str, str | None]] = {
 }
 
 
-def _oppsett(coord_module, dso="bkk", sikringstrinn=None):
+def _oppsett(coord_module, dso="bkk", sikringstrinn=None, **data):
     states = {
         "sensor.power": _make_state(0, "W"),
         "sensor.spot_price": _make_state(1, "NOK/kWh"),
     }
-    ekstra = {"sikringstrinn": sikringstrinn} if sikringstrinn else None
+    ekstra = {**data, **({"sikringstrinn": sikringstrinn} if sikringstrinn else {})} or None
     entry = _make_entry(dso_id=dso, energy_sensor="sensor.energy", extra_data=ekstra)
     hass = _make_hass()
     hass.states.get.side_effect = states.get
@@ -283,10 +283,14 @@ def test_satsene_er_de_som_gjaldt_i_maaneden(coord_module):
     }
 
 
-def test_en_sats_som_byttet_i_maaneden_er_merket(coord_module):
+def test_en_sats_som_byttet_i_maaneden_er_merket(coord_module, monkeypatch):
     """Satsen ved månedsslutt står, og byttet underveis er synlig."""
+    perioder = [
+        {"fra": "06-01", "til": "06-15", "dag_eks_mva": 0.30, "natt_eks_mva": 0.10},
+        {"fra": "06-16", "til": "05-31", "dag_eks_mva": 0.40, "natt_eks_mva": 0.12},
+    ]
+    monkeypatch.setitem(DSO_LIST, "bkk", {**DSO_LIST["bkk"], "energiledd_perioder": perioder})
     coord, states = _oppsett(coord_module)
-    coord._energiledd_perioder_eks = [("06-01", "06-15", 0.30, 0.10), ("06-16", "05-31", 0.40, 0.12)]
     satser = _lukk_juni(coord_module, coord, states)["previous_month_satser"]
     assert satser["energiledd_dag_eks_mva"] == 0.40
     assert satser["energiledd_natt_eks_mva"] == 0.12
@@ -294,9 +298,7 @@ def test_en_sats_som_byttet_i_maaneden_er_merket(coord_module):
 
 
 def test_manuell_sats_er_brukerens(coord_module):
-    coord, states = _oppsett(coord_module)
-    coord.tariffmodus = "manual"
-    coord.energiledd_dag_eks_mva, coord.energiledd_natt_eks_mva = 0.5, 0.25
+    coord, states = _oppsett(coord_module, tariffmodus="manual", energiledd_dag=0.5, energiledd_natt=0.25)
     satser = _lukk_juni(coord_module, coord, states)["previous_month_satser"]
     assert (satser["energiledd_dag_eks_mva"], satser["energiledd_natt_eks_mva"]) == (0.5, 0.25)
     assert satser["tariffmodus"] == "manual"

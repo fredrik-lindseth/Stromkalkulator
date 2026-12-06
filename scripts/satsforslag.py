@@ -28,7 +28,18 @@ fastleddet under `ufullstendig` av samme grunn.
 Fastledd regnes eksakt fra kr/år eks. mva til kr/mnd inkl. mva og rundes én
 gang, til øre med halvparten opp. Er dagens tall det eksakte tallet rundet til
 sin egen presisjon (hele kroner, tiøre eller øre), er forskjellen avrunding og
-blir ikke et forslag.
+blir ikke et forslag. Har forslaget øre der katalogen har hele kroner eller
+tiøre, står det en merknad på feltet: katalogen er avrundet, og det er
+nettselskapets prisliste som avgjør hvordan beløpet skal stå.
+
+Hvert forslag sier hvilken av våre tariffer feltene står i (`tariff_sti`, tom
+for toppnivået) og om det er en ny versjon eller en retting (`endring`).
+Begynner perioden hos fri-nettleie etter vår siste tariffversjon, og ikke før
+første dag i måneden før sammenligningsdatoen, er det en ny tariff som skal
+inn som ny versjon fra `gyldig_fra`. Feltene viser da hva som er endret fra
+tariffen som gjelder dagen før, og resten føres videre. Ellers er det en
+retting av tall i tariffen stien peker på. Kommende tariffer fri-nettleie har
+lagt inn før de gjelder, blir dermed forslag med en gang.
 
 Et nettselskap der forslaget ikke kan lages, for eksempel fordi en sti ikke
 treffer tallet vakten leste, står under `ufullstendig` med grunnen, og de
@@ -260,6 +271,8 @@ def eksakt_verdi(verdi: sjekk.Feltverdi, mva_sats: float) -> Fraction:
     """Tallet dso.py skal ha, eksakt, regnet fra fri-nettleies råverdi."""
     if verdi.omregning == sjekk.OMREGNING_ORE:
         return Fraction(str(verdi.raa)) / 100
+    if verdi.omregning == sjekk.OMREGNING_SISTE_TIME:
+        return Fraction(str(verdi.raa)) + 1
     if verdi.omregning == sjekk.OMREGNING_AAR_TIL_MND:
         return sjekk.mnd_inkl_mva(verdi.raa, 1 + mva_sats)
     if verdi.omregning in (sjekk.OMREGNING_INGEN, sjekk.OMREGNING_UTLEDET):
@@ -289,9 +302,55 @@ def bare_avrunding(gammel: float, eksakt: Fraction) -> bool:
     nærmere det eksakte enn én enhet på sin siste desimal, er forskjellen
     avrunding og ikke en ny pris.
     """
-    eksponent = Decimal(str(gammel)).normalize().as_tuple().exponent
-    desimaler = max(0, -eksponent) if isinstance(eksponent, int) else 0
-    return abs(Fraction(str(gammel)) - eksakt) < Fraction(1, 10**desimaler)
+    return abs(Fraction(str(gammel)) - eksakt) < Fraction(1, 10 ** _desimaler(gammel))
+
+
+def _desimaler(verdi: float) -> int:
+    """Antall desimaler tallet er skrevet med: 614 har 0, 623.7 har 1, 162.55 har 2."""
+    eksponent = Decimal(str(verdi)).normalize().as_tuple().exponent
+    return max(0, -eksponent) if isinstance(eksponent, int) else 0
+
+
+PRESISJON = {0: "hele kroner", 1: "tiøre"}
+
+
+def merknad(verdi: sjekk.Feltverdi, gammel: float, ny: float) -> str | None:
+    """Merknad når forslaget har øre der katalogen har en grovere presisjon.
+
+    Prislistene runder ulikt, og katalogen har det tallet prislisten skriver.
+    Det eksakte tallet er et forslag til kontroll, ikke en fasit, så den som
+    kontrollerer skal se at prislisten avgjør.
+    """
+    if verdi.omregning != sjekk.OMREGNING_AAR_TIL_MND or _desimaler(ny) <= _desimaler(gammel):
+        return None
+    katalogens = PRESISJON.get(_desimaler(gammel), "en annen presisjon")
+    return (
+        f"Katalogen har {katalogens} her, og forslaget er eksakt omregnet med øre. "
+        "Prislisten avgjør hvordan beløpet skal stå."
+    )
+
+
+def tariffdel(sti: sjekk.Sti) -> sjekk.Sti:
+    """Delen av stien som peker på tariffen: () for toppnivået, ellers versjonen."""
+    return sti[:2] if sti and sti[0] == "tariffversjoner" else ()
+
+
+ENDRING_NY_VERSJON = "ny_versjon"
+ENDRING_RETTING = "retting"
+
+
+def endringstype(entry: Any, periode_fra: date, paa: date) -> str:
+    """Ny versjon fra periodens gyldig_fra, eller retting av tall som alt gjelder.
+
+    En periode som begynner etter vår siste versjon, er en tariff vi ikke har.
+    Begynte den før forrige måned, har vi likevel regnet med den tariffen en
+    stund, og da er det tallene våre som er gale, ikke en tariff som mangler.
+    """
+    versjoner = sjekk.tariffversjoner(entry)
+    etter_siste = not versjoner or periode_fra > versjoner[-1][0]
+    if etter_siste and periode_fra >= sjekk.forste_i_forrige_maaned(paa):
+        return ENDRING_NY_VERSJON
+    return ENDRING_RETTING
 
 
 def _stinokkel(sti: list[str | int]) -> list[tuple[int, int, str]]:
@@ -299,7 +358,8 @@ def _stinokkel(sti: list[str | int]) -> list[tuple[int, int, str]]:
     return [(0, ledd, "") if isinstance(ledd, int) else (1, 0, ledd) for ledd in sti]
 
 
-Gruppenokkel = tuple[str, str, str, str | None]
+# (dso_id, slug, gyldig_fra, gyldig_til, tariffens sti i oppføringen)
+Gruppenokkel = tuple[str, str, str, str | None, sjekk.Sti]
 
 
 def _behandle(
@@ -314,18 +374,27 @@ def _behandle(
     ikke_forslag: list[dict[str, Any]] = []
     ufullstendig: list[dict[str, Any]] = []
     udempede = [f for f in resultat.funn if f.teller]
-    metodebytte = any(f.felt == sjekk.FELT_METODE and f.utfall is sjekk.Utfall.AVVIK for f in udempede)
+    # Metodebytte gjelder én sammenligningsdato. En kommende tariff med ny
+    # metode skal ikke stoppe forslag for tariffen som gjelder i dag.
+    metodebytte = {f.dato for f in udempede if f.felt == sjekk.FELT_METODE and f.utfall is sjekk.Utfall.AVVIK}
+    entry = sjekk.DSO_LIST[resultat.dso_id]
     for funn in udempede:
         rad = {"dso_id": resultat.dso_id, "slug": resultat.slug, "felt": funn.felt, "signatur": funn.signatur}
         if funn.utfall is sjekk.Utfall.UFULLSTENDIG:
-            ufullstendig.append({**rad, "grunn": "vakten fikk ikke kontrollert feltet"})
+            grunn = (
+                "oppføringen i dso.py kan ikke leses"
+                if funn.felt == sjekk.FELT_KATALOG
+                else "vakten fikk ikke kontrollert feltet"
+            )
+            ufullstendig.append({**rad, "grunn": grunn})
             continue
         slug = resultat.slug
         assert slug is not None  # et avvik krever en fil å avvike fra
         data = filer[slug].data
+        dato = funn.dato or paa
         if funn.felt == sjekk.FELT_FASTLEDD:
             kundegruppe = funn.verdier[0].kundegruppe if funn.verdier else "husholdning"
-            tariff = sjekk.aktiv_tariff(data, paa, kundegruppe)
+            tariff = sjekk.aktiv_tariff(data, dato, kundegruppe)
             if tariff is None or not sjekk.deres_metode(tariff):
                 # Uten metode vet vi ikke hvilken modell prisene hører til.
                 ufullstendig.append({**rad, "grunn": "fri-nettleie oppgir ingen fastledd-metode"})
@@ -333,14 +402,13 @@ def _behandle(
         if not funn.verdier:
             ikke_forslag.append({**rad, "grunn": "kan ikke uttrykkes som nye tall i eksisterende felt"})
             continue
-        if metodebytte and funn.felt == sjekk.FELT_FASTLEDD:
+        if funn.dato in metodebytte and funn.felt == sjekk.FELT_FASTLEDD:
             ikke_forslag.append(
                 {**rad, "grunn": "fastledd-metoden avviker, prisene hører til en annen modell"}
             )
             continue
-        entry = sjekk.DSO_LIST[resultat.dso_id]
         for verdi in funn.verdier:
-            tariff = sjekk.aktiv_tariff(data, paa, verdi.kundegruppe)
+            tariff = sjekk.aktiv_tariff(data, dato, verdi.kundegruppe)
             assert tariff is not None  # vakten fant avviket i nettopp denne tariffen
             try:
                 gammel = _slaa_opp(entry, verdi.sti)
@@ -356,19 +424,27 @@ def _behandle(
                     continue
             elif Fraction(str(gammel)) == eksakt_verdi(verdi, mva_sats):
                 continue
+            ny = ny_verdi(verdi, mva_sats)
             felt.append(
                 (
-                    (resultat.dso_id, slug, tariff["gyldig_fra"], tariff.get("gyldig_til")),
+                    (
+                        resultat.dso_id,
+                        slug,
+                        tariff["gyldig_fra"],
+                        tariff.get("gyldig_til"),
+                        tariffdel(verdi.sti),
+                    ),
                     {
                         "sti": list(verdi.sti),
                         "kundegruppe": verdi.kundegruppe,
                         "gammel": gammel,
-                        "ny": ny_verdi(verdi, mva_sats),
+                        "ny": ny,
                         "raaverdi": verdi.raa,
                         "raaenhet": verdi.raa_enhet,
                         "omregning": verdi.omregning,
-                        "omregnet": verdi.omregning in (sjekk.OMREGNING_AAR_TIL_MND, sjekk.OMREGNING_UTLEDET),
+                        "omregnet": verdi.omregning not in (sjekk.OMREGNING_INGEN, sjekk.OMREGNING_ORE),
                         "mva_sats": mva_sats if verdi.omregning == sjekk.OMREGNING_AAR_TIL_MND else None,
+                        "merknad": merknad(verdi, gammel, ny),
                     },
                 )
             )
@@ -425,9 +501,10 @@ def lag_forslag(
         )
     sjekk.anvend_unntak(resultater, i_dag)
 
-    # Ett forslag per nettselskap og tariffperiode. Fritidstabellen kan ligge i
-    # en annen periode hos fri-nettleie enn husholdningstabellen.
-    grupper: dict[tuple[str, str, str, str | None], list[dict[str, Any]]] = defaultdict(list)
+    # Ett forslag per nettselskap, tariffperiode og tariff hos oss.
+    # Fritidstabellen kan ligge i en annen periode hos fri-nettleie enn
+    # husholdningstabellen, og to av våre tariffer kan avvike fra samme periode.
+    grupper: dict[Gruppenokkel, list[dict[str, Any]]] = defaultdict(list)
     ikke_forslag: list[dict[str, Any]] = []
     for resultat in resultater:
         try:
@@ -450,7 +527,9 @@ def lag_forslag(
         ufullstendig.extend(mangler)
 
     forslag = []
-    for (dso_id, slug, gyldig_fra, gyldig_til), felt in sorted(grupper.items(), key=lambda g: g[0][:3]):
+    for (dso_id, slug, gyldig_fra, gyldig_til, del_), felt in sorted(
+        grupper.items(), key=lambda g: (g[0][0], g[0][2], _stinokkel(list(g[0][4])))
+    ):
         fil = filer[slug]
         forslag.append(
             {
@@ -459,6 +538,8 @@ def lag_forslag(
                 "fri_nettleie_sha": fil.sha,
                 "gyldig_fra": gyldig_fra,
                 "gyldig_til": gyldig_til,
+                "tariff_sti": list(del_),
+                "endring": endringstype(sjekk.DSO_LIST[dso_id], date.fromisoformat(gyldig_fra), paa),
                 "sist_oppdatert": fil.data["sist_oppdatert"],
                 "kilder": list(fil.data["kilder"]),
                 "felt": sorted(felt, key=lambda f: _stinokkel(f["sti"])),

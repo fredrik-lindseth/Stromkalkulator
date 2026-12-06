@@ -149,7 +149,7 @@ def test_gylden_rapport(coord_module, navn):
 
 @pytest.mark.parametrize("navn", [*SCENARIER, "uten_arkivgrunnlag"])
 def test_seksjonene_staar_i_fast_rekkefolge(coord_module, navn):
-    """Veiledningen beskriver rapporten med de samme overskriftene."""
+    """Overskriftene er konstanter, så veiledningen kan holdes mot dem."""
     rapport = _rapport(*_scenario(coord_module, navn))
     overskrifter = re.findall(r"^## (.+)$", rapport, flags=re.MULTILINE)
     assert tuple(overskrifter) == SEKSJONSOVERSKRIFTER
@@ -178,7 +178,12 @@ def test_sum_nettleie_er_summen_av_linjene_og_av_feltene(coord_module, metode):
     rader = _beregnet(_rapport(coord, data))
     linjer = [
         _kr(rader[navn])
-        for navn in ("Energiledd dag", "Energiledd natt/helg", "Forbruksavgift og Enova-avgift", "Fastledd")
+        for navn in (
+            "Energiledd dag",
+            "Energiledd natt/helg",
+            "Forbruksavgift og Enova-avgift",
+            "Fastledd (kapasitetsledd)",
+        )
     ]
     sum_ = _kr(rader["Sum nettleie"])
 
@@ -322,7 +327,7 @@ def test_arkiv_uten_bokforte_kroner_gir_ukjent_ikke_null(coord_module):
     for navn in ("Energiledd dag", "Energiledd natt/helg", "Forbruksavgift og Enova-avgift", "Sum nettleie"):
         assert rader[navn] == ukjent, navn
     assert rader["Strømstøtte"] == ukjent
-    assert rader["Fastledd"] == "415,00"
+    assert rader["Fastledd (kapasitetsledd)"] == "415,00"
     assert sum_nettleie(data) is None
 
 
@@ -330,7 +335,7 @@ def test_ukjent_fastledd_gir_ukjent_sum(coord_module):
     coord, data = _maaned(coord_module, "alut")
     assert data["previous_month_kapasitetsledd"] is None
     rader = _beregnet(_rapport(coord, data))
-    assert rader["Fastledd"].startswith("ukjent: ")
+    assert rader["Fastledd (kapasitetsledd)"].startswith("ukjent: ")
     assert rader["Sum nettleie"] == "ukjent: fastleddet er ikke regnet"
     assert sum_nettleie(data) is None
 
@@ -547,11 +552,13 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 | Energiledd dag, 6,100 kWh | 2,19 | | |
 | Energiledd natt/helg, 3,300 kWh | 0,43 | | |
 | Forbruksavgift og Enova-avgift | 0,96 | | |
-| Fastledd | 415,00 | | |
+| Fastledd (kapasitetsledd) | 415,00 | | |
 | **Sum nettleie** | **418,58** | | |
 | Norgespris-kompensasjon | -14,10 | | |
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
+
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
 
 Norgespris-kompensasjonen er (Norgespris - spotpris) ganger kWh, med samme fortegn som på BKKs faktura.
 
@@ -643,11 +650,13 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 | Energiledd dag, 6,100 kWh | 2,19 | | |
 | Energiledd natt/helg, 3,300 kWh | 0,43 | | |
 | Forbruksavgift og Enova-avgift | 0,96 | | |
-| Fastledd | 415,00 | | |
+| Fastledd (kapasitetsledd) | 415,00 | | |
 | **Sum nettleie** | **418,58** | | |
 | Strømstøtte | -8,78 | | |
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
+
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
 
 ## Datakvalitet
 
@@ -735,11 +744,13 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 | Energiledd dag, 6,100 kWh | 1,95 | | |
 | Energiledd natt/helg, 3,300 kWh | 1,05 | | |
 | Forbruksavgift og Enova-avgift | 0,96 | | |
-| Fastledd | 650,00 | | |
+| Fastledd (kapasitetsledd) | 650,00 | | |
 | **Sum nettleie** | **653,96** | | |
 | Strømstøtte | -8,78 | | |
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
+
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
 
 ## Datakvalitet
 
@@ -821,11 +832,13 @@ Fastleddet følger sikringsstørrelsen, ikke målt effekt. Sikringsrad: ikke val
 | Energiledd dag, 6,100 kWh | 0,74 | | |
 | Energiledd natt/helg, 3,300 kWh | 0,40 | | |
 | Forbruksavgift og Enova-avgift | 0,09 | | |
-| Fastledd | ukjent: mangler kildebekreftet trinn eller sikringsvalg for måneden, så fastleddet er ikke regnet | | |
+| Fastledd (kapasitetsledd) | ukjent: mangler kildebekreftet trinn eller sikringsvalg for måneden, så fastleddet er ikke regnet | | |
 | **Sum nettleie** | ukjent: fastleddet er ikke regnet | | |
 | Strømstøtte | -10,41 | | |
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
+
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
 
 ## Datakvalitet
 
@@ -917,11 +930,13 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 | Energiledd dag, 6,100 kWh | 2,29 | | |
 | Energiledd natt/helg, 3,300 kWh | 0,62 | | |
 | Forbruksavgift og Enova-avgift | 0,96 | | |
-| Fastledd | 415,00 | | |
+| Fastledd (kapasitetsledd) | 415,00 | | |
 | **Sum nettleie** | **418,87** | | |
 | Strømstøtte | -8,78 | | |
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
+
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
 
 ## Datakvalitet
 
@@ -991,11 +1006,13 @@ Ikke arkivert for denne måneden. Måneden ble lukket av en eldre versjon av int
 | Energiledd dag, 6,100 kWh | 2,19 | | |
 | Energiledd natt/helg, 3,300 kWh | 0,43 | | |
 | Forbruksavgift og Enova-avgift | 0,96 | | |
-| Fastledd | 415,00 | | |
+| Fastledd (kapasitetsledd) | 415,00 | | |
 | **Sum nettleie** | **418,58** | | |
 | Strømstøtte | -8,78 | | |
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
+
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
 
 ## Datakvalitet
 

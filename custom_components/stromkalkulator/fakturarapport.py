@@ -45,8 +45,8 @@ from .norgespris_avtale import OSLO, norgespris_start_ved
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-# Seksjonene i rekkefølgen de står i rapporten. Veiledningen og issue-malen
-# beskriver rapporten med de samme overskriftene, og en test holder dem like.
+# Seksjonene i rekkefølgen de står i rapporten. De er konstanter så
+# veiledningen og issue-malen kan holdes mot de samme overskriftene i en test.
 OVERSKRIFT_OPPSETT: Final = "Oppsett"
 OVERSKRIFT_FORBRUK: Final = "Forbruk"
 OVERSKRIFT_EFFEKTTOPPER: Final = "Effekttopper"
@@ -474,13 +474,18 @@ class _Rapport:
             f"| Energiledd natt/helg, {self._kwh('previous_month_consumption_natt_kwh')} kWh | "
             f"{belop(linjer['energiledd_natt'], UKJENTE_KRONER)} | | |",
             f"| Forbruksavgift og Enova-avgift | {belop(linjer['avgifter'], UKJENTE_KRONER)} | | |",
-            f"| Fastledd | {belop(linjer['fastledd'], UKJENT_FASTLEDD)} | | |",
+            f"| Fastledd (kapasitetsledd) | {belop(linjer['fastledd'], UKJENT_FASTLEDD)} | | |",
             f"| **Sum nettleie** | {sumtekst} | | |",
             *self._stotterader(),
         ]
         merknader = [
             "Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. "
-            "Fyll inn fakturaens beløp og sats i de tomme kolonnene."
+            "Fyll inn fakturaens beløp og sats i de tomme kolonnene.",
+            # Fakturaene deler nettleien ulikt opp: BKK har avgiftene på to
+            # linjer, Elvia har dem inne i energileddet.
+            "Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. "
+            "Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene "
+            "med fakturaens energiledd for dag og natt til sammen.",
         ]
         if self.har_norgespris:
             merknader.append(

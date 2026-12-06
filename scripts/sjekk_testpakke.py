@@ -88,6 +88,19 @@ REF_MONSTER = re.compile(
 # Tilstander som ikke er en bestått test.
 DARLIGE_TILSTANDER = {"FEIL", "unavailable", "unknown", "SENSOR MANGLER", "SATS MANGLER", "REGEL MANGLER"}
 
+# Tilstandene sjekken slipper gjennom. Hver tilstand pakken kan skrive ut skal
+# stå enten her eller over, og tests/test_testpakke.py feiler ellers. Uten det
+# ble en ny tilstand i pakken stille regnet som grei.
+GODE_TILSTANDER = {"OK"}
+# Testen har ikke noe å regne på ennå: ingen måling, eller første måned uten
+# en avsluttet måned bak seg. Sjekken har alltid sluppet disse gjennom.
+UTEN_DATA_TILSTANDER = {
+    "MANGLER DATA",
+    "INGEN DATA",
+    "INGEN DATA (venter på månedsskifte)",
+    "INGEN TOPP-DATA",
+}
+
 # Samlesensoren i pakken, som rapporterer "X/Y OK".
 SAMLESENSOR = "sensor.test_alle_tester_ok"
 SAMLEMONSTER = re.compile(r"^(\d+)\s*/\s*(\d+)")

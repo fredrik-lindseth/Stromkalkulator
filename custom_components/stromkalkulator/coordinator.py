@@ -22,6 +22,7 @@ from .avregning import (
     Energikvalitet,
     Manedssum,
     Tariff,
+    Tariffkalender,
     Tariffregel,
     Utfall,
     intervallstart,
@@ -66,7 +67,6 @@ from .const import (
     MAX_POWER_CLAMP_W,
     MAX_SNITTEFFEKT_KW,
     MIN_ENERGI_FROSSEN_TIMER,
-    STROMSTOTTE_LEVEL,
     STROMSTOTTE_RATE,
     TARIFFMODUS_ALLE,
     TARIFFMODUS_MANUAL,
@@ -75,7 +75,6 @@ from .const import (
     VAKTHOLD_FROSSEN,
     VAKTHOLD_SPOT_UTLOPT,
     VAKTHOLD_UTFALL,
-    compute_energiledd_inkl_mva,
     compute_energiledd_inkl_mva_ved,
     get_avgifter_inkl_mva_ved,
     get_enova_avgift_ved,
@@ -139,6 +138,7 @@ from .kostnad import (
 )
 from .norgespris_avtale import har_norgespris_ved, norgespris_start_ved
 from .norgespris_etterberegning import Januargrunnlag, Kraftpost, januar, kraftdeler, med_avtale
+from .tariff import tariff_ved, versjonsdatoer
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -147,7 +147,9 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
     from .avregning import AvregnetIntervall
-    from .dso import DSOEntry, EnergileddPeriode, FastleddLineaer, KapasitetstrinnDict
+    from .dso import DSOEntry, FastleddLineaer, KapasitetstrinnDict
+    from .tariff import Sesongperiode
+    from .tariff import Tariff as Nettselskapstariff
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -244,6 +246,33 @@ def _som_sats(raa: object, fallback: float) -> float:
         return fallback
 
 
+def _tariffregel(tariff: Nettselskapstariff) -> Tariffregel:
+    """Dag/natt-regelen i en tariff: tidsvindu, helgeregel og ekstra helligdager."""
+    return Tariffregel(
+        helg_som_natt=tariff.helg_som_natt,
+        helligdager_ekstra=tariff.helligdager_ekstra,
+        dag_start_time=tariff.dag_start_time,
+        dag_slutt_time=tariff.dag_slutt_time,
+    )
+
+
+def _aktiv_periode(perioder: Iterable[Sesongperiode], dato: date) -> Sesongperiode | None:
+    """Sesongperioden datoen faller i, eller None.
+
+    `fra` og `til` er `MM-DD` og begge med. En periode som krysser nyttår har
+    `fra` etter `til`, og treffer da alt som ligger på eller etter `fra` eller
+    på eller før `til`.
+    """
+    mm_dd = f"{dato:%m-%d}"
+    for periode in perioder:
+        if periode.fra <= periode.til:
+            if periode.fra <= mm_dd <= periode.til:
+                return periode
+        elif mm_dd >= periode.fra or mm_dd <= periode.til:
+            return periode
+    return None
+
+
 def sekunder_mellom(fra: datetime, til: datetime) -> float:
     """Ekte tid mellom to tidspunkt, i sekunder.
 
@@ -278,6 +307,11 @@ def _aware(tidspunkt: datetime) -> datetime:
     Europe/Oslo framfor å la en avlesning falle ut.
     """
     return tidspunkt if tidspunkt.tzinfo is not None else tidspunkt.replace(tzinfo=OSLO)
+
+
+def _oslo_dato(tidspunkt: datetime) -> date:
+    """Den lokale datoen et tidspunkt faller på, i Europe/Oslo."""
+    return _aware(tidspunkt).astimezone(OSLO).date()
 
 
 def _uten_kildeidentitet(data: Any) -> Any:
@@ -502,13 +536,10 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _dso_id: str
     avgiftssone: str
     boligtype: str
-    energiledd_dag_eks_mva: float
-    energiledd_natt_eks_mva: float
-    energiledd_dag: float  # inkl. forbruksavgift, Enova og mva med katalogårets avgifter
-    energiledd_natt: float
-    _energiledd_perioder_eks: list[
-        tuple[str, str, float, float]
-    ]  # (fra, til, dag, natt) uten avgifter og mva
+    tariffmodus: str
+    _manuell_dag_eks: object
+    _manuell_natt_eks: object
+    _tariffkalender: Tariffkalender
     kapasitetstrinn: list[tuple[float, float]]
     fastledd_metode: str
     fastledd_lineaer: FastleddLineaer | None
@@ -585,9 +616,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         dso_id = entry.data.get(CONF_DSO, DEFAULT_DSO)
         self.dso = DSO_LIST.get(dso_id, DSO_LIST[DEFAULT_DSO])
         self._dso_id = dso_id
-        self._helg_som_natt = self.dso.get("helg_som_natt", True)
         self._terskel_inkludert = self.dso.get("terskel_inkludert", True)
-        self._helligdager_ekstra = self.dso.get("helligdager_ekstra", [])
 
         # Get avgiftssone from config
         self.avgiftssone = entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
@@ -606,29 +635,18 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # aldri nådde fram til noen som allerede hadde satt opp anlegget sitt.
         #
         # catalog og legacy_unconfirmed regner begge med katalogen. Bare manual
-        # leser entryets egne tall, og heller ikke den på et nettselskap med
-        # sesongperioder: der styrer periodene hele året, og en fast dag- og
-        # nattsats gir ikke mening. At den ble ignorert er synlig i attributtet
-        # `manual_ignorert` framfor å skje i stillhet.
+        # leser entryets egne tall, og heller ikke den på en dato der
+        # nettselskapets tariff har sesongperioder: der styrer periodene, og en
+        # fast dag- og nattsats gir ikke mening. At den ble ignorert er synlig
+        # i attributtet `manual_ignorert` framfor å skje i stillhet.
+        #
+        # Katalogens energiledd og dag/natt-regel slås opp på intervallets
+        # lokale dato (tariff.py), ikke én gang her. Brukerens egne tall i
+        # manual gjelder alle datoer, og råverdiene beholdes slik at et
+        # uleselig tall faller tilbake til katalogsatsen på datoen det gjelder.
         self.tariffmodus = les_tariffmodus(entry.data)
-        raw_perioder: list[EnergileddPeriode] = self.dso.get("energiledd_perioder", [])
-        self.sesong_styrer = bool(raw_perioder)
-        self.manual_ignorert = self.tariffmodus == TARIFFMODUS_MANUAL and self.sesong_styrer
-
-        katalog_dag_eks = float(self.dso["energiledd_dag_eks_mva"])
-        katalog_natt_eks = float(self.dso["energiledd_natt_eks_mva"])
-        if self.tariffmodus == TARIFFMODUS_MANUAL and not self.sesong_styrer:
-            self.energiledd_dag_eks_mva = _som_sats(entry.data.get(CONF_ENERGILEDD_DAG), katalog_dag_eks)
-            self.energiledd_natt_eks_mva = _som_sats(entry.data.get(CONF_ENERGILEDD_NATT), katalog_natt_eks)
-        else:
-            self.energiledd_dag_eks_mva = katalog_dag_eks
-            self.energiledd_natt_eks_mva = katalog_natt_eks
-
-        self.energiledd_dag = compute_energiledd_inkl_mva(self.energiledd_dag_eks_mva, self.avgiftssone)
-        self.energiledd_natt = compute_energiledd_inkl_mva(self.energiledd_natt_eks_mva, self.avgiftssone)
-        self._energiledd_perioder_eks = [
-            (p["fra"], p["til"], float(p["dag_eks_mva"]), float(p["natt_eks_mva"])) for p in raw_perioder
-        ]
+        self._manuell_dag_eks = entry.data.get(CONF_ENERGILEDD_DAG)
+        self._manuell_natt_eks = entry.data.get(CONF_ENERGILEDD_NATT)
 
         # Get kapasitetstrinn from DSO
         # Normalize: some DSOs (e.g. Barents Nett) use dict format {"min", "max", "pris"}
@@ -796,10 +814,13 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Avregningsboken (L1). Den er eneste kilde til hvilken time en
         # kilowattime hører til, hvilken tariff den har og hvilken pris som
         # gjelder for den. Coordinatoren leser av den; den regner ikke det
-        # samme selv ved siden av.
-        self._tariffregel = Tariffregel(
-            helg_som_natt=self._helg_som_natt,
-            helligdager_ekstra=tuple(self._helligdager_ekstra),
+        # samme selv ved siden av. Dag/natt-regelen følger tariffversjonen på
+        # intervallets lokale dato.
+        self._tariffkalender = Tariffkalender(
+            grunnregel=_tariffregel(tariff_ved(self.dso, date.min)),
+            bytter=tuple(
+                (dato, _tariffregel(tariff_ved(self.dso, dato))) for dato in versjonsdatoer(self.dso)
+            ),
         )
         self._bok = self._ny_bok()
         self._januargrunnlag = Januargrunnlag()
@@ -828,7 +849,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         return Avregningsbok.fra_lagring(
             raa if isinstance(raa, Mapping) else None,
-            tariffregel=self._tariffregel,
+            tariffregel=self._tariffkalender,
             tariffmodus=self.tariffmodus,
             dso_id=self._dso_id,
         )
@@ -1514,11 +1535,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _satser_paa_dato(self, dato: date) -> dict[str, Any]:
         """Satsene uten mva og avgifter slik de gjaldt på en lokal dato."""
-        dag_eks, natt_eks = self._slaa_opp_periode(
-            datetime(dato.year, dato.month, dato.day, tzinfo=OSLO),
-            self._energiledd_perioder_eks,
-            (self.energiledd_dag_eks_mva, self.energiledd_natt_eks_mva),
-        )
+        dag_eks, natt_eks = self._energiledd_eks_ved(dato)
         return {
             "energiledd_dag_eks_mva": dag_eks,
             "energiledd_natt_eks_mva": natt_eks,
@@ -2097,16 +2114,16 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         spot_price: float,
         monthly_total_kwh: float,
         boligtype: str,
-        terskel: float = STROMSTOTTE_LEVEL,
+        terskel: float,
     ) -> float:
         """Calculate strømstøtte per kWh.
 
         Forskrift § 5: 90 % av spotpris over terskel. Terskelen er sonebevisst
-        (se get_stromstotte_terskel / incident 005): 96,25 øre inkl. mva i
-        standard-sonen, 77 øre i mva-frie soner. Default holdes på standard-sonens
-        verdi for bakoverkompatible kall. Norgespris-kunder mottar ikke
-        strømstøtte, men vi beregner den alltid slik at sammenligning mellom
-        Norgespris og spot+støtte fungerer.
+        (se get_stromstotte_terskel / incident 005) og hører til datoen, så den
+        har ingen standardverdi: en udatert terskel ville stille gitt fjorårets
+        sats i januar. Norgespris-kunder mottar ikke strømstøtte, men vi
+        beregner den alltid slik at sammenligning mellom Norgespris og
+        spot+støtte fungerer.
         """
         stromstotte_max = get_stromstotte_max_kwh(boligtype)
         if stromstotte_max == 0 or monthly_total_kwh >= stromstotte_max:
@@ -2506,6 +2523,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # i ett år, så datoen for månedens siste øyeblikk dekker hele måneden.
         idag = _aware(now).date()
         januar_maned = januar(_aware(now))
+        gjelder_fra = self._tariff_gjelder_fra(idag)
 
         return {
             # Bokens egne statusfelt (felttabellen i avregningskontrakten).
@@ -2517,6 +2535,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "energiledd_perioder": perioder_meta,
             "aktiv_energiledd_periode": aktiv_periode,
             "tarifforigin": self._tarifforigin(now, aktiv_dag, aktiv_natt),
+            "tariff_gjelder_fra": gjelder_fra.isoformat() if gjelder_fra is not None else None,
+            "neste_tariff": self._neste_tariff(idag),
             "kapasitetsledd": kw["kapasitetsledd"],
             "kapasitetstrinn_nummer": kw["trinn_nummer"],
             "kapasitetstrinn_intervall": kw["trinn_intervall"],
@@ -2791,36 +2811,117 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Fastledd i kr/mnd for et effektgrunnlag: (pris, trinnummer, beskrivelse)."""
         return fastledd_for_grunnlag(self._fastleddtariff(), grunnlag_kw)
 
-    def _serialize_perioder(self, now: datetime) -> list[dict[str, Any]] | None:
-        """Returner energiledd-periodene som dict-liste for sensor-attributter.
+    # -- tariffen på en dato ------------------------------------------------
 
-        Returnerer None hvis DSO ikke har sesongprising. Satser er inkl.
+    def _idag(self) -> date:
+        """Dagens lokale dato. Det tariffen for «nå» slås opp på."""
+        return _oslo_dato(dt_util.now())
+
+    def _tariff_ved(self, dato: date) -> Nettselskapstariff:
+        """Nettselskapets tariff på den lokale datoen, fra katalogens versjoner."""
+        return tariff_ved(self.dso, dato)
+
+    def _grunnsatser_eks(self, tariff: Nettselskapstariff) -> tuple[float, float]:
+        """Dag- og nattsats uten avgifter når ingen sesongperiode styrer.
+
+        I manual er det brukerens egne tall, på alle datoer. Har tariffen på
+        datoen sesongperioder, er det katalogens grunnsats, for da er manual
+        ignorert (kontrakt §6).
+        """
+        if self.tariffmodus == TARIFFMODUS_MANUAL and not tariff.energiledd_perioder:
+            return (
+                _som_sats(self._manuell_dag_eks, tariff.energiledd_dag_eks_mva),
+                _som_sats(self._manuell_natt_eks, tariff.energiledd_natt_eks_mva),
+            )
+        return tariff.energiledd_dag_eks_mva, tariff.energiledd_natt_eks_mva
+
+    def _energiledd_eks_ved(self, dato: date) -> tuple[float, float]:
+        """(dag, natt) uten avgifter og mva slik de gjelder på den lokale datoen.
+
+        Først tariffversjonen på datoen, så sesongperioden i den. Faller
+        tilbake til grunnsatsene når ingen periode treffer (skal ikke skje når
+        periodene dekker hele året, men er en trygg fallback).
+        """
+        tariff = self._tariff_ved(dato)
+        periode = _aktiv_periode(tariff.energiledd_perioder, dato)
+        if periode is not None:
+            return periode.dag_eks_mva, periode.natt_eks_mva
+        return self._grunnsatser_eks(tariff)
+
+    @property
+    def sesong_styrer(self) -> bool:
+        """Om sesongperioder styrer energileddet i dagens tariff."""
+        return bool(self._tariff_ved(self._idag()).energiledd_perioder)
+
+    @property
+    def manual_ignorert(self) -> bool:
+        """Om brukerens faste satser står til side for sesongperioder i dag."""
+        return self.tariffmodus == TARIFFMODUS_MANUAL and self.sesong_styrer
+
+    @property
+    def energiledd_dag_eks_mva(self) -> float:
+        """Dagens grunnsats for dag, uten avgifter og mva."""
+        return self._grunnsatser_eks(self._tariff_ved(self._idag()))[0]
+
+    @property
+    def energiledd_natt_eks_mva(self) -> float:
+        """Dagens grunnsats for natt, uten avgifter og mva."""
+        return self._grunnsatser_eks(self._tariff_ved(self._idag()))[1]
+
+    @property
+    def energiledd_dag(self) -> float:
+        """Dagens grunnsats for dag, inkl. forbruksavgift, Enova og mva for i dag."""
+        return compute_energiledd_inkl_mva_ved(self.energiledd_dag_eks_mva, self.avgiftssone, self._idag())
+
+    @property
+    def energiledd_natt(self) -> float:
+        """Dagens grunnsats for natt, inkl. forbruksavgift, Enova og mva for i dag."""
+        return compute_energiledd_inkl_mva_ved(self.energiledd_natt_eks_mva, self.avgiftssone, self._idag())
+
+    def _tariff_gjelder_fra(self, dato: date) -> date | None:
+        """Datoen tariffversjonen på `dato` tok over, eller None for grunntariffen."""
+        return max((bytte for bytte in versjonsdatoer(self.dso) if bytte <= dato), default=None)
+
+    def _neste_tariff(self, dato: date) -> dict[str, Any] | None:
+        """Neste tariffversjon etter `dato` med satsene den gir, eller None.
+
+        Satsene er de avregningen vil bruke fra den datoen, inkl. avgifter og
+        mva for den datoen, så manual og sesongperioder virker som ellers.
+        """
+        neste = min((bytte for bytte in versjonsdatoer(self.dso) if bytte > dato), default=None)
+        if neste is None:
+            return None
+        dag, natt = self._energiledd_inkl_ved(neste)
+        return {
+            "gyldig_fra": neste.isoformat(),
+            "energiledd_dag": round(dag, 4),
+            "energiledd_natt": round(natt, 4),
+        }
+
+    def _serialize_perioder(self, now: datetime) -> list[dict[str, Any]] | None:
+        """Sesongperiodene i dagens tariff som dict-liste for sensor-attributter.
+
+        Returnerer None når tariffen ikke har sesongprising. Satser er inkl.
         avgifter og mva, med avgiftene som gjelder i dag.
         """
-        if not self._energiledd_perioder_eks:
+        dato = _oslo_dato(now)
+        perioder = self._tariff_ved(dato).energiledd_perioder
+        if not perioder:
             return None
-        dato = _aware(now).astimezone(OSLO).date()
 
         def inkl(eks: float) -> float:
             return round(compute_energiledd_inkl_mva_ved(eks, self.avgiftssone, dato), 4)
 
         return [
-            {"fra": fra, "til": til, "dag": inkl(dag), "natt": inkl(natt)}
-            for fra, til, dag, natt in self._energiledd_perioder_eks
+            {"fra": p.fra, "til": p.til, "dag": inkl(p.dag_eks_mva), "natt": inkl(p.natt_eks_mva)}
+            for p in perioder
         ]
 
     def _aktiv_periode_label(self, now: datetime) -> str | None:
-        """Returner "fra-til" for aktiv periode, eller None ved ikke-sesong DSO."""
-        if not self._energiledd_perioder_eks:
-            return None
-        mm_dd = now.strftime("%m-%d")
-        for fra, til, _dag, _natt in self._energiledd_perioder_eks:
-            if fra <= til:
-                if fra <= mm_dd <= til:
-                    return f"{fra} til {til}"
-            elif mm_dd >= fra or mm_dd <= til:
-                return f"{fra} til {til}"
-        return None
+        """«fra til til» for aktiv sesongperiode i dagens tariff, ellers None."""
+        dato = _oslo_dato(now)
+        periode = _aktiv_periode(self._tariff_ved(dato).energiledd_perioder, dato)
+        return None if periode is None else f"{periode.fra} til {periode.til}"
 
     def _tarifforigin(self, now: datetime, aktiv_dag: float, aktiv_natt: float) -> dict[str, Any]:
         """Hvor satsene i denne oppdateringen kom fra (kontrakt §10).
@@ -2828,63 +2929,41 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         D2 leser dette framfor å tolke `entry.data` på nytt, slik at
         diagnostikken forteller hvilke tall som faktisk ble brukt, ikke hvilke
         som ligger lagret. På en sesong-DSO er det periodens satser.
+        `gyldig_fra` er datoen tariffversjonen tok over, None for grunntariffen.
         """
-        aktiv_dag_eks, aktiv_natt_eks = self._slaa_opp_periode(
-            now,
-            self._energiledd_perioder_eks,
-            (self.energiledd_dag_eks_mva, self.energiledd_natt_eks_mva),
-        )
+        dato = _oslo_dato(now)
+        tariff = self._tariff_ved(dato)
+        aktiv_dag_eks, aktiv_natt_eks = self._energiledd_eks_ved(dato)
+        gyldig_fra = self._tariff_gjelder_fra(dato)
+        sesong = bool(tariff.energiledd_perioder)
         return {
             "modus": self.tariffmodus,
             "dso": self._dso_id,
-            "sesongperioder_styrer": self.sesong_styrer,
-            "manual_ignorert": self.manual_ignorert,
+            "gyldig_fra": gyldig_fra.isoformat() if gyldig_fra is not None else None,
+            "sesongperioder_styrer": sesong,
+            "manual_ignorert": self.tariffmodus == TARIFFMODUS_MANUAL and sesong,
             "energiledd_dag_eks_mva": round(aktiv_dag_eks, 5),
             "energiledd_natt_eks_mva": round(aktiv_natt_eks, 5),
             "energiledd_dag_inkl_mva": round(aktiv_dag, 5),
             "energiledd_natt_inkl_mva": round(aktiv_natt, 5),
         }
 
-    @staticmethod
-    def _slaa_opp_periode(
-        now: datetime,
-        perioder: list[tuple[str, str, float, float]],
-        fallback: tuple[float, float],
-    ) -> tuple[float, float]:
-        """Periodens (dag, natt) for datoen, eller fallback om ingen treffer.
-
-        En periode som krysser nyttår har `fra` etter `til`, og treffer da alt
-        som ligger på eller etter `fra` eller på eller før `til`.
-        """
-        if not perioder:
-            return fallback
-        mm_dd = now.strftime("%m-%d")
-        for fra, til, dag, natt in perioder:
-            if fra <= til:
-                if fra <= mm_dd <= til:
-                    return dag, natt
-            elif mm_dd >= fra or mm_dd <= til:
-                return dag, natt
-        return fallback
-
-    def _get_aktive_energileddsatser(self, now: datetime) -> tuple[float, float]:
-        """Returner (dag, natt) energileddsatser inkl. avgifter for datoen.
-
-        For DSO-er med sesongprising slås det opp i `energiledd_perioder`.
-        Faller tilbake til hovedsatsene hvis ingen periode treffer (skal ikke
-        skje hvis periodene dekker hele året, men er en trygg fallback).
-        Forbruksavgift, Enova og mva legges på med satsene for datoen.
-        """
-        dag_eks, natt_eks = self._slaa_opp_periode(
-            now,
-            self._energiledd_perioder_eks,
-            (self.energiledd_dag_eks_mva, self.energiledd_natt_eks_mva),
-        )
-        dato = _aware(now).astimezone(OSLO).date()
+    def _energiledd_inkl_ved(self, dato: date) -> tuple[float, float]:
+        """(dag, natt) inkl. forbruksavgift, Enova og mva på den lokale datoen."""
+        dag_eks, natt_eks = self._energiledd_eks_ved(dato)
         return (
             compute_energiledd_inkl_mva_ved(dag_eks, self.avgiftssone, dato),
             compute_energiledd_inkl_mva_ved(natt_eks, self.avgiftssone, dato),
         )
+
+    def _get_aktive_energileddsatser(self, now: datetime) -> tuple[float, float]:
+        """(dag, natt) inkl. avgifter for den lokale datoen tidspunktet faller på.
+
+        Tariffversjonen, sesongperioden og avgiftene slås alle opp på samme
+        dato. En time som starter 23:00 dagen før en ny versjon, har gammel
+        sats, og timen 00:00 har ny.
+        """
+        return self._energiledd_inkl_ved(_oslo_dato(now))
 
     def _get_energiledd(self, now: datetime) -> float:
         """Get energiledd based on time of day."""
@@ -2894,7 +2973,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _is_day_rate(self, now: datetime) -> bool:
         """Om tidspunktet ligger i dagtariffen.
 
-        Regelen bor i `Tariffregel` og leses derfra, ikke av en kopi her.
+        Regelen bor i `Tariffkalender` og leses derfra, ikke av en kopi her.
         Kopien fantes, og den var grunnen til at avregningen og visningen kunne
         svare ulikt på samme time.
 
@@ -2902,7 +2981,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         inn; den er til for tester og for visningsfelt som ennå ikke er
         tidssoneklare.
         """
-        return self._tariffregel.tariff(_aware(now)) is Tariff.DAG
+        return self._tariffkalender.tariff(_aware(now)) is Tariff.DAG
 
     def _format_month_name(self, dt: datetime) -> str:
         """Format date as Norwegian month name with year."""

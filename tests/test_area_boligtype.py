@@ -1,5 +1,7 @@
 """Areas hyttefastledd gjelder alle tre områder uavhengig av støttevilkår."""
 
+from datetime import datetime
+
 import pytest
 from stromkalkulator.dso import DSO_LIST, hent_kapasitetstrinn
 
@@ -37,5 +39,7 @@ def test_bolig_og_sesongperioder_beholdes(coord_module, dso, forste_pris):
     hytte = coord_module.NettleieCoordinator(bolig.hass, entry)
     assert hytte._get_kapasitetsledd(1.9)[0] == 578
     # Sesonggrenser og område 3-hytteenergiledd avventer kildeavklaring.
-    assert hytte._energiledd_perioder_eks == bolig._energiledd_perioder_eks
+    naa = datetime(2026, 6, 15, 12)
+    assert hytte._serialize_perioder(naa) == bolig._serialize_perioder(naa)
+    assert bolig._serialize_perioder(naa)
     assert hent_kapasitetstrinn(DSO_LIST[dso], "bolig") == DSO_LIST[dso]["kapasitetstrinn"]

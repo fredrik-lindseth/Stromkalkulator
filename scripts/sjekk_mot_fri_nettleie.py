@@ -85,7 +85,7 @@ GITHUB_API = "https://api.github.com/repos/kraftsystemet/fri-nettleie/contents/t
 RAW_BASE = "https://raw.githubusercontent.com/kraftsystemet/fri-nettleie/main/tariffer"
 TOLERANSE = 0.001  # NOK/kWh, 0,1 øre
 # Fastledd lagres per måned, som oftest i hele kroner og noen steder med øre
-# eller tiere fra prislisten, og fri-nettleie oppgir årspris. 1 krone slack
+# eller tiøre fra prislisten, og fri-nettleie oppgir årspris. 1 krone slack
 # dekker avrundingen uten å skjule ekte prisendringer.
 TOLERANSE_FASTLEDD = 1.0  # kr/mnd
 

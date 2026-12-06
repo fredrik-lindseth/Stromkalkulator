@@ -27,7 +27,7 @@ fastleddet under `ufullstendig` av samme grunn.
 
 Fastledd regnes eksakt fra kr/år eks. mva til kr/mnd inkl. mva og rundes én
 gang, til øre med halvparten opp. Er dagens tall det eksakte tallet rundet til
-sin egen presisjon (hele kroner, tiere eller øre), er forskjellen avrunding og
+sin egen presisjon (hele kroner, tiøre eller øre), er forskjellen avrunding og
 blir ikke et forslag.
 
 Et nettselskap der forslaget ikke kan lages, for eksempel fordi en sti ikke

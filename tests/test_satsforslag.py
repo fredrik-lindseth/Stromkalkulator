@@ -516,7 +516,7 @@ class TestOmregningAvFastledd:
     def test_desimaltrinnene_i_katalogen_blir_staende(self, dso_id, trinn):
         """De sju nettselskapene med øre i trinnene skal ikke få forslag om å runde dem.
 
-        Katalogverdien er prislistens tall, rundet til tiere, øre eller ikke
+        Katalogverdien er prislistens tall, rundet til tiøre, øre eller ikke
         rundet. Forskjellen mot eksakt omregning er avrunding, ikke en ny pris.
         """
         faktor = DESIMALTRINN[dso_id]["mva_faktor"]
@@ -573,7 +573,9 @@ class TestPresisjonIForslaget:
     def test_avrundet_trinn_gir_ikke_forslag(self, katalog, gammel):
         """162,50 er riktig, og 162 og 163 er det samme tallet rundet."""
         katalog["nettselskapet"]["kapasitetstrinn"][0] = (2, gammel)
-        # Et annet trinn langt unna holder vakten i gang, så feltet faktisk vurderes.
+        # Vakten gir bare videre trinn som avviker mer enn én krone, så det er
+        # slingringen der som holder trinn 1 ute. Trinn 2 er satt langt unna for
+        # at det skal bli et forslag å lese feltene fra.
         katalog["nettselskapet"]["kapasitetstrinn"][1] = (5, 250)
         (forslag,) = _forslag(filter_ids={"nettselskapet"})["forslag"]
         assert [f["sti"] for f in forslag["felt"]] == [["kapasitetstrinn", 1, 1]]

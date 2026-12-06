@@ -37,6 +37,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - Laststyring mot kapasitetstrinn er Effektvakts område. Valg av kjøretidspunkt og prisoptimalisering hører til egne automasjoner. [Se begrensningene](docs/begrensninger.md#strømavtale-og-laststyring).
 - Rutinen for neste års avgifter, strømstøtteterskel og Norgespris står i [årsskiftet for nasjonale satser](docs/aarsskifte.md), med kilde per sats. En ukentlig kalendervakt sier fra fra 1. november om satser som mangler for neste år.
 - Satstabellene for avgifter, strømstøtte og Norgespris har én tabell eller rad per år, og en test holder dem i takt med satsene integrasjonen regner med. [Se avgiftene](docs/beregninger.md#offentlige-avgifter).
+- [Kontroller nettleiefakturaen](docs/fakturaer/verifiser-din-faktura.md) går gjennom rapporten seksjon for seksjon og sier hva hver linje holdes mot på fakturaen, også når avgiftene er bakt inn i energileddet. [Bidra med en faktura](docs/fakturaer/bidra-med-faktura.md) beskriver fakturaen, timeverdiene fra Elhub og rapporten som tre deler, hva som skal sladdes i hver og hvordan de sendes inn. De to første krever ikke Home Assistant. <!--kort-->
 
 ## [1.19.0]
 

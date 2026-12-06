@@ -75,8 +75,7 @@ def test_committet_pakke_er_i_takt_med_const(pakketekst: str) -> None:
     """
     avvik = avvik_i_aarsbundne(pakketekst, const, date.today())
     assert not avvik, (
-        "testpakken er ute av takt med const.py. Kjør "
-        "`uv run --with pyyaml python scripts/sjekk_testpakke.py --oppdater-aar` "
+        "testpakken er ute av takt med const.py. Kjør `just oppdater-testpakke-aar` "
         "og legg pakken ut på nytt:\n" + "\n".join(avvik)
     )
 

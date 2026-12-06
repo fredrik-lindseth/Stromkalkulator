@@ -17,13 +17,17 @@ under). Deretter tre ting mot HA:
 Exit 0 hvis alt er grønt, 1 ellers.
 
 Bruk:
-    python3 scripts/sjekk_testpakke.py
-    python3 scripts/sjekk_testpakke.py --states states.json
-    python3 scripts/sjekk_testpakke.py --hopp-over-fil
-    python3 scripts/sjekk_testpakke.py --oppdater-aar
+    just sjekk-testpakke
+    just sjekk-testpakke <vert>
+    just oppdater-testpakke-aar
 
-Scriptet trenger pyyaml. Har ikke `python3` den, kjør med
-`uv run --with pyyaml python scripts/sjekk_testpakke.py`.
+Uten argument brukes ssh-verten `ha-vert`. Vertsnavnet skrives alene, uten
+`host=` foran. Oppskriftene kjører scriptet i unit-miljøet, der pyyaml er låst
+i uv.lock. `--states` og `--hopp-over-fil` har ingen egen oppskrift og kjøres i
+samme miljø:
+
+    UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit \
+        python scripts/sjekk_testpakke.py --states states.json
 
 `--states` leser en JSON-dump i stedet for å spørre HA, og hopper da over
 filsammenligningen av seg selv. `--hopp-over-fil` gjør det samme mot en
@@ -366,7 +370,7 @@ def main() -> int:
     aarsavvik = avvik_i_aarsbundne(PAKKE.read_text(encoding="utf-8"), const, idag)
     print(f"Årsbundne verdier: {len(aarsavvik)} avvik fra const.py")
     for avvik in aarsavvik:
-        problemer.append(f"{avvik} (kjør med --oppdater-aar)")
+        problemer.append(f"{avvik} (kjør `just oppdater-testpakke-aar`)")
         print(f"  AVVIK    {avvik}")
 
     # 1. Filen på HA mot repoets.

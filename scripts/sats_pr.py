@@ -223,7 +223,8 @@ def grupper(data: dict[str, Any], filter_ids: set[str] | None = None) -> list[Gr
 
 
 _KONTROLLTEGN = re.compile(r"[\x00-\x1f\x7f​-‏‪-‮⁠-⁩]")
-_MARKDOWN = re.compile(r"([\\`*_{}\[\]()<>#|!~])")
+# & er med fordi en entitet som &commat; eller &num; ellers blir @ eller # når GitHub viser teksten.
+_MARKDOWN = re.compile(r"([\\`*_{}\[\]()<>#|!~&])")
 
 
 def rens(verdi: Any, maks: int = 200) -> str:
@@ -1331,8 +1332,8 @@ class Satsjobb:
                 continue
             self.gh.lukk(
                 int(pr["number"]),
-                "fri-nettleie og dso.py stemmer overens for dette nettselskapet nå, så forslaget er borte. "
-                "Lukker automatisk.",
+                "Forslaget er borte: fri-nettleie og dso.py stemmer overens for dette nettselskapet nå, eller "
+                "avviket er ført opp som unntak i KJENTE_AVVIK. Lukker automatisk.",
             )
             if tilstand.hode:
                 self.git.slett(gren, tilstand.hode)

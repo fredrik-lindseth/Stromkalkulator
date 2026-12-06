@@ -115,7 +115,9 @@ Tokenet er et fine-grained personal access token, opprettet under Settings, Deve
 - Repository permissions er Contents med Read and write og Pull requests med Read and write. Metadata med Read følger med av seg selv. Ingen andre, heller ikke Workflows, så tokenet kan ikke endre workflowene.
 - Utløpsdatoen settes så langt fram som kontoen tillater, med en påminnelse om å fornye tokenet.
 
-Tokenet lagres som repository secret med navnet `SATS_PR_TOKEN`, under repoets Settings, Secrets and variables, Actions. Innstillingen «Allow GitHub Actions to create and approve pull requests» trengs ikke, fordi PR-ene ikke lages med `GITHUB_TOKEN`. Contents med skrivetilgang gjelder alle grener, så en regel som krever PR for main, holder tokenet unna main. PR-ene får tokenets eier som forfatter. Kjør workflowen med `torrkjoring` og les planen før første ekte kjøring.
+Tokenet lagres som repository secret med navnet `SATS_PR_TOKEN`, under repoets Settings, Secrets and variables, Actions. Innstillingen «Allow GitHub Actions to create and approve pull requests» trengs ikke, fordi PR-ene ikke lages med `GITHUB_TOKEN`. PR-ene får tokenets eier som forfatter.
+
+Contents med skrivetilgang gjelder alle grener og tagger, og et push til main kan publisere en release. Jobben skriver bare til grener under `satser/`, men tokenet kan mer enn jobben, og det handler med eierens rettigheter. En regel som krever pull request for main, holder derfor tokenet unna main bare når den også gjelder eieren. Kan eieren omgå regelen, kan tokenet det også. Kjør workflowen med `torrkjoring` og les planen før første ekte kjøring.
 
 ## Testing
 

@@ -982,6 +982,11 @@ class TestRens:
         assert "\\*\\*b\\*\\*" in ut and "\\<i\\>" in ut
         assert "|" not in ut, "| ville delt en tabellcelle"
 
+    @pytest.mark.parametrize("entitet", ["&commat;noen", "&#64;noen", "&#x40;noen", "Fixes &num;1"])
+    def test_trygg_tekst_lar_ingen_entitet_bli_nevning_eller_saksnummer(self, entitet):
+        ut = sats_pr.trygg_tekst(entitet)
+        assert re.search(r"(?<!\\)&", ut) is None, ut
+
 
 # ---------------------------------------------------------------------------
 # Skriveren og rundturen for ekte

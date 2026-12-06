@@ -795,7 +795,7 @@ class TestKontrollporten:
     def test_versjon_med_kontrolldato_og_prisliste_er_gronn(self):
         oppforing = self._som_jobben_skriver()
         oppforing["tariffversjoner"][0].update(
-            kontrollert="2026-12-10", kilde="https://www.bkk.no/nettleiepriser/priser-privatkunder"
+            kontrollert="2026-12-05", kilde="https://www.bkk.no/nettleiepriser/priser-privatkunder"
         )
         assert feil_i_tariffversjoner("testnett", oppforing) == []
 

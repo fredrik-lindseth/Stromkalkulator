@@ -1,6 +1,6 @@
 # Bidra med en faktura
 
-Hver faktura fra et nytt nettselskap eller en ny avgiftssone gjør det mulig å kontrollere en tariff til. Både strømstøtte og Norgespris er nyttige. Et bidrag har tre deler, og de to første krever ikke Home Assistant:
+Hver faktura fra et nytt nettselskap eller en ny avgiftssone gjør det mulig å kontrollere en tariff til. Fakturaer med strømstøtte og fakturaer med Norgespris er like nyttige. Et bidrag har tre deler, og de to første krever ikke Home Assistant:
 
 1. nettleiefakturaen for én måned
 2. timeverdiene fra Elhub for samme måned
@@ -25,7 +25,7 @@ Filen inneholder bare tidspunkt, kWh og om timen er målt eller estimert. Den tr
 
 ## Rapporten fra Home Assistant
 
-Trykk **Lag fakturaverifiserings-rapport** på enheten **Forrige måned**, som beskrevet i [Kontroller nettleiefakturaen](verifiser-din-faktura.md). Rapporten må gjelde samme måned som fakturaen.
+Trykk **Lag fakturaverifiserings-rapport** på enheten **Forrige måned**, som beskrevet i [Kontroller nettleiefakturaen](verifiser-din-faktura.md). Knappen lager rapporten for forrige måned, så den passer bare til fakturaen for den måneden.
 
 Rapporten har ikke navn, adresse, målepunkt-ID eller sensornavn. Dato og time for effekttoppene er med, og de kan si noe om når noen er hjemme. Vil du ikke dele det, sletter du tabellen under **Effekttopper** før du sender.
 

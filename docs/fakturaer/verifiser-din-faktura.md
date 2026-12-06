@@ -2,7 +2,7 @@
 
 Du trenger nettleiefakturaen for en måned der Strømkalkulator var i drift hele måneden.
 
-1. Åpne **Strømkalkulator > Forrige måned** under **Settings > Devices & Services**.
+1. Åpne **Innstillinger > Enheter og tjenester > Strømkalkulator** i Home Assistant og velg enheten **Forrige måned**. På engelsk heter menyen **Settings > Devices & Services**.
 2. Trykk **Lag fakturaverifiserings-rapport**. Rapporten havner i varslene i Home Assistant og gjelder den siste måneden som er lukket.
 3. Åpne varselet og hold rapporten mot fakturaen seksjon for seksjon, som beskrevet under.
 
@@ -26,7 +26,7 @@ Toppene fastleddet bygger på, med dato, time og kW. Overskriften følger metode
 
 ### Satser brukt
 
-Satsene i øre/kWh, uten og med mva, slik de gjaldt ved månedens slutt. Bruk dem mot satsene på fakturaen. «Ikke bekreftet for året» betyr at årets sats ikke var lagt inn, og at siste kjente sats er brukt. Står det at en sats byttet i måneden, kan fakturaen ha to linjer for samme ledd.
+Satsene i øre/kWh, uten og med mva, slik de gjaldt ved månedens slutt. Hold dem mot satsene på fakturaen. «Ikke bekreftet for året» betyr at årets sats ikke var lagt inn, og at siste kjente sats er brukt. Står det at en sats byttet i måneden, kan fakturaen ha to linjer for samme ledd.
 
 ### Beregnet og faktura
 
@@ -39,13 +39,13 @@ Dette er tabellen du fyller ut. Skriv fakturaens beløp i **Faktura (kr)** og fa
 | Forbruksavgift og Enova-avgift | Forbruksavgift og Enova-avgift lagt sammen |
 | Fastledd (kapasitetsledd) | Fastledd, kapasitetsledd eller kapasitet |
 | Sum nettleie | Nettleien før strømstøtte eller Norgespris |
-| Strømstøtte eller Norgespris-kompensasjon | Linjen med samme navn |
+| Strømstøtte eller Norgespris-kompensasjon | Strømstøtte eller Norgespris |
 
 Står forbruksavgiften og Enova-avgiften på egne linjer, legger du dem sammen. Er de bakt inn i energileddet, kan du bare sammenligne summen: de tre første linjene i rapporten til sammen mot fakturaens energiledd dag og natt til sammen.
 
 Kronene er bokført time for time med satsen integrasjonen hadde da. De er ikke regnet ut fra satsene i forrige seksjon, så kWh ganger sats trenger ikke gi akkurat samme beløp.
 
-Står det tekst i stedet for et beløp, betyr det:
+Står det tekst i stedet for et beløp, eller i parentes bak navnet på linjen, betyr det:
 
 - «mangler grunnlag»: det fantes ingen målinger, eller ingen effekttopper, å regne linjen av.
 - «ukjent»: et trinn, sikringsvalg eller vedtatt sats manglet, eller måneden ble lukket av en eldre versjon uten bokførte kroner.
@@ -68,7 +68,7 @@ Skriv hvordan du vil krediteres hvis du deler rapporten: fornavn, alias, brukern
 
 «Det finnes ingen lukket måned å rapportere ennå» betyr at integrasjonen ikke har vært i drift over et månedsskifte, eller at Home Assistant var nede hele forrige måned. Rapporten fylles ut etter neste månedsskifte.
 
-Første rapport etter en oppgradering kan gjelde en måned som ble lukket av en eldre versjon. Den versjonen lagret ikke hele grunnlaget, så seksjoner sier «Ikke arkivert for denne måneden», og tabellene kan vise nuller eller «ukjent». Første fullstendige rapport kommer etter neste månedsskifte.
+Første rapport etter en oppgradering kan gjelde en måned som ble lukket av en eldre versjon. Den versjonen lagret ikke hele grunnlaget, så noen seksjoner sier «Ikke arkivert for denne måneden», og tabellene kan vise nuller eller «ukjent». Første fullstendige rapport kommer etter neste månedsskifte.
 
 ## Hvis tallene avviker
 

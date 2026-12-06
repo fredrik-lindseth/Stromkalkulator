@@ -23,6 +23,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 ### Endret
 
 - Forbruksavgift, Enova-avgift og mva følger datoen forbruket gjelder. En oppdatering med neste års avgifter, installert i desember, endrer ikke beløpene for desember. <!--kort-->
+- Vakten mot fri-nettleie sammenligner nå også tariffer fri-nettleie har lagt inn før de gjelder, og melder dem som avvik med en gang i stedet for først når de har trådt i kraft. Tariffversjoner i dso.py fra og med forrige måned sammenlignes hver for seg, og dagvinduet sammenlignes alltid, med 06-22 når tariffen ikke har satt det. En oppføring i dso.py med et manglende felt eller et felt av feil type gir én rad som ufullstendig i stedet for å stoppe kjøringen. `scripts/satsforslag.py` sier om et forslag er en ny tariffversjon eller en retting, tar med dagvinduet og helgeregelen når de endres, og merker fastledd med øre der katalogen har hele kroner, fordi prislisten avgjør hvordan beløpet skal stå.
 
 ### Verifisert
 

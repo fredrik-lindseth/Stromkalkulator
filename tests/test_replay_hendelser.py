@@ -24,7 +24,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Final
 
 import pytest
 
@@ -1053,19 +1053,60 @@ def test_coordinatoren_treffer_fasiten(coord_module, month_replays, record_domai
 # ---------------------------------------------------------------------------
 
 
+#: Hvor mange ganger referansearbeidet et døgn med minuttpolling får koste.
+#: Målt forhold er rundt 40, alene og midt i hele suiten. Grensen ligger fire
+#: ganger over, så den slår ut på en poll som er blitt flere ganger dyrere, og
+#: ikke på at maskinen er opptatt.
+POLLBUDSJETT_REFERANSER: Final[float] = 160.0
+
+
+def _referansearbeid() -> float:
+    """Tiden et fast stykke rent Python-arbeid tar på denne maskinen akkurat nå.
+
+    Oppslag, tildeling og flyttall, det samme en poll består av. Arbeidet er
+    det samme hver gang, så tiden sier hvor rask maskinen og prosessen er.
+    """
+    beste = float("inf")
+    for _ in range(5):
+        t0 = time.perf_counter()
+        bok: dict[int, tuple[float, int]] = {}
+        sum_ = 0.0
+        for i in range(200_000):
+            bok[i % 997] = (i * 1.0001, i)
+            sum_ += bok[i % 997][0]
+        beste = min(beste, time.perf_counter() - t0)
+    return beste
+
+
 def test_maanedsreplay_er_raskere_enn_budsjettet(coord_module):
-    """Et døgn med minuttpolling skal koste under tre sekunder.
+    """Et døgn med minuttpolling skal ikke bli flere ganger dyrere.
 
     Måler pollkostnaden med et kort scenario. Samlet månedsreplay-tid måles
     separat; den vokser med antall fakturamåneder.
+
+    Budsjettet er et forhold til et fast referansearbeid målt i samme prosess,
+    ikke en grense i sekunder. En grense i sekunder målte maskinen: tre
+    sekunder ga fem ganger margin på en utviklermaskin og ingen på en delt
+    byggemaskin, og testen ble rød der uten at en poll var blitt dyrere.
     """
     start = datetime(2026, 6, 15, 0, tzinfo=OSLO)
     timer, priser = _flat(start, 24, 1.5, 1.00)
-    t0 = time.perf_counter()
-    r = _syntetisk(coord_module, timer, priser, maler_sekunder=60, hale_minutter=0)
-    brukt = time.perf_counter() - t0
-    try:
-        assert r.polls == 24 * 60
-        assert brukt < 3.0, f"{r.polls} polls tok {brukt:.1f} s; et døgn skal koste under tre sekunder"
-    finally:
+    referanse = _referansearbeid()
+    beste = float("inf")
+    polls = 0
+    # Det korteste forsøket er det som er minst forstyrret av alt annet
+    # maskinen holder på med.
+    for _ in range(3):
+        t0 = time.perf_counter()
+        r = _syntetisk(coord_module, timer, priser, maler_sekunder=60, hale_minutter=0)
+        brukt = time.perf_counter() - t0
+        polls = r.polls
         r.lukk()
+        beste = min(beste, brukt)
+
+    assert polls == 24 * 60
+    forhold = beste / referanse
+    assert forhold < POLLBUDSJETT_REFERANSER, (
+        f"{polls} polls tok {beste:.2f} s, {forhold:.0f} ganger referansearbeidet "
+        f"({referanse * 1000:.0f} ms); budsjettet er {POLLBUDSJETT_REFERANSER:.0f}"
+    )

@@ -38,6 +38,16 @@ FILER_MED_HA_VERSJON = (JUSTFILE, AGENTS, TESTING, DEVELOPMENT, REPO / "pyprojec
 
 HA_VERSJON = re.compile(r"\b20\d\d\.\d+\.\d+\b")
 
+# Flagg som velger bort tester. Settes et av dem likt i planen og i hver del,
+# krymper suiten likt overalt, og sammenslåingen ser ingen forskjell.
+KRYMPER_SUITEN = ("-m", "-k", "--lf", "--last-failed", "--ignore", "--ignore-glob", "--deselect")
+
+
+def _krympeflagg(kommando: str) -> list[str]:
+    """Flaggene i kommandoen som velger bort tester, også skrevet som `--flagg=verdi`."""
+    return [ord_ for ord_ in kommando.split() if ord_.split("=", 1)[0] in KRYMPER_SUITEN]
+
+
 # Oppskriftene som utgjør testinngangen. Andre just-oppskrifter (deploy,
 # snapshot, verify) er ikke denne filas ansvar.
 TEST_RECIPES = {
@@ -157,8 +167,32 @@ def test_hurtigkontrollen_har_samme_miljo_og_beholder_kvalitet(recipes):
     config = tomllib.loads(_les(REPO / "pyproject.toml"))["tool"]["pytest"]["ini_options"]
     assert "--strict-markers" in config["addopts"]
     assert any(marker.startswith("full_replay:") for marker in config["markers"])
-    assert "-m" not in config["addopts"].split()
-    assert "-k" not in config["addopts"].split()
+    assert not _krympeflagg(config["addopts"])
+
+
+@pytest.mark.parametrize(
+    "flagg",
+    [
+        "-m slow",
+        "-k avregning",
+        "--lf",
+        "--last-failed",
+        "--ignore tests/test_avregning.py",
+        "--ignore=tests/test_avregning.py",
+        "--ignore-glob=tests/test_a*",
+        "--deselect tests/test_avregning.py::test_x",
+        "--deselect=tests/test_avregning.py::test_x",
+    ],
+)
+def test_flagg_som_velger_bort_tester_oppdages(flagg: str) -> None:
+    assert _krympeflagg(f"just test-unit --require-domain-inventory {flagg}")
+
+
+def test_fulltestens_egne_flagg_regnes_ikke_som_bortvalg() -> None:
+    assert not _krympeflagg(
+        "just test-unit --require-domain-inventory --domain-evidence-dir dist/domain-evidence"
+        " --domain-shard juni_2026 --cov=custom_components/stromkalkulator --cov-report="
+    )
 
 
 def test_evidens_krever_hele_suiten_og_maanedsinventaret(recipes):
@@ -166,9 +200,9 @@ def test_evidens_krever_hele_suiten_og_maanedsinventaret(recipes):
     assert kropp.startswith("just test-unit ")
     assert "--require-domain-inventory" in kropp
     assert "--domain-evidence-dir dist/domain-evidence" in kropp
-    assert not any(flag in kropp.split() for flag in ("-m", "-k", "--lf", "--last-failed"))
+    assert not _krympeflagg(kropp)
     full = " ".join(recipes["test-unit"])
-    assert not any(flag in full.split() for flag in ("-m", "-k", "--lf", "--last-failed"))
+    assert not _krympeflagg(full)
 
 
 def test_en_del_er_fulltesten_med_samme_krav_og_bare_delvalget_i_tillegg(recipes):
@@ -179,11 +213,11 @@ def test_en_del_er_fulltesten_med_samme_krav_og_bare_delvalget_i_tillegg(recipes
     assert "--require-domain-inventory" in full and "--require-domain-inventory" in del_
     assert "--domain-evidence-dir dist/domain-evidence-parts/{{quote(shard)}}" in del_
     assert "--domain-shard {{quote(shard)}}" in del_
-    assert not any(flag in del_.split() for flag in ("-m", "-k", "--lf", "--last-failed"))
+    assert not _krympeflagg(del_)
 
     liste = " ".join(recipes["test-shards"])
     assert liste.startswith("just test-unit --domain-shard-list ")
-    assert not any(flag in liste.split() for flag in ("-m", "-k", "--lf", "--last-failed"))
+    assert not _krympeflagg(liste)
 
     samle = " ".join(recipes["test-evidence-merge"])
     assert "scripts/merge_domain_evidence.py" in samle
@@ -371,7 +405,9 @@ def test_ci_kjorer_hver_del_av_suiten_med_inventar_og_delbevis() -> None:
     """Delene er det som faktisk kjører testene, så kravene til fulltesten gjelder dem."""
     ci = yaml.safe_load(_les(CI))
     plan = ci["jobs"]["unit-plan"]
-    assert "just test-shards dist/domain-shards.json" in _just_steg(plan, "test-shards")["run"]
+    planlinjer = _just_steg(plan, "test-shards")["run"]
+    assert "just test-shards dist/domain-shards.json" in planlinjer
+    assert not _krympeflagg(planlinjer)
     assert plan["outputs"] == {"shards": "${{ steps.plan.outputs.shards }}"}
 
     del_ = ci["jobs"]["unit-del"]
@@ -386,7 +422,7 @@ def test_ci_kjorer_hver_del_av_suiten_med_inventar_og_delbevis() -> None:
     kommando = test_steps[0]["run"]
     assert kommando.startswith('just test-evidence-shard "$SHARD" ')
     assert "${{" not in kommando, "Delnavnet skal inn som miljøvariabel, ikke som tekst i kommandoen"
-    assert not any(flag in kommando.split() for flag in ("-m", "-k", "--lf", "--last-failed"))
+    assert not _krympeflagg(kommando)
     assert not test_steps[0].get("continue-on-error")
     (artifact,) = [
         step

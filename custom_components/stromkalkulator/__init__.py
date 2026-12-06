@@ -572,7 +572,7 @@ def _check_egendefinert_fastledd(hass: HomeAssistant, entry: StromkalkulatorConf
     )
 
 
-def _check_tariffmodus(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -> None:
+def _check_tariffmodus(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | None = None) -> None:
     """Be brukeren velge når entryets lagrede sats ikke er den katalogen fører.
 
     Varselet reises kun der satsene faktisk spriker (kontrakt §8). Den som
@@ -582,6 +582,11 @@ def _check_tariffmodus(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -
     Sjekken kjøres på nytt ved hver oppstart, ikke bare i migreringen. Blir
     katalogen oppdatert til det entryet alt har lagret, forsvinner varselet av
     seg selv, og da er det ingenting å velge mellom.
+
+    Den daglige vakten kjører den også. En tariffversjon tar over ved midnatt
+    på datoen sin, og Home Assistant står ofte i måneder uten omstart. Uten
+    vakten ville en ny versjon med andre satser regnet videre uten at brukeren
+    ble spurt, og et varsel som ikke lenger gjaldt, ville blitt stående.
 
     Så lenge varselet står ubesvart regner entryet med katalogen. Å la brukeren
     bli stående på en utdatert sats mens vi venter på svar ville vært å
@@ -599,7 +604,7 @@ def _check_tariffmodus(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -
 
     # Katalogen sammenlignes slik den gjelder i dag. En tariffversjon som
     # først gjelder fra neste måned, er ikke det anlegget regner med nå.
-    tariff = tariff_ved(dso, norsk_tid(dt_util.now()).date()) if dso is not None else None
+    tariff = tariff_ved(dso, norsk_tid(naa or dt_util.now()).date()) if dso is not None else None
     uavklart = (
         les_tariffmodus(entry.data) == TARIFFMODUS_LEGACY
         and tariff is not None
@@ -857,10 +862,10 @@ def _sjekk_satsvakt(hass: HomeAssistant, naa: datetime | None = None) -> None:
     etter at satsene var utdaterte.
 
     `satser_utdatert` gjelder hele integrasjonen og reises av denne ene funksjonen,
-    som ser alle anlegg brukeren har påslått. Norgespris-varselet og varselet om
-    manglende sikringsvalg gjelder ett anlegg og har entry_id i id-en. Et
-    deaktivert anlegg regner ingenting og varsles ikke, se
-    `_anlegg_brukeren_har_paa`.
+    som ser alle anlegg brukeren har påslått. Norgespris-varselet, varselet om
+    manglende sikringsvalg og varselet om ubekreftet tariff gjelder ett anlegg og
+    har entry_id i id-en. Et deaktivert anlegg regner ingenting og varsles ikke,
+    se `_anlegg_brukeren_har_paa`.
     """
     aar = norsk_tid(naa or dt_util.now()).year
     entries = _anlegg_brukeren_har_paa(hass)
@@ -885,6 +890,9 @@ def _sjekk_satsvakt(hass: HomeAssistant, naa: datetime | None = None) -> None:
         # Fastleddet følger tariffversjonen for fakturamåneden, og den kan
         # bytte til sikringsbasert fastledd uten at noe starter på nytt.
         _check_sikringstrinn(hass, entry, naa)
+        # Energileddet sammenlignes med versjonen som gjelder i dag, og den
+        # bytter ved midnatt på datoen sin uten at noe starter på nytt.
+        _check_tariffmodus(hass, entry, naa)
 
 
 def _start_satsvakt(hass: HomeAssistant) -> None:

@@ -770,6 +770,36 @@ class TestTariffversjonValidering:
         assert any("Egendefinert" in f for f in feil_i_tariffversjoner(DSO_EGENDEFINERT, oppforing))
 
 
+class TestKontrollporten:
+    """En tariffversjon slik satsjobben skriver den, er rød til eieren har kontrollert den.
+
+    Jobben skriver kilden som fri-nettleie:<slug>@<sha> og aldri `kontrollert`.
+    Da er manglende kontrolldato den eneste feilen, og den er grunnen til at en
+    sats-PR er rød til noen har lest nettselskapets prisliste.
+    """
+
+    ROBOTKILDE = "fri-nettleie:bkk@42d18e8dc4bda4c38faf2ecff1ba6129c7712363"
+
+    def _som_jobben_skriver(self) -> dict[str, Any]:
+        oppforing = _syntetisk(
+            {"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35, "kilde": self.ROBOTKILDE}
+        )
+        del oppforing["tariffversjoner"][0]["kontrollert"]
+        return oppforing
+
+    def test_versjon_uten_kontrolldato_er_rod(self):
+        feil = feil_i_tariffversjoner("testnett", self._som_jobben_skriver())
+        assert len(feil) == 1, feil
+        assert "testnett 2027-01-01: kontrollert" in feil[0]
+
+    def test_versjon_med_kontrolldato_og_prisliste_er_gronn(self):
+        oppforing = self._som_jobben_skriver()
+        oppforing["tariffversjoner"][0].update(
+            kontrollert="2026-12-10", kilde="https://www.bkk.no/nettleiepriser/priser-privatkunder"
+        )
+        assert feil_i_tariffversjoner("testnett", oppforing) == []
+
+
 class TestInnholdIVersjonen:
     """Innholdskravene til toppnivået gjelder hver versjon, på syntetiske oppføringer."""
 

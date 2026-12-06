@@ -436,6 +436,19 @@ def test_ci_kjorer_hver_del_av_suiten_med_inventar_og_delbevis() -> None:
     assert artifact["with"]["overwrite"] is True, "Samme del må kunne kjøres på nytt"
 
 
+def test_delene_og_sammenslaaingen_bruker_samme_pinnede_verktoy() -> None:
+    """Sammenslåingen krever like verktøyversjoner, så ingen av jobbene kan hente nyeste."""
+    ci = yaml.safe_load(_les(CI))
+    for navn in ("UV_VERSION", "JUST_VERSION"):
+        assert re.fullmatch(r"\d+\.\d+\.\d+", ci["env"][navn]), f"{navn} må være en eksakt versjon"
+    for jobb in ("unit-plan", "unit-del", "test-unit"):
+        steg = ci["jobs"][jobb]["steps"]
+        (uv,) = [s for s in steg if "setup-uv@" in s.get("uses", "")]
+        (just,) = [s for s in steg if "setup-just@" in s.get("uses", "")]
+        assert uv["with"]["version"] == "${{ env.UV_VERSION }}", jobb
+        assert just["with"]["just-version"] == "${{ env.JUST_VERSION }}", jobb
+
+
 def test_ci_setter_delene_sammen_til_ett_bevis_for_kandidaten() -> None:
     ci = yaml.safe_load(_les(CI))
     samle = ci["jobs"]["test-unit"]

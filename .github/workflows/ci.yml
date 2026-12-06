@@ -31,6 +31,14 @@ on:
 #   v6.0.2 er ifølge Codecov selv «a copy of the v7.0.0 release», så bumpen er
 #   et rent navnebytte.
 
+# Delene av unit-suiten settes sammen til ett bevis, og sammenslåingen krever
+# like verktøyversjoner i alle delene. Uten en pinnet versjon henter hver jobb
+# nyeste uv og just, og en utgivelse mellom to matrisejobber ville felt
+# sammenslåingen uten feil i koden. Versjonene bumpes for hånd her.
+env:
+  UV_VERSION: "0.13.13"
+  JUST_VERSION: "1.59.0"
+
 jobs:
   test-e2e:
     name: Docker HA (current)
@@ -94,10 +102,13 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.1.0
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
 
       - name: Set up just
         uses: extractions/setup-just@v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
 
       - name: List delene
         id: plan
@@ -128,10 +139,13 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.1.0
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
 
       - name: Set up just
         uses: extractions/setup-just@v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
 
       - name: Run this part with coverage
         run: just test-evidence-shard "$SHARD" --cov=custom_components/stromkalkulator --cov-report=
@@ -174,10 +188,13 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.1.0
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
 
       - name: Set up just
         uses: extractions/setup-just@v4
+        with:
+          just-version: ${{ env.JUST_VERSION }}
 
       - name: Hent delbevisene fra denne kjøringen
         uses: actions/download-artifact@v4

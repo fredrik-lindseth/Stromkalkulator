@@ -12,7 +12,7 @@ under). Deretter tre ting mot HA:
 1. Filen på HA er byte-identisk med repoets.
 2. Hver entitet pakken refererer til finnes i state-maskinen.
 3. Hver test-sensor pakken definerer står i en grei tilstand, altså ikke FEIL,
-   SATS MANGLER, unavailable eller unknown.
+   SATS MANGLER, REGEL MANGLER, SENSOR MANGLER, unavailable eller unknown.
 
 Exit 0 hvis alt er grønt, 1 ellers.
 
@@ -82,7 +82,7 @@ REF_MONSTER = re.compile(
 )
 
 # Tilstander som ikke er en bestått test.
-DARLIGE_TILSTANDER = {"FEIL", "unavailable", "unknown", "SENSOR MANGLER", "SATS MANGLER"}
+DARLIGE_TILSTANDER = {"FEIL", "unavailable", "unknown", "SENSOR MANGLER", "SATS MANGLER", "REGEL MANGLER"}
 
 # Samlesensoren i pakken, som rapporterer "X/Y OK".
 SAMLESENSOR = "sensor.test_alle_tester_ok"

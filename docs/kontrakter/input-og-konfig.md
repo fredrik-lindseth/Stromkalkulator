@@ -230,7 +230,11 @@ Tre presiseringer:
 
 - `catalog` henter *alle* DSO-regler løpende, ikke bare energiledd. Perioder,
   kapasitetstrinn, fastledd-metode, helligdager og terskelregler leses fra
-  `dso.py` ved hver oppstart. Ingenting av det skal fryses på entryet.
+  `dso.py` ved hver oppstart. Ingenting av det skal fryses på entryet. Med
+  tariffversjoner slås energileddet og dag/natt-regelen opp på timens dato og
+  fastleddet på fakturamåneden ([avregning.md,
+  Fastledd](avregning.md#tariffen-for-fakturamåneden)). Det gjelder alle tre
+  modusene.
 - `legacy_unconfirmed` **regner med katalogen**. Det er dette som retter feilen
   fra 1.16.0-tiden. Modusen sier bare at det er ukjent om den lagrede satsen
   var brukerens vilje, og den lagrede satsen blir stående urørt på entryet til
@@ -245,7 +249,19 @@ Tre presiseringer:
 dato. `catalog` og `legacy_unconfirmed` regner hver time med tariffen som
 gjelder på timens lokale dato ([avregning.md C9](avregning.md#c9-nettselskapets-tariff-hører-til-intervallets-lokale-dato)).
 I `manual` gjelder brukerens dag- og nattsats for alle datoer, før og etter et
-bytte, mens dag/natt-regelen følger katalogens versjon på datoen.
+bytte, mens dag/natt-regelen følger katalogens versjon på datoen. Fastleddet
+følger versjonene for fakturamåneden i alle modusene, for `manual` overstyrer
+bare energileddet. Egendefinert har ingen versjoner.
+
+**Sikringsstørrelse.** Feltet vises når tariffen som gjelder i dag fakturerer
+etter sikring, eller når en kommende versjon gjør det, så valget kan tas før
+den tar over. Radene er fra den samme tariffen. Id-en som lagres på entryet,
+betyr samme rad i alle versjoner (valideringen i `test_dso_data_validation.py`
+krever det), og prisen hentes fra versjonen for fakturamåneden. Varselet
+`sikringstrinn_mangler` reises når en tariff i inneværende fakturamåned
+fakturerer etter sikring og valget ikke finnes i den. Det sjekkes ved oppstart
+og av den daglige vakten fem over midnatt, så en versjon som tar over mens Home
+Assistant kjører, gir varselet samme natt.
 
 **Sesong-DSO.** Har tariffen på datoen `energiledd_perioder`, gjelder
 periodene, også for `manual`. En fast dag- og nattsats gir ikke mening for et selskap som
@@ -420,6 +436,10 @@ trenger ingen egen regel.
 Historiske tall skrives ikke om. Et eksisterende Egendefinert-oppsett får et
 repair som åpner innstillingene, og det som alt ligger i forrige måned blir
 stående.
+
+Egendefinert har ingen tariffversjoner. Trinntabellen gjelder fra den er
+lagret, og fastleddet regnes av klokken for hele den forløpte delen av
+måneden. Datering i skjemaet ville ikke gitt riktigere tall.
 
 ## 10. Hva coordinatoren eksponerer for diagnostikken
 

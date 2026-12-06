@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -55,7 +56,7 @@ from .dso import (
     parse_kapasitetstrinn,
 )
 from .norgespris_avtale import CONF_NORGESPRIS_AVTALER, CONFIG_ENTRY_VERSION, norgespris_avtaler, norsk_tid
-from .tariff import tariff_ved
+from .tariff import Tariffoppslag, tariff_ved
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -670,7 +671,7 @@ def _check_delt_dso(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -> N
         ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
-def _check_sikringstrinn(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -> None:
+def _check_sikringstrinn(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | None = None) -> None:
     """Varsle hvis et sikringsbasert fastledd står uten gyldig valg.
 
     Alut og Netera fakturerer fastledd etter overbelastningsvernets størrelse,
@@ -680,14 +681,25 @@ def _check_sikringstrinn(hass: HomeAssistant, entry: StromkalkulatorConfigEntry)
     innstillingene (der feltet først dukker opp neste gang skjemaet åpnes).
     Kapasitetsledd-sensoren står som Ukjent i mellomtiden, framfor å vise et
     plausibelt gjettet beløp.
+
+    Sjekken kjøres ved oppstart og av den daglige vakten. En tariffversjon som
+    går over til sikringsbasert fastledd mens Home Assistant kjører, gir da
+    varselet samme natt, ikke først ved neste omstart.
     """
     issue_id = f"sikringstrinn_mangler_{entry.entry_id}"
     dso = DSO_LIST.get(entry.data.get(CONF_DSO, DEFAULT_DSO))
-    mangler = (
-        dso is not None
-        and hent_fastledd_metode(dso) == FASTLEDD_OV_TREFASE
-        and finn_sikringstrinn(dso, entry.data.get(CONF_SIKRINGSTRINN)) is None
-    )
+    mangler = False
+    if dso is not None:
+        # Valget slås opp i tariffversjonene for fakturamåneden, som
+        # fastleddet. Finnes ikke id-en i en av dem, er beløpet ukjent.
+        oppslag = Tariffoppslag(dso)
+        start = norsk_tid(naa or dt_util.now()).date().replace(day=1)
+        neste = (start + timedelta(days=32)).replace(day=1)
+        mangler = any(
+            hent_fastledd_metode(grunnlag) == FASTLEDD_OV_TREFASE
+            and finn_sikringstrinn(grunnlag, entry.data.get(CONF_SIKRINGSTRINN)) is None
+            for grunnlag in (oppslag.grunnlag_ved(segment.fra) for segment in oppslag.segmenter(start, neste))
+        )
     if mangler and dso is not None:
         ir.async_create_issue(
             hass,
@@ -845,9 +857,10 @@ def _sjekk_satsvakt(hass: HomeAssistant, naa: datetime | None = None) -> None:
     etter at satsene var utdaterte.
 
     `satser_utdatert` gjelder hele integrasjonen og reises av denne ene funksjonen,
-    som ser alle anlegg brukeren har påslått. Norgespris-varselet gjelder ett
-    anlegg og har entry_id i id-en. Et deaktivert anlegg regner ingenting og
-    varsles ikke, se `_anlegg_brukeren_har_paa`.
+    som ser alle anlegg brukeren har påslått. Norgespris-varselet og varselet om
+    manglende sikringsvalg gjelder ett anlegg og har entry_id i id-en. Et
+    deaktivert anlegg regner ingenting og varsles ikke, se
+    `_anlegg_brukeren_har_paa`.
     """
     aar = norsk_tid(naa or dt_util.now()).year
     entries = _anlegg_brukeren_har_paa(hass)
@@ -869,6 +882,9 @@ def _sjekk_satsvakt(hass: HomeAssistant, naa: datetime | None = None) -> None:
 
     for entry in entries:
         _sjekk_norgespris(hass, entry, aar)
+        # Fastleddet følger tariffversjonen for fakturamåneden, og den kan
+        # bytte til sikringsbasert fastledd uten at noe starter på nytt.
+        _check_sikringstrinn(hass, entry, naa)
 
 
 def _start_satsvakt(hass: HomeAssistant) -> None:

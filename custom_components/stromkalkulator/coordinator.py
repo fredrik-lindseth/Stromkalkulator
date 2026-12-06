@@ -7,6 +7,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.helpers import issue_registry as ir
@@ -79,7 +80,6 @@ from .const import (
     get_avgifter_inkl_mva_ved,
     get_enova_avgift_ved,
     get_forbruksavgift_ved,
-    get_mva_sats,
     get_mva_sats_ved,
     get_norgespris_eks_mva_ved,
     get_norgespris_inkl_mva_ved,
@@ -99,18 +99,23 @@ from .dso import (
     FASTLEDD_TRINNBASERTE,
     finn_sikringstrinn,
     grunnlag_i_lavere_trinn,
-    hent_fastledd_metode,
     hent_kapasitetstrinn,
     parse_kapasitetstrinn,
 )
 from .eksport import Eksportbok, Eksportsum
 from .fastledd import (
     FEM_VEKTET_ANTALL_TOPPER,
+    Fastleddsegment,
     Fastleddtariff,
+    Maanedsfastledd,
     fastledd_belop_ukjent,
     fastledd_for_grunnlag,
+    fastledd_for_maaned,
     fastledd_grunnlag,
-    fastledd_ukjent,
+    segmentandeler,
+    segmenter_fra_snapshot,
+    snapshot_med_segmenter,
+    snapshottariffer,
     ukestart,
     utenfor_kildegrense,
     vektet_kw,
@@ -138,7 +143,7 @@ from .kostnad import (
 )
 from .norgespris_avtale import har_norgespris_ved, norgespris_start_ved
 from .norgespris_etterberegning import Januargrunnlag, Kraftpost, januar, kraftdeler, med_avtale
-from .tariff import tariff_ved, versjonsdatoer
+from .tariff import Tariffoppslag
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -147,7 +152,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
     from .avregning import AvregnetIntervall
-    from .dso import DSOEntry, FastleddLineaer, KapasitetstrinnDict
+    from .dso import DSOEntry, KapasitetstrinnDict, KapasitetstrinnTuple
     from .tariff import Sesongperiode
     from .tariff import Tariff as Nettselskapstariff
 
@@ -217,6 +222,25 @@ def _tolv_maaneder_tilbake(dag: date) -> date:
         return dag.replace(year=aar)
     except ValueError:
         return dag.replace(year=aar, day=28)
+
+
+def _maanedsdatoer(maned: str) -> tuple[date, date]:
+    """Første dag i måneden `YYYY-MM` og første dag i måneden etter."""
+    start = date.fromisoformat(f"{maned}-01")
+    neste = date(start.year + 1, 1, 1) if start.month == 12 else date(start.year, start.month + 1, 1)
+    return start, neste
+
+
+def _katalogtrinn(grunnlag: Mapping[str, Any], boligtype: str) -> list[tuple[float, float]]:
+    """Trinntabellen for boligtypen som `(kW-grense, kr/mnd)`, med katalogens tall urørt.
+
+    Noen nettselskap (Barents Nett) skriver trinnene som `{"min", "max",
+    "pris"}`, og da er `max` grensen.
+    """
+    raa = hent_kapasitetstrinn(cast("DSOEntry", grunnlag), boligtype)
+    if raa and isinstance(raa[0], dict):
+        return [(trinn["max"], trinn["pris"]) for trinn in cast("list[KapasitetstrinnDict]", raa)]
+    return list(cast("list[KapasitetstrinnTuple]", raa))
 
 
 def _toppdato(nokkel: str, entry: WeeklyMaxEntry) -> date:
@@ -540,10 +564,11 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _manuell_dag_eks: object
     _manuell_natt_eks: object
     _tariffkalender: Tariffkalender
-    kapasitetstrinn: list[tuple[float, float]]
-    fastledd_metode: str
-    fastledd_lineaer: FastleddLineaer | None
-    fastledd_sesongfaktor: dict[int, float]
+    _tariffer: Tariffoppslag
+    _egne_trinn: list[tuple[float, float]] | None
+    _fastleddtariffer: dict[tuple[date | None, float], Fastleddtariff]
+    _fastleddsegmenter_for: tuple[str, tuple[Fastleddsegment, ...]] | None
+    _ukesmaks_trengs_for: tuple[date, str, bool] | None
     sikringstrinn_valg: str | None
     kapasitet_varsel_terskel: float
     _daily_max_power: dict[str, DailyMaxEntry]
@@ -616,7 +641,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         dso_id = entry.data.get(CONF_DSO, DEFAULT_DSO)
         self.dso = DSO_LIST.get(dso_id, DSO_LIST[DEFAULT_DSO])
         self._dso_id = dso_id
-        self._terskel_inkludert = self.dso.get("terskel_inkludert", True)
+        # Katalogen ligger fast mens integrasjonen kjører. Tariffene slås opp
+        # og normaliseres én gang her, ikke for hvert intervall i hver poll.
+        self._tariffer = Tariffoppslag(self.dso)
 
         # Get avgiftssone from config
         self.avgiftssone = entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
@@ -648,36 +675,26 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._manuell_dag_eks = entry.data.get(CONF_ENERGILEDD_DAG)
         self._manuell_natt_eks = entry.data.get(CONF_ENERGILEDD_NATT)
 
-        # Get kapasitetstrinn from DSO
-        # Normalize: some DSOs (e.g. Barents Nett) use dict format {"min", "max", "pris"}
-        # Convert to standard tuple format (kW_threshold, NOK_per_month)
-        raw_trinn = hent_kapasitetstrinn(self.dso, self.boligtype)
-        if raw_trinn and isinstance(raw_trinn[0], dict):
-            dict_trinn = cast("list[KapasitetstrinnDict]", raw_trinn)
-            self.kapasitetstrinn = [(entry["max"], entry["pris"]) for entry in dict_trinn]
-        else:
-            self.kapasitetstrinn = cast("list[tuple[float, float]]", raw_trinn)
-
         # Egendefinert har ingen prisliste, så trinnene er brukerens egne eller
         # ingen. En ulesbar tabell behandles som ingen: config-flowen avviser
         # den, og et entry som likevel bærer en (håndredigert .storage) skal gi
-        # ukjent fastledd, ikke halve trinn.
+        # ukjent fastledd, ikke halve trinn. Alle andre leser trinnene fra
+        # tariffversjonen for fakturamåneden (`_fastleddtariff_ved`).
+        self._egne_trinn = None
         egne_trinn = entry.data.get(CONF_EGENDEFINERT_KAPASITETSTRINN)
         if egne_trinn and dso_id == DSO_EGENDEFINERT:
             try:
-                self.kapasitetstrinn = parse_kapasitetstrinn(str(egne_trinn))
+                self._egne_trinn = parse_kapasitetstrinn(str(egne_trinn))
             except ValueError:
                 _LOGGER.warning(
                     "Kunne ikke lese egendefinerte kapasitetstrinn (%s). Fastleddet står som ukjent.",
                     egne_trinn,
                 )
-                self.kapasitetstrinn = []
+                self._egne_trinn = []
+        self._fastleddtariffer = {}
+        self._fastleddsegmenter_for = None
+        self._ukesmaks_trengs_for = None
 
-        # Fastledd-metode. Nettselskap uten `fastledd_metode` bruker NVE-modellen
-        # (snitt av tre døgnmakser) og er upåvirket av alt under.
-        self.fastledd_metode = hent_fastledd_metode(self.dso)
-        self.fastledd_lineaer = self.dso.get("fastledd_lineaer")
-        self.fastledd_sesongfaktor = self.dso.get("fastledd_sesongfaktor", {})
         # Sikringsstørrelse er brukerdata og kan ikke leses av effektsensoren.
         # Tom verdi holdes som None, slik at manglende valg blir synlig i stedet
         # for å bli tolket som det billigste trinnet.
@@ -817,10 +834,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # samme selv ved siden av. Dag/natt-regelen følger tariffversjonen på
         # intervallets lokale dato.
         self._tariffkalender = Tariffkalender(
-            grunnregel=_tariffregel(tariff_ved(self.dso, date.min)),
-            bytter=tuple(
-                (dato, _tariffregel(tariff_ved(self.dso, dato))) for dato in versjonsdatoer(self.dso)
-            ),
+            grunnregel=_tariffregel(self._tariffer.ved(date.min)),
+            bytter=tuple((dato, _tariffregel(self._tariffer.ved(dato))) for dato in self._tariffer.datoer),
         )
         self._bok = self._ny_bok()
         self._januargrunnlag = Januargrunnlag()
@@ -908,9 +923,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
         return max(verdi, 0.0)
 
-    def _avg_in_lower_tier(self, avg_power: float, threshold: float) -> bool:
+    def _avg_in_lower_tier(self, avg_power: float, threshold: float, terskel_inkludert: bool) -> bool:
         """Om avg_power hører til trinnet under denne terskelen."""
-        return grunnlag_i_lavere_trinn(avg_power, threshold, self._terskel_inkludert)
+        return grunnlag_i_lavere_trinn(avg_power, threshold, terskel_inkludert)
 
     def _read_price_sensor(self, rolle: str) -> float | None:
         """Prisen i NOK/kWh for en prisrolle, eller None når den uteble.
@@ -1425,24 +1440,94 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         forrige = self._eksportbok.maaned(forrige_maned) if forrige_maned else Eksportsum()
         return self._eksportbok.maaned(self._current_month), forrige
 
+    def _fastleddtariff_ved(self, dato: date) -> Fastleddtariff:
+        """Fastleddtariffen på en lokal dato: katalogversjonen, brukerens valg og mva.
+
+        Metoden og flaggene med standardverdi kommer fra den normaliserte
+        tariffen, så standardverdiene står bare i tariff.py. Tallene leses fra
+        katalogen slik de står, så et trinn på 155 kroner fortsatt er 155 og
+        ikke 155.0 i sensoren og i lagringen; et tall som mangler, er bare
+        fraværende og har ingen standard. Mva slås opp på datoen, som
+        energileddet og de nasjonale avgiftene. Tariffen holdes per versjon og
+        mva-sats, for den spørres etter flere ganger i hver poll.
+        """
+        mva = get_mva_sats_ved(self.avgiftssone, dato)
+        nokkel = (self._tariffer.gjelder_fra(dato), mva)
+        tariff = self._fastleddtariffer.get(nokkel)
+        if tariff is None:
+            grunnlag = self._tariffer.grunnlag_ved(dato)
+            normalisert = self._tariffer.ved(dato)
+            tariff = Fastleddtariff(
+                metode=normalisert.fastledd_metode,
+                mva_sats=mva,
+                trinn=tuple(
+                    self._egne_trinn
+                    if self._egne_trinn is not None
+                    else _katalogtrinn(grunnlag, self.boligtype)
+                ),
+                terskel_inkludert=normalisert.terskel_inkludert,
+                kildegrense_kw=grunnlag.get("kjent_fastledd_maks_kw"),
+                kildegrense_inkludert=normalisert.kildegrense_inkludert,
+                lineaer=grunnlag.get("fastledd_lineaer") or None,
+                sesongfaktor=grunnlag.get("fastledd_sesongfaktor") or {},
+                # Id-en betyr det samme i alle versjoner, men raden og prisen
+                # er versjonens. Finnes den ikke der, er beløpet ukjent.
+                sikringstrinn=finn_sikringstrinn(grunnlag, self.sikringstrinn_valg),
+            )
+            self._fastleddtariffer[nokkel] = tariff
+        return tariff
+
+    def _fastleddsegmenter(self, maned: str) -> tuple[Fastleddsegment, ...]:
+        """Fastleddtariffene i fakturamåneden `YYYY-MM`, ett segment per versjon.
+
+        En versjon fra den 1. gjelder hele måneden, og det er normaltilfellet.
+        Ett segment gir samme regnestykke som før versjonene fantes.
+        """
+        lagret = self._fastleddsegmenter_for
+        if lagret is not None and lagret[0] == maned:
+            return lagret[1]
+        segmenter = tuple(
+            Fastleddsegment(fra=segment.fra, til=segment.til, tariff=self._fastleddtariff_ved(segment.fra))
+            for segment in self._tariffer.segmenter(*_maanedsdatoer(maned))
+        )
+        self._fastleddsegmenter_for = (maned, segmenter)
+        return segmenter
+
+    def _fastledd_dato(self) -> date:
+        """Dagen i fakturamåneden visningen av fastleddet gjelder.
+
+        I dag, så lenge coordinatoren står i måneden. Under månedsskiftet står
+        den ennå i måneden som lukkes, og da er det den månedens siste dag.
+        """
+        start, neste = _maanedsdatoer(self._current_month)
+        return min(max(self._idag(), start), neste - timedelta(days=1))
+
     def _fastleddtariff(self) -> Fastleddtariff:
-        """Tariffen inneværende måned regnes med. Bygges per kall fra feltene."""
-        return Fastleddtariff(
-            metode=self.fastledd_metode,
-            mva_sats=get_mva_sats(self.avgiftssone),
-            trinn=tuple(self.kapasitetstrinn),
-            terskel_inkludert=self._terskel_inkludert,
-            kildegrense_kw=self.dso.get("kjent_fastledd_maks_kw"),
-            kildegrense_inkludert=self.dso.get("kjent_fastledd_maks_kw_inkludert", True),
-            lineaer=self.fastledd_lineaer,
-            sesongfaktor=self.fastledd_sesongfaktor,
-            sikringstrinn=finn_sikringstrinn(self.dso, self.sikringstrinn_valg),
+        """Tariffen trinnvisningen bruker: segmentet som gjelder i dag."""
+        return self._fastleddtariff_ved(self._fastledd_dato())
+
+    @property
+    def fastledd_metode(self) -> str:
+        """Fastledd-metoden i tariffen som gjelder i dag."""
+        return self._fastleddtariff().metode
+
+    @property
+    def kapasitetstrinn(self) -> list[KapasitetstrinnTuple]:
+        """Trinntabellen i tariffen som gjelder i dag, for visning og diagnostikk."""
+        return list(self._fastleddtariff().trinn)
+
+    def _maanedens_fastledd(self) -> Maanedsfastledd:
+        """Inneværende måneds fastledd over alle tariffsegmentene i måneden."""
+        return fastledd_for_maaned(
+            self._fastleddsegmenter(self._current_month),
+            (e.kw for e in self._daily_max_power.values()),
+            ((e.kw, e.dato) for e in self._weekly_max_power.values()),
         )
 
     def _fastledd_snapshot(self, daily_max: dict[str, DailyMaxEntry]) -> dict[str, Any]:
-        """Frys beregningsgrunnlag og satser uten å flytte den aktive måneden."""
+        """Frys beregningsgrunnlag og tariffsegmenter uten å flytte den aktive måneden."""
         return {
-            **self._fastleddtariff().til_snapshot(),
+            **snapshot_med_segmenter(self._fastleddsegmenter(self._current_month)),
             "daily_max": self._serialize_daily_max(daily_max),
             "weekly_max": self._serialize_weekly_max(self._weekly_max_power),
         }
@@ -1477,6 +1562,45 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             tariff = Fastleddtariff.fra_snapshot(snapshot)
             self._previous_month_toppgrunnlag = self._toppgrunnlag(tariff, daily, weekly)
             self._previous_month_fastledd_grunnlag_kw = self._grunnlag_kw(tariff, daily, weekly)
+
+    def _lukkede_fastleddsegmenter(self) -> list[dict[str, Any]] | None:
+        """Tariffsegmentene i forrige måneds fastledd, når tariffen byttet i måneden.
+
+        None for en måned med én tariff og for et snapshot fra før segmentene
+        fantes. Ellers ett element per segment med periode (`til` er dagen
+        etter siste dag), dager, andel av måneden, metode, effektgrunnlag
+        (None for OV_TREFASE), trinnteksten og segmentets beløp i kr/mnd (None
+        når det er ukjent). Regnet med samme regel og samme topper som det
+        arkiverte beløpet, så fakturarapporten kan vise hvordan det er delt.
+        """
+        snapshot = self._previous_month_fastledd_snapshot
+        if snapshot is None or len(snapshot.get("segmenter") or ()) < 2:
+            return None
+        maanedsstart = _maanedsdatoer(self._current_month)[0]
+        segmenter = segmenter_fra_snapshot(
+            snapshot, (maanedsstart - timedelta(days=1)).replace(day=1), maanedsstart
+        )
+        doegnmaks = [e.kw for e in self._validate_daily_max_power(snapshot.get("daily_max", {})).values()]
+        uker = [
+            (e.kw, e.dato) for e in self._validate_weekly_max_power(snapshot.get("weekly_max", {})).values()
+        ]
+        rader = []
+        for segment, andel in zip(segmenter, segmentandeler(segmenter), strict=True):
+            grunnlag = fastledd_grunnlag(segment.tariff, doegnmaks, uker)
+            kr_mnd, _, trinn = fastledd_for_grunnlag(segment.tariff, grunnlag)
+            rader.append(
+                {
+                    "fra": segment.fra.isoformat(),
+                    "til": segment.til.isoformat(),
+                    "dager": segment.dager,
+                    "andel": andel,
+                    "metode": segment.tariff.metode,
+                    "grunnlag_kw": None if segment.tariff.metode == FASTLEDD_OV_TREFASE else grunnlag,
+                    "trinn": trinn,
+                    "kr_mnd": None if fastledd_belop_ukjent(segment.tariff, grunnlag) else kr_mnd,
+                }
+            )
+        return rader
 
     @staticmethod
     def _grunnlag_kw(
@@ -1523,11 +1647,12 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         topper = sorted(daily.items(), key=lambda par: par[1].kw, reverse=True)[:antall]
         return [{"dato": dato, "time": e.hour, "kw": e.kw} for dato, e in topper]
 
-    def _sikringsrad(self) -> dict[str, Any] | None:
+    @staticmethod
+    def _sikringsrad(tariff: Fastleddtariff) -> dict[str, Any] | None:
         """Den valgte sikringsraden som fastleddet ble slått opp på, eller None."""
-        if self.fastledd_metode != FASTLEDD_OV_TREFASE:
+        if tariff.metode != FASTLEDD_OV_TREFASE:
             return None
-        valgt = finn_sikringstrinn(self.dso, self.sikringstrinn_valg)
+        valgt = tariff.sikringstrinn
         if valgt is None:
             return None
         nummer, trinn = valgt
@@ -1622,18 +1747,29 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         daily: dict[str, DailyMaxEntry],
         weekly: dict[str, WeeklyMaxEntry],
     ) -> tuple[float, str]:
-        """Historisk fastledd, regnet med den lukkede månedens tariffvalg."""
-        tariff = Fastleddtariff.fra_snapshot(snapshot)
-        if tariff.metode == FASTLEDD_OV_TREFASE:
+        """Historisk fastledd, regnet med tariffsegmentene måneden ble lukket med.
+
+        Katalogen leses ikke her. En tariffversjon som er lagt inn eller endret
+        etter at måneden ble lukket, regner ikke måneden om. Månedens datoer
+        trengs bare for et snapshot fra før segmentene fantes, og tas da som
+        måneden før den coordinatoren står i. Med ett segment er andelen 1, så
+        datoene endrer ikke beløpet, heller ikke etter flere måneders nedetid.
+        """
+        maanedsstart = _maanedsdatoer(self._current_month)[0]
+        lukket_start = (maanedsstart - timedelta(days=1)).replace(day=1)
+        segmenter = segmenter_fra_snapshot(snapshot, lukket_start, maanedsstart)
+        if all(segment.tariff.metode == FASTLEDD_OV_TREFASE for segment in segmenter):
             # Sikringstrinn påvirkes ikke av en forsinket effektmåling.
             return self._previous_month_kapasitetsledd, self._previous_month_kapasitetstrinn
-        grunnlag = fastledd_grunnlag(
-            tariff, (e.kw for e in daily.values()), ((e.kw, e.dato) for e in weekly.values())
-        )
-        if fastledd_ukjent(tariff, grunnlag):
+        doegnmaks = [e.kw for e in daily.values()]
+        uker = [(e.kw, e.dato) for e in weekly.values()]
+        maaned = fastledd_for_maaned(segmenter, doegnmaks, uker)
+        if maaned.belop_ukjent:
             self._previous_month_fastledd_grunnlag_bekreftet = False
-        belop, _, beskrivelse = fastledd_for_grunnlag(tariff, grunnlag)
-        return belop, beskrivelse
+        # Trinnteksten er tariffens ved månedens slutt, som ved lukkingen.
+        siste = segmenter[-1].tariff
+        _, _, beskrivelse = fastledd_for_grunnlag(siste, fastledd_grunnlag(siste, doegnmaks, uker))
+        return maaned.belop, beskrivelse
 
     def _legg_til_kroner(self, diff: Kroner, dato: str) -> None:
         """Legg en differanse inn i månedens og dagens bøker."""
@@ -2042,14 +2178,22 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # siste: `_oppdater_timesmaks` kjører inne i bokføringen, før boken
             # arkiverer måneden.
 
-            # Compute kapasitetsledd for previous month before reset
+            # Compute kapasitetsledd for previous month before reset. Beløpet
+            # regnes over månedens tariffsegmenter; metoden, toppene og
+            # trinnteksten er tariffens ved månedens slutt.
             prev_top_3 = self._get_top_3_days()
             self._previous_month_top_3 = prev_top_3
             self._previous_month_fastledd_snapshot = self._fastledd_snapshot(self._daily_max_power)
-            grunnlag = self._fastledd_grunnlag()
-            belop_ukjent = self._fastledd_belop_ukjent(grunnlag)
+            segmenter = self._fastleddsegmenter(self._current_month)
+            maaned = self._maanedens_fastledd()
+            belop_ukjent = maaned.belop_ukjent
             self._previous_month_fastledd_grunnlag_bekreftet = not belop_ukjent
-            tariff = self._fastleddtariff()
+            tariff = segmenter[-1].tariff
+            grunnlag = fastledd_grunnlag(
+                tariff,
+                (e.kw for e in self._daily_max_power.values()),
+                ((e.kw, e.dato) for e in self._weekly_max_power.values()),
+            )
             self._previous_month_fastledd_metode = tariff.metode
             self._previous_month_fastledd_grunnlag_kw = (
                 None if tariff.metode == FASTLEDD_OV_TREFASE else grunnlag
@@ -2057,7 +2201,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._previous_month_toppgrunnlag = self._toppgrunnlag(
                 tariff, self._daily_max_power, self._weekly_max_power
             )
-            self._previous_month_sikringstrinn = self._sikringsrad()
+            self._previous_month_sikringstrinn = self._sikringsrad(tariff)
             self._previous_month_satser = self._maanedens_satser(self._current_month)
             # Coordinatoren står fortsatt i måneden som lukkes. Boken kan ha
             # arkivert den allerede eller føre den ennå, og summen er den samme.
@@ -2065,12 +2209,14 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # TRE_DØGNMAX_MND, MND_MAX og UKJENT leser bare inneværende måned, så
             # uten målinger finnes det ikke noe grunnlag å arkivere. OV_TREFASE og
             # FEM_VEKTET_ÅR har et beløp uansett (sikringsstørrelse, grunnbeløp).
-            if not prev_top_3 and self.fastledd_metode in FASTLEDD_TRINNBASERTE:
+            if not prev_top_3 and all(
+                segment.tariff.metode in FASTLEDD_TRINNBASERTE for segment in segmenter
+            ):
                 self._previous_month_kapasitetsledd = 0
                 self._previous_month_kapasitetstrinn = ""
             else:
-                prev_kap, _, prev_trinn = self._get_kapasitetsledd(grunnlag)
-                self._previous_month_kapasitetsledd = prev_kap
+                _, _, prev_trinn = fastledd_for_grunnlag(tariff, grunnlag)
+                self._previous_month_kapasitetsledd = maaned.belop
                 self._previous_month_kapasitetstrinn = prev_trinn
 
             # Måneden som lukkes fakturerer sluttrinnet for hele måneden, ikke
@@ -2325,27 +2471,35 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Effektgrunnlaget nettselskapets fastledd-metode bruker. Sammenfaller med
         # snittet av topp-3 for NVE-modellen, men ikke for de fem som avviker.
         # Regnes én gang per poll; alt under som trenger grunnlaget får det herfra.
+        # Grunnlaget og trinnet er segmentet som gjelder i dag. Beløpet er
+        # månedens, regnet over alle tariffsegmentene i fakturamåneden.
+        fastleddtariff = self._fastleddtariff()
         fastledd_grunnlag_kw = self._fastledd_grunnlag()
 
         # Calculate capacity tier
-        kapasitetsledd, trinn_nummer, trinn_intervall = self._get_kapasitetsledd(fastledd_grunnlag_kw)
-        fastledd_ukjent_naa = self._fastledd_ukjent(fastledd_grunnlag_kw)
-        fastledd_maaned = None if self._fastledd_belop_ukjent(fastledd_grunnlag_kw) else kapasitetsledd
+        pris_i_dag, trinn_nummer, trinn_intervall = fastledd_for_grunnlag(
+            fastleddtariff, fastledd_grunnlag_kw
+        )
+        maanedens_fastledd = self._maanedens_fastledd()
+        kapasitetsledd = maanedens_fastledd.belop
+        fastledd_ukjent_naa = maanedens_fastledd.ukjent
+        fastledd_maaned = None if maanedens_fastledd.belop_ukjent else kapasitetsledd
 
         # Calculate margin to next tier. Bare meningsfullt der trinnet følger målt
         # effekt: sikringsbasert og lineært fastledd endrer seg ikke med forbruket.
         margin_neste_trinn = 0.0
-        neste_trinn_pris = kapasitetsledd
-        if self.fastledd_metode in FASTLEDD_TRINNBASERTE:
-            for i, (threshold, _price) in enumerate(self.kapasitetstrinn):
-                if self._avg_in_lower_tier(fastledd_grunnlag_kw, threshold):
-                    if i + 1 < len(self.kapasitetstrinn):
+        neste_trinn_pris = pris_i_dag
+        if fastleddtariff.metode in FASTLEDD_TRINNBASERTE:
+            trinn = fastleddtariff.trinn
+            for i, (threshold, _price) in enumerate(trinn):
+                if self._avg_in_lower_tier(fastledd_grunnlag_kw, threshold, fastleddtariff.terskel_inkludert):
+                    if i + 1 < len(trinn):
                         margin_neste_trinn = round(threshold - fastledd_grunnlag_kw, 2)
-                        neste_trinn_pris = self.kapasitetstrinn[i + 1][1]
+                        neste_trinn_pris = trinn[i + 1][1]
                     break
 
         # If in the highest tier (no next tier), don't warn
-        if margin_neste_trinn == 0.0 and neste_trinn_pris == kapasitetsledd:
+        if margin_neste_trinn == 0.0 and neste_trinn_pris == pris_i_dag:
             kapasitet_varsel = False
         else:
             kapasitet_varsel = margin_neste_trinn < self.kapasitet_varsel_terskel
@@ -2640,6 +2794,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "previous_month_datakvalitet": (
                 dict(self._previous_month_datakvalitet) if self._previous_month_datakvalitet else None
             ),
+            "previous_month_fastledd_segmenter": self._lukkede_fastleddsegmenter(),
             "stromstotte_tak_naadd": kw["stromstotte_max"] == 0
             or kw["monthly_total_kwh"] >= kw["stromstotte_max"],
             "norgespris_over_tak": kw["norgespris_over_tak"],
@@ -2727,8 +2882,23 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @property
     def _trenger_ukesmaks(self) -> bool:
-        """Om nettselskapet avregner ukestopper over et rullerende år."""
-        return self.fastledd_metode == FASTLEDD_FEM_VEKTET_AR
+        """Om nettselskapet avregner ukestopper over et rullerende år, nå eller snart.
+
+        Ukestoppene samles fra fakturamånedens første dag, og også når en
+        versjon som begynner innen tolv måneder bruker FEM_VEKTET_ÅR. Den
+        versjonens første faktura ser tolv måneder bakover, og topper som
+        ikke ble samlet da, kan ikke hentes inn i ettertid. 72 av 73 brukere
+        lagrer ellers data ingen leser.
+        """
+        idag = self._idag()
+        lagret = self._ukesmaks_trengs_for
+        if lagret is not None and lagret[:2] == (idag, self._current_month):
+            return lagret[2]
+        fra = min(_maanedsdatoer(self._current_month)[0], idag)
+        datoer = [fra, *(d for d in self._tariffer.datoer if fra < d and _tolv_maaneder_tilbake(d) <= idag)]
+        trengs = any(self._fastleddtariff_ved(dato).metode == FASTLEDD_FEM_VEKTET_AR for dato in datoer)
+        self._ukesmaks_trengs_for = (idag, self._current_month, trengs)
+        return trengs
 
     def _registrer_timesmaks(self, dato: str, kwh: float, hour: int | None) -> bool:
         """Bokfør en fullført times snitteffekt. True hvis noe ble endret.
@@ -2784,31 +2954,30 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             del self._weekly_max_power[nokkel]
         return bool(utgaatt)
 
-    def _fastledd_grunnlag(self) -> float:
-        """Effektverdien i kW fastleddet for inneværende måned slås opp med."""
+    def _fastledd_grunnlag(self, tariff: Fastleddtariff | None = None) -> float:
+        """Effektverdien i kW fastleddet slås opp med, etter metoden i tariffen.
+
+        Uten tariff er det tariffen som gjelder i dag.
+        """
         return fastledd_grunnlag(
-            self._fastleddtariff(),
+            self._fastleddtariff() if tariff is None else tariff,
             (e.kw for e in self._daily_max_power.values()),
             ((e.kw, e.dato) for e in self._weekly_max_power.values()),
         )
 
-    def _fastledd_ukjent(self, grunnlag_kw: float | None = None) -> bool:
+    def _fastledd_ukjent(self) -> bool:
         """Om inneværende måneds fastledd er ukjent fordi ingen kjenner trinnene."""
-        grunnlag = self._fastledd_grunnlag() if grunnlag_kw is None else grunnlag_kw
-        return fastledd_ukjent(self._fastleddtariff(), grunnlag)
-
-    def _fastledd_belop_ukjent(self, grunnlag_kw: float) -> bool:
-        """Om månedens fastleddbeløp er ukjent, av trinnene eller sikringsvalget."""
-        return fastledd_belop_ukjent(self._fastleddtariff(), grunnlag_kw)
+        return self._maanedens_fastledd().ukjent
 
     def _mangler_sikringsvalg(self) -> bool:
-        """Om et sikringsbasert fastledd står uten gyldig brukervalg."""
-        if self.fastledd_metode != FASTLEDD_OV_TREFASE:
-            return False
-        return finn_sikringstrinn(self.dso, self.sikringstrinn_valg) is None
+        """Om et sikringsbasert fastledd i fakturamåneden står uten gyldig brukervalg."""
+        return any(
+            segment.tariff.metode == FASTLEDD_OV_TREFASE and segment.tariff.sikringstrinn is None
+            for segment in self._fastleddsegmenter(self._current_month)
+        )
 
     def _get_kapasitetsledd(self, grunnlag_kw: float) -> tuple[float, int | None, str]:
-        """Fastledd i kr/mnd for et effektgrunnlag: (pris, trinnummer, beskrivelse)."""
+        """Fastledd i kr/mnd for et effektgrunnlag i dagens tariff: (pris, trinnummer, beskrivelse)."""
         return fastledd_for_grunnlag(self._fastleddtariff(), grunnlag_kw)
 
     # -- tariffen på en dato ------------------------------------------------
@@ -2819,7 +2988,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _tariff_ved(self, dato: date) -> Nettselskapstariff:
         """Nettselskapets tariff på den lokale datoen, fra katalogens versjoner."""
-        return tariff_ved(self.dso, dato)
+        return self._tariffer.ved(dato)
 
     def _grunnsatser_eks(self, tariff: Nettselskapstariff) -> tuple[float, float]:
         """Dag- og nattsats uten avgifter når ingen sesongperiode styrer.
@@ -2880,22 +3049,36 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _tariff_gjelder_fra(self, dato: date) -> date | None:
         """Datoen tariffversjonen på `dato` tok over, eller None for grunntariffen."""
-        return max((bytte for bytte in versjonsdatoer(self.dso) if bytte <= dato), default=None)
+        return self._tariffer.gjelder_fra(dato)
 
     def _neste_tariff(self, dato: date) -> dict[str, Any] | None:
-        """Neste tariffversjon etter `dato` med satsene den gir, eller None.
+        """Neste tariffversjon etter `dato`, med det brukeren vil merke, eller None.
 
         Satsene er de avregningen vil bruke fra den datoen, inkl. avgifter og
         mva for den datoen, så manual og sesongperioder virker som ellers.
+        Dagvinduet er med, for et nytt vindu flytter timer mellom dag og natt
+        selv om satsene står. Fastleddet er beløpet den nye tariffen gir for
+        månedens effekttopper så langt, og None der det ikke er kjent.
         """
-        neste = min((bytte for bytte in versjonsdatoer(self.dso) if bytte > dato), default=None)
+        neste = self._tariffer.neste_bytte(dato)
         if neste is None:
             return None
         dag, natt = self._energiledd_inkl_ved(neste)
+        tariff = self._tariffer.ved(neste)
+        fastleddtariff = self._fastleddtariff_ved(neste)
+        maaned = fastledd_for_maaned(
+            (Fastleddsegment(fra=neste, til=neste + timedelta(days=1), tariff=fastleddtariff),),
+            (e.kw for e in self._daily_max_power.values()),
+            ((e.kw, e.dato) for e in self._weekly_max_power.values()),
+        )
         return {
             "gyldig_fra": neste.isoformat(),
             "energiledd_dag": round(dag, 4),
             "energiledd_natt": round(natt, 4),
+            "dag_start_time": tariff.dag_start_time,
+            "dag_slutt_time": tariff.dag_slutt_time,
+            "fastledd_metode": fastleddtariff.metode,
+            "fastledd": None if maaned.belop_ukjent else round(maaned.belop, 2),
         }
 
     def _serialize_perioder(self, now: datetime) -> list[dict[str, Any]] | None:
@@ -3180,11 +3363,11 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # en bekreftet fakturapris bare fordi ingen ny hale kommer.
                 # Uten snapshot er dagens grense det beste som finnes.
                 snapshot = self._previous_month_fastledd_snapshot
-                lukket = Fastleddtariff.fra_snapshot(snapshot) if snapshot else self._fastleddtariff()
-                lukket_grunnlag = fastledd_grunnlag(
-                    lukket, (e.kw for e in self._previous_month_top_3.values()), ()
-                )
-                if utenfor_kildegrense(lukket, lukket_grunnlag):
+                lukkede = snapshottariffer(snapshot) if snapshot else (self._fastleddtariff(),)
+                topper = [e.kw for e in self._previous_month_top_3.values()]
+                if any(
+                    utenfor_kildegrense(lukket, fastledd_grunnlag(lukket, topper, ())) for lukket in lukkede
+                ):
                     self._previous_month_fastledd_grunnlag_bekreftet = False
                 self._previous_month_name = data.get("previous_month_name")
                 self._previous_month_norgespris_diff = self._validate_float(
@@ -3551,61 +3734,99 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return {k: {"kw": v.kw, "dato": v.dato, "hour": v.hour} for k, v in data.items()}
 
     def _les_fastledd_snapshot(self, raw: object) -> dict[str, Any] | None:
-        """Les valgfri historikk; eldre lagring og skadde felt er ikke et grunnlag."""
+        """Les valgfri historikk; eldre lagring og skadde felt er ikke et grunnlag.
+
+        Et snapshot fra før segmentene fantes har bare toppnivået, og leses som
+        før. Har det segmenter, må hvert av dem være en gyldig tariff med `fra`
+        før `til`, og hvert segment må begynne der det forrige slutter. At det
+        første begynner den 1. og det siste slutter ved neste månedsstart,
+        sjekkes ikke. Et skadet segment gjør hele snapshotet uleselig, for
+        toppnivået alene er bare tariffen ved månedens slutt og ville gitt feil
+        beløp i stillhet.
+        """
         if not isinstance(raw, dict):
             return None
         try:
-            snapshot = dict(raw)
-            if snapshot["metode"] not in FASTLEDD_METODER:
+            snapshot = self._les_snapshottariff(raw)
+            if snapshot is None:
                 return None
-            snapshot["trinn"] = [
-                [None if kw is None else float(kw), float(kr)] for kw, kr in snapshot["trinn"]
-            ]
-            if any(
-                (kw is not None and (not math.isfinite(kw) or kw <= 0)) or not math.isfinite(kr) or kr < 0
-                for kw, kr in snapshot["trinn"]
-            ):
-                return None
-            snapshot["mva_sats"] = float(snapshot["mva_sats"])
-            kildegrense = snapshot.get("kjent_fastledd_maks_kw", self.dso.get("kjent_fastledd_maks_kw"))
-            if kildegrense is not None:
-                kildegrense = float(kildegrense)
-                if not math.isfinite(kildegrense) or kildegrense <= 0:
+            if "segmenter" in raw:
+                segmenter = [self._les_snapshottariff(segment) for segment in raw["segmenter"]]
+                if not segmenter or any(segment is None for segment in segmenter):
                     return None
-            snapshot["kjent_fastledd_maks_kw"] = kildegrense
-            inkludert = snapshot.get(
-                "kjent_fastledd_maks_kw_inkludert", self.dso.get("kjent_fastledd_maks_kw_inkludert", True)
-            )
-            if not isinstance(inkludert, bool):
-                return None
-            snapshot["kjent_fastledd_maks_kw_inkludert"] = inkludert
-            if not math.isfinite(snapshot["mva_sats"]) or snapshot["mva_sats"] < 0:
-                return None
-            snapshot["terskel_inkludert"] = bool(snapshot["terskel_inkludert"])
-            lineaer = snapshot.get("lineaer")
-            if lineaer is not None:
-                snapshot["lineaer"] = {
-                    key: float(lineaer[key]) for key in ("grunnbelop_aar_eks_mva", "sats_kw_aar_eks_mva")
-                }
-                if any(not math.isfinite(v) or v < 0 for v in snapshot["lineaer"].values()):
+                datoer = [
+                    (date.fromisoformat(str(segment["fra"])), date.fromisoformat(str(segment["til"])))
+                    for segment in cast("list[dict[str, Any]]", segmenter)
+                ]
+                if any(fra >= til for fra, til in datoer) or any(
+                    forrige[1] != neste[0] for forrige, neste in pairwise(datoer)
+                ):
                     return None
-            snapshot["sesongfaktor"] = {
-                str(int(key)): float(value) for key, value in snapshot.get("sesongfaktor", {}).items()
-            }
-            if any(
-                not 1 <= int(k) <= 12 or not math.isfinite(v) or v < 0
-                for k, v in snapshot["sesongfaktor"].items()
-            ):
-                return None
+                for segment, (fra, til) in zip(cast("list[dict[str, Any]]", segmenter), datoer, strict=True):
+                    segment["fra"], segment["til"] = fra.isoformat(), til.isoformat()
+                snapshot["segmenter"] = segmenter
             snapshot["daily_max"] = self._serialize_daily_max(
-                self._validate_daily_max_power(snapshot.get("daily_max", {}))
+                self._validate_daily_max_power(raw.get("daily_max", {}))
             )
-            weekly = self._validate_weekly_max_power(snapshot.get("weekly_max", {}))
+            weekly = self._validate_weekly_max_power(raw.get("weekly_max", {}))
             snapshot["weekly_max"] = self._serialize_weekly_max(weekly)
             return snapshot
         except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
             _LOGGER.warning("Uleselig historisk fastledd-grunnlag; bruker tilgjengelig eldre historikk")
             return None
+
+    def _les_snapshottariff(self, raw: Mapping[str, Any]) -> dict[str, Any] | None:
+        """Én tariff i et snapshot, validert. None når den ikke kan brukes.
+
+        Kaster for et felt som ikke har riktig type, og kalleren fanger det.
+        """
+        snapshot = dict(raw)
+        if snapshot["metode"] not in FASTLEDD_METODER:
+            return None
+        snapshot["trinn"] = [[None if kw is None else float(kw), float(kr)] for kw, kr in snapshot["trinn"]]
+        if any(
+            (kw is not None and (not math.isfinite(kw) or kw <= 0)) or not math.isfinite(kr) or kr < 0
+            for kw, kr in snapshot["trinn"]
+        ):
+            return None
+        snapshot["mva_sats"] = float(snapshot["mva_sats"])
+        kildegrense = snapshot.get("kjent_fastledd_maks_kw", self.dso.get("kjent_fastledd_maks_kw"))
+        if kildegrense is not None:
+            kildegrense = float(kildegrense)
+            if not math.isfinite(kildegrense) or kildegrense <= 0:
+                return None
+        snapshot["kjent_fastledd_maks_kw"] = kildegrense
+        inkludert = snapshot.get(
+            "kjent_fastledd_maks_kw_inkludert", self.dso.get("kjent_fastledd_maks_kw_inkludert", True)
+        )
+        if not isinstance(inkludert, bool):
+            return None
+        snapshot["kjent_fastledd_maks_kw_inkludert"] = inkludert
+        if not math.isfinite(snapshot["mva_sats"]) or snapshot["mva_sats"] < 0:
+            return None
+        snapshot["terskel_inkludert"] = bool(snapshot["terskel_inkludert"])
+        lineaer = snapshot.get("lineaer")
+        if lineaer is not None:
+            snapshot["lineaer"] = {
+                key: float(lineaer[key]) for key in ("grunnbelop_aar_eks_mva", "sats_kw_aar_eks_mva")
+            }
+            if any(not math.isfinite(v) or v < 0 for v in snapshot["lineaer"].values()):
+                return None
+        snapshot["sesongfaktor"] = {
+            str(int(key)): float(value) for key, value in snapshot.get("sesongfaktor", {}).items()
+        }
+        if any(
+            not 1 <= int(k) <= 12 or not math.isfinite(v) or v < 0
+            for k, v in snapshot["sesongfaktor"].items()
+        ):
+            return None
+        sikring = snapshot.get("sikringstrinn")
+        if sikring is not None:
+            rad = _les_sikringsrad(sikring)
+            if rad is None:
+                return None
+            snapshot["sikringstrinn"] = rad
+        return snapshot
 
     def _les_verifiseringsgrunnlag(self, data: Mapping[str, Any]) -> None:
         """Last metode, topper, sikringsrad, satser og datakvalitet for forrige måned.

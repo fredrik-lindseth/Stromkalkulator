@@ -16,10 +16,12 @@ import pytest
 from stromkalkulator.const import DEFAULT_DSO
 from stromkalkulator.dso import DSO_LIST
 from stromkalkulator.fakturarapport import (
+    DAGFORDELING_ANTAKELSE,
     INGEN_LUKKET_MAANED,
     INGEN_MAALINGER_KR,
     PERSONVERN,
     SEKSJONSOVERSKRIFTER,
+    _fordel_ore,
     lag_fakturarapport,
     sum_nettleie,
 )
@@ -1528,3 +1530,97 @@ Personvern: rapporten har ikke navn, adresse, målepunkt-ID, sensornavn eller na
 ~~~
 """,
 }
+
+
+# ---------------------------------------------------------------------------
+# Tariffbytte midt i måneden
+# ---------------------------------------------------------------------------
+
+
+def _versjon_fra_20_juni(monkeypatch, **felt):
+    """Testnett Døgnmaks får en oppdiktet tariff fra 20. juni 2026."""
+    grunn = TESTKATALOG["testnett_dogn"]
+    versjon = {
+        "gyldig_fra": "2026-06-20",
+        "kilde": "https://example.invalid/prisliste",
+        "kontrollert": "2026-06-01",
+        "energiledd_dag_eks_mva": grunn["energiledd_dag_eks_mva"],
+        "energiledd_natt_eks_mva": grunn["energiledd_natt_eks_mva"],
+        "kapasitetstrinn": [(2, 120), (5, 240), (10, 360), (float("inf"), 600)],
+        **felt,
+    }
+    monkeypatch.setitem(DSO_LIST, "testnett_dogn", {**grunn, "tariffversjoner": [versjon]})
+
+
+def test_bytte_midt_i_maaneden_viser_hvert_segment_og_antakelsen(coord_module, monkeypatch):
+    """Snitt 5,4 kW: trinn 5-10 kW, 300 kr i 19 dager og 360 kr i 11 av 30."""
+    _versjon_fra_20_juni(monkeypatch)
+    rapport = _rapport(*_maaned(coord_module))
+    beregnet = _seksjon(rapport, "Beregnet og faktura")
+    assert _beregnet(rapport)["Fastledd (kapasitetsledd)"] == "322,00"
+    assert (
+        "Nettselskapet byttet tariff i måneden, og fastleddet er delt på 2 tariffer etter antall dager "
+        "med hver av dem, med de samme effekttoppene.\n"
+        "\n"
+        "| Periode | Dager | Andel av måneden | Grunnlag | Trinn | Sats (kr/mnd) | Andel av fastleddet (kr) |\n"
+        "| --- | ---: | ---: | --- | --- | ---: | ---: |\n"
+        "| 01.06.2026-19.06.2026 | 19 | 19/30 | 5,400 kW | 5-10 kW | 300,00 | 190,00 |\n"
+        "| 20.06.2026-30.06.2026 | 11 | 11/30 | 5,400 kW | 5-10 kW | 360,00 | 132,00 |\n"
+        "| **Sum** | 30 | | | | | **322,00** |\n"
+        "\n"
+        f"{DAGFORDELING_ANTAKELSE}"
+    ) in beregnet
+    toppene = _seksjon(rapport, "Effekttopper")
+    assert "- **Trinn ved månedens slutt:** 5-10 kW. Tariffen byttet i måneden" in toppene
+    assert "None" not in rapport
+
+
+def test_ukjent_segment_gir_ukjent_fordeling(coord_module, monkeypatch):
+    _versjon_fra_20_juni(
+        monkeypatch,
+        kapasitetstrinn=[],
+        fastledd_metode="OV_TREFASE",
+        fastledd_sikringstrinn=TESTKATALOG["testnett_sikring"]["fastledd_sikringstrinn"],
+    )
+    rapport = _rapport(*_maaned(coord_module))
+    beregnet = _seksjon(rapport, "Beregnet og faktura")
+    assert _beregnet(rapport)["Fastledd (kapasitetsledd)"].startswith("ukjent")
+    assert "| 01.06.2026-19.06.2026 | 19 | 19/30 | 5,400 kW | 5-10 kW | 300,00 | ukjent |" in beregnet
+    assert "| 20.06.2026-30.06.2026 | 11 | 11/30 | sikringsstørrelse | " in beregnet
+    assert "| **Sum** | 30 | | | | | ukjent |" in beregnet
+    assert DAGFORDELING_ANTAKELSE in beregnet
+
+
+def test_en_tariff_i_maaneden_gir_ingen_fordeling(coord_module):
+    rapport = _rapport(*_maaned(coord_module))
+    assert DAGFORDELING_ANTAKELSE not in rapport
+    assert "- **Trinn:** 5-10 kW" in _seksjon(rapport, "Effekttopper")
+
+
+def test_andelene_summerer_til_fastleddlinjen():
+    """500 kr i 19 og 600 kr i 9 av 28 dager er 532,142857 kr. Hver del rundet gir 532,15."""
+    deler = [500 * 19 / 28, 600 * 9 / 28]
+    assert [round(del_, 2) for del_ in deler] == [339.29, 192.86]
+    assert _fordel_ore(round(sum(deler), 2), deler) == [339.28, 192.86]
+    assert round(sum(_fordel_ore(round(sum(deler), 2), deler)), 2) == 532.14
+
+
+@pytest.mark.parametrize("navn", ["bytte", "bytte_ukjent"])
+def test_rapport_med_bytte_inneholder_ingen_identifikator(coord_module, monkeypatch, navn):
+    entry_id = "01JQZ7HEMMELIGENTRY"
+    if navn == "bytte":
+        _versjon_fra_20_juni(monkeypatch)
+    else:
+        _versjon_fra_20_juni(
+            monkeypatch,
+            kapasitetstrinn=[],
+            fastledd_metode="OV_TREFASE",
+            fastledd_sikringstrinn=TESTKATALOG["testnett_sikring"]["fastledd_sikringstrinn"],
+        )
+    coord, data = _maaned(coord_module, entry_id=entry_id)
+    rapport = _rapport(coord, data)
+    identifikatorer = {entry_id, data["avregning_kilde"]} | {
+        tekst for tekst in _strenger({**coord.entry.data, **data}) if "sensor." in tekst or entry_id in tekst
+    }
+    for identifikator in identifikatorer:
+        assert identifikator not in rapport, identifikator

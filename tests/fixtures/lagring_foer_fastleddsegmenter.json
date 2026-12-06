@@ -1,0 +1,238 @@
+{
+ "skjema_versjon": 3,
+ "aktiv_maned": "2026-11",
+ "ufullstendig": false,
+ "avvist_kwh": 0.0,
+ "ferdige_sum": {
+  "kwh_total": 0.0,
+  "kwh_dag": 0.0,
+  "kwh_natt": 0.0,
+  "kwh_uten_pris": 0.0,
+  "kwh_delvis_pris": 0.0,
+  "intervaller": 0
+ },
+ "sist_observert": {
+  "source_identity": "entity:sensor.energy",
+  "entity_id": "sensor.energy",
+  "value_kwh": 104.2,
+  "observed_at": "2026-11-30T22:50:00+00:00",
+  "kvalitet": "malt",
+  "schema_version": 3
+ },
+ "pris": {
+  "omrade": "",
+  "opplosning_minutter": 15,
+  "settle_sekunder": 60,
+  "kilde": "sensor",
+  "revisjon": "ukjent",
+  "ruter": [
+   {
+    "rutestart": "2026-11-30T22:45:00+00:00",
+    "polltid": "2026-11-30T22:50:00+00:00",
+    "verdi": 0.8
+   },
+   {
+    "rutestart": "2026-11-30T23:00:00+00:00",
+    "polltid": "2026-11-30T23:01:00+00:00",
+    "verdi": 0.8
+   }
+  ]
+ },
+ "intervaller": [
+  {
+   "start_utc": "2026-11-30T22:00:00+00:00",
+   "kwh": 4.200000000000003,
+   "energikvalitet": "malt"
+  }
+ ],
+ "arkiv": {},
+ "daily_max_power": {},
+ "weekly_max_power": {},
+ "monthly_consumption": {
+  "dag": 0.0,
+  "natt": 0.0
+ },
+ "current_month": "2026-12",
+ "previous_month_consumption": {
+  "dag": 0.0,
+  "natt": 4.200000000000003
+ },
+ "previous_month_top_3": {
+  "2026-11-11": {
+   "kw": 5.6,
+   "hour": 13
+  },
+  "2026-11-10": {
+   "kw": 4.8,
+   "hour": 12
+  },
+  "2026-11-30": {
+   "kw": 4.2,
+   "hour": 23
+  }
+ },
+ "previous_month_fastledd_snapshot": {
+  "metode": "TRE_DØGNMAX_MND",
+  "kjent_fastledd_maks_kw": null,
+  "kjent_fastledd_maks_kw_inkludert": true,
+  "trinn": [
+   [
+    2,
+    155
+   ],
+   [
+    5,
+    250
+   ],
+   [
+    10,
+    415
+   ],
+   [
+    15,
+    600
+   ],
+   [
+    20,
+    770
+   ],
+   [
+    25,
+    940
+   ],
+   [
+    50,
+    1800
+   ],
+   [
+    75,
+    2650
+   ],
+   [
+    100,
+    3500
+   ],
+   [
+    null,
+    6900
+   ]
+  ],
+  "terskel_inkludert": true,
+  "lineaer": null,
+  "sesongfaktor": {},
+  "mva_sats": 0.25,
+  "daily_max": {
+   "2026-11-10": {
+    "kw": 4.8,
+    "hour": 12
+   },
+   "2026-11-11": {
+    "kw": 5.6,
+    "hour": 13
+   },
+   "2026-11-30": {
+    "kw": 4.2,
+    "hour": 23
+   }
+  },
+  "weekly_max": {}
+ },
+ "previous_month_fastledd_grunnlag_bekreftet": true,
+ "previous_month_name": "november 2026",
+ "monthly_norgespris_diff": 0.0,
+ "previous_month_norgespris_diff": -1.9582500000000014,
+ "monthly_norgespris_compensation": 0.0,
+ "previous_month_norgespris_compensation": -2.1000000000000014,
+ "previous_month_kapasitetsledd": 250,
+ "previous_month_kapasitetstrinn": "2-5 kW",
+ "previous_month_energiledd_dag": 0.46125,
+ "previous_month_energiledd_natt": 0.23287500000000003,
+ "previous_month_energiledd_dag_kr": 0.0,
+ "previous_month_energiledd_natt_kr": 0.5512500000000005,
+ "previous_month_avgifter_kr": 0.4268250000000003,
+ "previous_month_stromstotte_kr": 0.14175000000000001,
+ "previous_month_bokforte_kroner": true,
+ "previous_month_fastledd_metode": "TRE_DØGNMAX_MND",
+ "previous_month_fastledd_grunnlag_kw": 4.866666666666666,
+ "previous_month_toppgrunnlag": [
+  {
+   "dato": "2026-11-11",
+   "time": 13,
+   "kw": 5.6
+  },
+  {
+   "dato": "2026-11-10",
+   "time": 12,
+   "kw": 4.8
+  },
+  {
+   "dato": "2026-11-30",
+   "time": 23,
+   "kw": 4.2
+  }
+ ],
+ "previous_month_sikringstrinn": null,
+ "previous_month_satser": {
+  "energiledd_dag_eks_mva": 0.2877,
+  "energiledd_natt_eks_mva": 0.105,
+  "forbruksavgift_eks_mva": 0.0713,
+  "enova_eks_mva": 0.01,
+  "mva_sats": 0.25,
+  "stromstotte_terskel_eks_mva": 0.77,
+  "norgespris_eks_mva": 0.4,
+  "tariffmodus": "catalog",
+  "sats_byttet": false
+ },
+ "previous_month_datakvalitet": {
+  "timer_i_maaneden": 720,
+  "bokforte_intervaller": 1,
+  "kwh_uten_pris": 0.0,
+  "kwh_delvis_pris": 4.200000000000003,
+  "avvist_kwh": 0.0,
+  "avregning_ufullstendig": false
+ },
+ "daily_cost": 0.0,
+ "daily_uten_norgespris_sats": 0.0,
+ "current_date": "2026-12-01",
+ "current_hour_energy": 0.0,
+ "current_hour": 0,
+ "monthly_export_kwh": 0.0,
+ "monthly_export_revenue": 0.0,
+ "eksportbok": {
+  "pris": {
+   "omrade": "",
+   "opplosning_minutter": 15,
+   "settle_sekunder": 60,
+   "kilde": "sensor",
+   "revisjon": "ukjent",
+   "ruter": []
+  },
+  "energi": [],
+  "ferdige": {}
+ },
+ "monthly_cost": 0.003472222222222222,
+ "monthly_accumulated_cost": 0.003472222222222222,
+ "monthly_accumulated_cost_strom": 0.0,
+ "monthly_accumulated_cost_energiledd": 0.0,
+ "monthly_accumulated_cost_kapasitetsledd": 0.003472222222222222,
+ "monthly_stromstotte": 0.0,
+ "monthly_uten_norgespris_sats": 0.0,
+ "previous_month_uten_norgespris_sats": 0.0,
+ "norgespris_januargrunnlag": [],
+ "monthly_energiledd_dag": 0.0,
+ "monthly_energiledd_natt": 0.0,
+ "monthly_avgifter": 0.0,
+ "monthly_energiledd_apning": 0.0,
+ "previous_month_export_kwh": 0.0,
+ "previous_month_export_revenue": 0.0,
+ "previous_month_cost": 255.036325,
+ "last_update": "2026-12-01T00:01:00+01:00",
+ "energi_baseline": {
+  "schema_version": 2,
+  "source_identity": null,
+  "entity_id": "sensor.energy",
+  "value_kwh": 104.2,
+  "observed_at": "2026-11-30T22:50:00+00:00"
+ },
+ "last_energy_increase": "2026-11-30T22:50:00+00:00"
+}

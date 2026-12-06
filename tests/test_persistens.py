@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 from zoneinfo import ZoneInfo
 
@@ -1673,3 +1675,48 @@ def test_omstart_gir_ikke_falsk_takdifferanse(coord_module, monkeypatch, restart
     # gir støtte: (2,00 - 0,9625) * 0,9 kr per kWh, uavhengig av omstart.
     assert svar["monthly_consumption_total_kwh"] == pytest.approx(11.5)
     assert svar["monthly_stromstotte_kr"] == pytest.approx(9 * (2 - 0.9625) * 0.9, abs=1e-4)
+
+
+class TestLagringFoerFastleddsegmenter:
+    """En fil skrevet av utgaven før fastleddet fikk tariffsegmenter.
+
+    `tests/fixtures/lagring_foer_fastleddsegmenter.json` er laget med den
+    utgavens egen coordinator: BKK, november 2026 lukket, desember så vidt
+    begynt. Filen skal leses uten tap, og lagringen legger bare til nøkler.
+    """
+
+    FIL = Path(__file__).parent / "fixtures" / "lagring_foer_fastleddsegmenter.json"
+
+    def test_leses_og_skrives_uten_tap(self, coord_module):
+        original = json.loads(self.FIL.read_text(encoding="utf-8"))
+        coord_module.dt_util.now.return_value = datetime(2026, 12, 1, 0, 2, tzinfo=ZoneInfo("Europe/Oslo"))
+        coordinator = coord_module.NettleieCoordinator(
+            MagicMock(), _make_entry(energy_sensor="sensor.energy")
+        )
+        coordinator._store.async_load = AsyncMock(return_value=json.loads(json.dumps(original)))
+        asyncio.run(coordinator._load_stored_data())
+
+        snapshot = coordinator._previous_month_fastledd_snapshot
+        assert snapshot is not None and "segmenter" not in snapshot
+        assert coordinator._previous_month_kapasitetsledd == 250
+        assert coordinator._previous_month_fastledd_grunnlag_bekreftet is True
+        assert coordinator._lukket_fastledd(
+            snapshot,
+            coordinator._validate_daily_max_power(snapshot["daily_max"]),
+            {},
+        ) == (250, "2-5 kW")
+
+        asyncio.run(coordinator._save_stored_data())
+        lagret = json.loads(json.dumps(coordinator._store.async_save.call_args.args[0], allow_nan=False))
+        assert set(original) <= set(lagret)
+        assert {n: v for n, v in lagret.items() if n.startswith("previous_month_")} == {
+            n: v for n, v in original.items() if n.startswith("previous_month_")
+        }
+        for nokkel in (
+            "daily_max_power",
+            "weekly_max_power",
+            "monthly_consumption",
+            "current_month",
+            "arkiv",
+        ):
+            assert lagret[nokkel] == original[nokkel], nokkel

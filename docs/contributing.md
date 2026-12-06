@@ -36,7 +36,9 @@ Energiledd oppgis i NOK/kWh uten mva og avgifter. Kapasitetstrinn oppgis i kr/mn
 
 Toppnivået er nettselskapets grunntariff. En tariff som gjelder fra en bestemt dato, kan legges til i den valgfrie listen `tariffversjoner`, med nye versjoner nederst og eldre linjer urørt. En versjon er en hel tariff med de samme tariffeltene som toppnivået, pluss `gyldig_fra` (lokal dato, fra og med), `kilde` og `kontrollert` (datoen du kontrollerte satsene mot kilden). Felt du utelater, får standardverdien og arves ikke fra versjonen før. Navn, prisområde, URL og avgiftssone dateres ikke. Testene stiller de samme kravene til innholdet i hver versjon som til toppnivået.
 
-Energileddet og dag/natt-regelen (tidsvinduet `dag_start_time` til `dag_slutt_time`, helgeregelen og ekstra helligdager) slås opp på timens lokale dato, så en versjon gjelder fra midnatt den datoen. Fastleddet leser ennå bare toppnivået. Til det også følger versjonene, stopper en test enhver versjon i `DSO_LIST`, ellers ville fastleddet stille brukt den gamle tariffen.
+Energileddet og dag/natt-regelen (tidsvinduet `dag_start_time` til `dag_slutt_time`, helgeregelen og ekstra helligdager) slås opp på timens lokale dato, så en versjon gjelder fra midnatt den datoen. Fastleddet (trinnene, fastleddmetoden og dataene til den) følger versjonen for fakturamåneden. En versjon fra den 1. gjelder hele måneden. Starter den midt i måneden, deles månedens fastledd etter antall dager med hver versjon. En måned som alt er lukket, regnes ikke om når katalogen endres.
+
+`kontrollert` kan ikke være fram i tid. Id-ene i `fastledd_sikringstrinn` er lagret hos brukerne, så en id skal bety samme rad i alle versjoner og kan ikke forsvinne fra en senere versjon som fakturerer etter sikring.
 
 ```python
     "tariffversjoner": [
@@ -53,7 +55,7 @@ Energileddet og dag/natt-regelen (tidsvinduet `dag_start_time` til `dag_slutt_ti
 
 ## Sesongpriser
 
-Bruk `energiledd_perioder` med `fra` og `til` som `MM-DD` (inklusive) og satsene `dag_eks_mva` og `natt_eks_mva`. Periodene skal følge prislisten og dekke året uten overlapp. En periode fra `11-01` til `04-30` krysser nyttår. Grunnsatsene brukes på datoer uten en aktiv periode.
+Bruk `energiledd_perioder` med `fra` og `til` som `MM-DD` (inklusive) og satsene `dag_eks_mva` og `natt_eks_mva`. Periodene skal følge prislisten og dekke året uten hull og overlapp, også 29. februar. Testene sjekker det for toppnivået og for hver versjon. En periode fra `11-01` til `04-30` krysser nyttår.
 
 ## Drift-vakten mot fri-nettleie
 

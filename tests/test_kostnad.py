@@ -27,6 +27,7 @@ from stromkalkulator.avregning import (
     Revisjon,
     Tariff,
 )
+from stromkalkulator.dso import DSO_LIST
 from stromkalkulator.kostnad import (
     INGEN_KRONER,
     Satser,
@@ -502,9 +503,18 @@ class TestTrinnskifte:
             extra_data={"energiledd_dag": 0.20, "energiledd_natt": 0.10},
         )
         naa = _real_datetime(2026, 6, 20, 12, 0)
-        _run_update(coord_module, coord, now=naa)
+        assert _run_update(coord_module, coord, now=naa)["fastledd_ukjent"] is True
 
-        coord.kapasitetstrinn = [(2.0, 155), (5.0, 250), (float("inf"), 415)]
+        # Innstillingene lagres med tabellen, og integrasjonen lastes på nytt.
+        coord, _ = _coordinator(
+            coord_module,
+            dso_id="custom",
+            extra_data={
+                "energiledd_dag": 0.20,
+                "energiledd_natt": 0.10,
+                "egendefinert_kapasitetstrinn": "2:155,5:250,10000:415",
+            },
+        )
         data = _run_update(coord_module, coord, now=naa + timedelta(minutes=1))
 
         assert data["fastledd_ukjent"] is False
@@ -616,10 +626,14 @@ class TestDognmaksOverManedsskifte:
         senere = _run_update(coord_module, coord, now=_real_datetime(2026, 7, 1, 1, 1))
         assert list(senere["top_3_days"]) == ["2026-07-01"]
 
-    def test_trinnet_i_juli_kommer_ikke_fra_junis_topp(self, coord_module):
+    def test_trinnet_i_juli_kommer_ikke_fra_junis_topp(self, coord_module, monkeypatch):
         """Kroneleddet er det som gjør funnet dyrt: feil trinn hele måneden."""
+        monkeypatch.setitem(
+            DSO_LIST,
+            "bkk",
+            {**DSO_LIST["bkk"], "kapasitetstrinn": [(0.5, 155), (2.0, 250), (float("inf"), 415)]},
+        )
         coord, hass = _coordinator(coord_module, power_w=20000)
-        coord.kapasitetstrinn = [(0.5, 155), (2.0, 250), (float("inf"), 415)]
         self._kveld(coord_module, coord, _real_datetime(2026, 6, 30))
 
         paa_igjen = _sensoren_borte(hass)

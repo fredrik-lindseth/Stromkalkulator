@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
-from stromkalkulator.dso import FASTLEDD_FEM_VEKTET_AR, FASTLEDD_MND_MAX
+from stromkalkulator.dso import DSO_LIST, FASTLEDD_FEM_VEKTET_AR, FASTLEDD_MND_MAX
 
 from tests.conftest import _make_entry, _make_hass, _make_state, _run_update
 
@@ -40,6 +40,24 @@ def _poll(coord_module, coord, states, iso, energy):
     return _run_update(coord_module, coord, now=now)
 
 
+def _start_paa_nytt(coord_module, coord):
+    """Lagre og start en ny coordinator på samme lagringsfil, som ved en omstart.
+
+    Katalogen leses når coordinatoren lages. En endring i den etter lukkingen
+    når derfor coordinatoren gjennom en omstart, slik en oppdatering gjør.
+    """
+    asyncio.run(coord._save_stored_data())
+    lagret = json.loads(json.dumps(coord._store.async_save.call_args.args[0], allow_nan=False))
+    ny = coord_module.NettleieCoordinator(coord.hass, coord.entry)
+    ny._store.async_load = AsyncMock(return_value=lagret)
+    return ny, lagret
+
+
+def _endre_katalog(monkeypatch, dso, **felt):
+    """Bytt tariffelt i katalogen for én test, som en oppdatering av dso.py."""
+    monkeypatch.setitem(DSO_LIST, dso, {**DSO_LIST[dso], **felt})
+
+
 def _lukk_med_hale_som_mangler(coord_module, coord, states):
     _poll(coord_module, coord, states, "2026-06-30T23:00:00+02:00", 100)
     _poll(coord_module, coord, states, "2026-06-30T23:50:00+02:00", 104.2)
@@ -53,11 +71,7 @@ def test_sen_avlesning_retter_topper_fastledd_og_total_uten_junitopper_i_juli(co
     assert foer["previous_month_kapasitetsledd"] == 250
     assert foer["previous_month_top_3"]["2026-06-30"].kw == pytest.approx(4.2)
     if restart:
-        asyncio.run(coord._save_stored_data())
-        lagret = json.loads(json.dumps(coord._store.async_save.call_args.args[0], allow_nan=False))
-        ny = coord_module.NettleieCoordinator(coord.hass, coord.entry)
-        ny._store.async_load = AsyncMock(return_value=lagret)
-        coord = ny
+        coord, _ = _start_paa_nytt(coord_module, coord)
     etter = _poll(coord_module, coord, states, "2026-07-01T00:05:00+02:00", 106.9)
     assert etter["previous_month_top_3"]["2026-06-30"].kw == pytest.approx(6)
     assert etter["previous_month_top_3"]["2026-06-30"].hour == 23
@@ -88,29 +102,30 @@ def test_metodene_beholder_sitt_eget_fastledd_ved_sen_hale(coord_module, dso):
     assert not coord._daily_max_power
 
 
-def test_arkiverte_trinnpriser_endres_ikke_med_nye_options(coord_module):
+def test_arkiverte_trinnpriser_endres_ikke_med_ny_katalog(coord_module, monkeypatch):
     coord, states = _oppsett(coord_module)
     _lukk_med_hale_som_mangler(coord_module, coord, states)
-    coord.kapasitetstrinn = [(10, 999), (float("inf"), 1999)]
-    coord.fastledd_metode = FASTLEDD_MND_MAX
+    _endre_katalog(
+        monkeypatch,
+        "bkk",
+        kapasitetstrinn=[(10, 999), (float("inf"), 1999)],
+        fastledd_metode=FASTLEDD_MND_MAX,
+    )
+    coord, _ = _start_paa_nytt(coord_module, coord)
     etter = _poll(coord_module, coord, states, "2026-07-01T00:05:00+02:00", 106.9)
     assert etter["previous_month_kapasitetsledd"] == 415
     assert coord._previous_month_fastledd_snapshot["metode"] != coord.fastledd_metode
 
 
 @pytest.mark.parametrize("restart", [False, True])
-def test_ore_i_fastledd_bevares_ved_lukking_restart_og_sen_hale(coord_module, restart):
+def test_ore_i_fastledd_bevares_ved_lukking_restart_og_sen_hale(coord_module, monkeypatch, restart):
+    _endre_katalog(monkeypatch, "bkk", kapasitetstrinn=[(5, 250.25), (float("inf"), 415.70)])
     coord, states = _oppsett(coord_module)
-    coord.kapasitetstrinn = [(5, 250.25), (float("inf"), 415.70)]
     foer = _lukk_med_hale_som_mangler(coord_module, coord, states)
     assert foer["previous_month_kapasitetsledd"] == 250.25
     if restart:
-        asyncio.run(coord._save_stored_data())
-        lagret = json.loads(json.dumps(coord._store.async_save.call_args.args[0], allow_nan=False))
+        coord, lagret = _start_paa_nytt(coord_module, coord)
         assert lagret["previous_month_kapasitetsledd"] == 250.25
-        ny = coord_module.NettleieCoordinator(coord.hass, coord.entry)
-        ny._store.async_load = AsyncMock(return_value=lagret)
-        coord = ny
         asyncio.run(coord._load_stored_data())
         assert coord._previous_month_kapasitetsledd == 250.25
         assert coord._previous_month_fastledd_snapshot["trinn"] == [[5.0, 250.25], [None, 415.70]]
@@ -129,15 +144,20 @@ def test_snapshot_med_ugyldig_trinnpris_avvises(coord_module, pris):
     assert coord._les_fastledd_snapshot(snapshot) is None
 
 
-def test_fem_aarsuker_fryses_og_samme_uke_i_juli_blander_ikke_juni(coord_module):
+def test_fem_aarsuker_fryses_og_samme_uke_i_juli_blander_ikke_juni(coord_module, monkeypatch):
     coord, states = _oppsett(coord_module, "fjellnett")
     assert coord.fastledd_metode == FASTLEDD_FEM_VEKTET_AR
     foer = _lukk_med_hale_som_mangler(coord_module, coord, states)
     # Ny måned har senere fått en større topp i samme lokale uke. Den må
     # ikke få gjøre juni dyrere når siste juniavlesning etterbokføres.
     coord._registrer_ukesmaks("2026-07-01", 20, 12)
-    original_lineaer = dict(coord.fastledd_lineaer)
-    coord.fastledd_lineaer = {"grunnbelop_aar_eks_mva": 9999, "sats_kw_aar_eks_mva": 9999}
+    original_lineaer = dict(DSO_LIST["fjellnett"]["fastledd_lineaer"])
+    _endre_katalog(
+        monkeypatch,
+        "fjellnett",
+        fastledd_lineaer={"grunnbelop_aar_eks_mva": 9999, "sats_kw_aar_eks_mva": 9999},
+    )
+    coord, _ = _start_paa_nytt(coord_module, coord)
     etter = _poll(coord_module, coord, states, "2026-07-01T00:05:00+02:00", 106.9)
     snapshot = coord._previous_month_fastledd_snapshot
     assert snapshot["weekly_max"]["2026-06-29"]["kw"] == pytest.approx(6)
@@ -149,7 +169,7 @@ def test_fem_aarsuker_fryses_og_samme_uke_i_juli_blander_ikke_juni(coord_module)
 
 
 @pytest.mark.parametrize("dso", ["bkk", "fjellnett"])
-def test_uten_snapshot_beholdes_lukket_maaneds_fastledd(coord_module, dso):
+def test_uten_snapshot_beholdes_lukket_maaneds_fastledd(coord_module, monkeypatch, dso):
     """Eldre lagring har ingen tariff fra den lukkede måneden å regne om med.
 
     Dagens trinn kan ha endret seg siden (Føie og Romsdalsnett 1. november),
@@ -159,9 +179,12 @@ def test_uten_snapshot_beholdes_lukket_maaneds_fastledd(coord_module, dso):
     coord, states = _oppsett(coord_module, dso)
     foer = _lukk_med_hale_som_mangler(coord_module, coord, states)
     coord._previous_month_fastledd_snapshot = None
-    coord.kapasitetstrinn = [(10, 999), (float("inf"), 1999)]
-    if coord.fastledd_lineaer:
-        coord.fastledd_lineaer = {"grunnbelop_aar_eks_mva": 9999, "sats_kw_aar_eks_mva": 9999}
+    _endre_katalog(monkeypatch, dso, kapasitetstrinn=[(10, 999), (float("inf"), 1999)])
+    if DSO_LIST[dso].get("fastledd_lineaer"):
+        _endre_katalog(
+            monkeypatch, dso, fastledd_lineaer={"grunnbelop_aar_eks_mva": 9999, "sats_kw_aar_eks_mva": 9999}
+        )
+    coord, _ = _start_paa_nytt(coord_module, coord)
     etter = _poll(coord_module, coord, states, "2026-07-01T00:05:00+02:00", 106.9)
     assert etter["previous_month_top_3"]["2026-06-30"].kw == pytest.approx(6)
     assert etter["previous_month_kapasitetsledd"] == foer["previous_month_kapasitetsledd"]

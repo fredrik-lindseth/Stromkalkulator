@@ -26,7 +26,7 @@ from freezegun import freeze_time
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry, flush_store
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, flush_store
 
 from custom_components.stromkalkulator import (
     _SATSVAKT_UNSUB,
@@ -352,3 +352,46 @@ async def test_vakten_staar_saa_lenge_et_paaslaatt_anlegg_er_igjen(hass: HomeAss
     assert await hass.config_entries.async_unload(andre.entry_id)
     await hass.async_block_till_done()
     assert _SATSVAKT_UNSUB not in hass.data[DOMAIN]
+
+
+async def test_sikringsvarselet_kommer_naar_tariffversjonen_bytter_uten_omstart(
+    hass: HomeAssistant, freezer, monkeypatch
+) -> None:
+    """Et nettselskap går over til sikringsbasert fastledd 1. februar mens HA står.
+
+    Nettselskapet er oppdiktet: BKKs tall med en versjon som bruker Aluts
+    sikringsrader. Uten valgt rad er februars fastledd ukjent, og varselet
+    skal komme når den daglige vakten ser at versjonen har tatt over, ikke
+    vente på neste omstart.
+    """
+    bkk, alut = DSO_LIST["bkk"], DSO_LIST["alut"]
+    versjon = {
+        "gyldig_fra": "2027-02-01",
+        "kilde": "https://example.invalid/prisliste",
+        "kontrollert": "2026-12-01",
+        "energiledd_dag_eks_mva": bkk["energiledd_dag_eks_mva"],
+        "energiledd_natt_eks_mva": bkk["energiledd_natt_eks_mva"],
+        "kapasitetstrinn": [],
+        "fastledd_metode": "OV_TREFASE",
+        "fastledd_sikringstrinn": alut["fastledd_sikringstrinn"],
+    }
+    monkeypatch.setitem(DSO_LIST, "testnett_sikring", {**bkk, "tariffversjoner": [versjon]})
+
+    freezer.move_to(datetime(2027, 1, 31, 12, 0, tzinfo=OSLO))
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    hass.states.async_set(POWER_SENSOR, "1000", {"unit_of_measurement": "W"})
+    hass.states.async_set(SPOT_SENSOR, "1.0", {"unit_of_measurement": "NOK/kWh"})
+    entry = MockConfigEntry(domain=DOMAIN, data={**_entry_data(), CONF_DSO: "testnett_sikring"}, version=5)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    issue_id = f"sikringstrinn_mangler_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+    vakt = datetime(2027, 2, 1, 0, 5, tzinfo=OSLO)
+    freezer.move_to(vakt)
+    async_fire_time_changed(hass, vakt)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+    assert entry.runtime_data.data["fastledd_mangler_sikringsvalg"] is True
+    assert await hass.config_entries.async_unload(entry.entry_id)

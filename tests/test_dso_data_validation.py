@@ -380,6 +380,29 @@ class TestTariffinnhold:
                     f"{dso_id}: {felt} i perioden {periode['fra']} til {periode['til']} skal være positiv"
                 )
 
+    def test_sesongperiodene_dekker_aaret_uten_hull_og_overlapp(self, tariff_entry):
+        """Hver dag i året ligger i nøyaktig én sesongperiode, også 29. februar.
+
+        Et hull gir grunnsatsen den dagen uten at noe sier fra, og en overlapp
+        gir den perioden som står først. Ingen av delene er en tariff.
+        """
+        dso_id, data = tariff_entry
+        perioder = data.get("energiledd_perioder", [])
+        if not perioder or not all(_er_mm_dd(p["fra"]) and _er_mm_dd(p["til"]) for p in perioder):
+            return
+        dag = date(2024, 1, 1)
+        while dag.year == 2024:
+            mm_dd = f"{dag:%m-%d}"
+            treff = [
+                f"{p['fra']} til {p['til']}"
+                for p in perioder
+                if (p["fra"] <= mm_dd <= p["til"])
+                or (p["fra"] > p["til"] and (mm_dd >= p["fra"] or mm_dd <= p["til"]))
+            ]
+            assert treff, f"{dso_id}: sesongperiodene har hull, {mm_dd} ligger ikke i noen periode"
+            assert len(treff) == 1, f"{dso_id}: sesongperiodene overlapper på {mm_dd}: {treff}"
+            dag += timedelta(days=1)
+
     def test_ekstra_helligdager_er_gyldige(self, tariff_entry):
         dso_id, data = tariff_entry
         for dag in data.get("helligdager_ekstra", []):
@@ -543,10 +566,13 @@ def feil_i_tariffversjoner(
             datoer.append(dato)
         # Datoen eieren kontrollerte versjonen mot kilden. Påkrevd, så en
         # versjon ingen har sett over, ikke kan slippes med grønne tester.
-        if _iso_dato(versjon.get("kontrollert")) is None:
+        kontrollert = _iso_dato(versjon.get("kontrollert"))
+        if kontrollert is None:
             feil.append(
                 f"{navn}: kontrollert skal være datoen versjonen ble kontrollert mot kilden, skrevet ÅÅÅÅ-MM-DD"
             )
+        elif kontrollert > date.today():
+            feil.append(f"{navn}: kontrollert {kontrollert} er fram i tid, og en kontroll har skjedd")
         if not str(versjon.get("kilde", "")).strip():
             feil.append(f"{navn}: mangler kilde")
         mangler = PAKREVD_I_VERSJON - set(versjon)
@@ -594,6 +620,21 @@ def feil_i_tariffversjoner(
                 feil.append(
                     f"{dso_id}: raden {label!r} har id {trinn_id!r} i {navn}, før {id_for_label[label]!r}"
                 )
+
+    # En lagret id som forsvinner, gir «ikke valgt» hos brukeren og ukjent
+    # fastledd fra den datoen. Kravet gjelder bare tariffer som faktisk
+    # fakturerer etter sikring; går nettselskapet bort fra metoden, leses
+    # ikke id-en der.
+    ider_foer: set[str] = set()
+    for navn, tariff in tariffer:
+        if hent_fastledd_metode(tariff) != FASTLEDD_OV_TREFASE:
+            continue
+        ider = {trinn["id"] for trinn in tariff.get("fastledd_sikringstrinn", [])}
+        for trinn_id in sorted(ider_foer - ider):
+            feil.append(
+                f"{dso_id}: sikringstrinn {trinn_id!r} forsvinner i {navn}, og en lagret id ville pekt på ingenting"
+            )
+        ider_foer |= ider
 
     for navn, tariff in tariffer:
         start = tariff.get("dag_start_time", DAY_RATE_START_HOUR)
@@ -724,6 +765,43 @@ class TestTariffversjonValidering:
         )
         assert any("har id" in f for f in feil_i_tariffversjoner("testnett", oppforing))
 
+    def test_sikringstrinn_som_forsvinner_avvises(self):
+        rad = {"id": "inntil_63a", "label": "Inntil 3 x 63 A", "kr_mnd": 300}
+        annen = {"id": "inntil_80a", "label": "Inntil 3 x 80 A", "kr_mnd": 400}
+        oppforing = _syntetisk(
+            {
+                "gyldig_fra": "2027-01-01",
+                "kapasitetstrinn": [],
+                "fastledd_metode": "OV_TREFASE",
+                "fastledd_sikringstrinn": [{**annen, "kr_mnd": 420}],
+            },
+            kapasitetstrinn=[],
+            fastledd_metode="OV_TREFASE",
+            fastledd_sikringstrinn=[rad, annen],
+        )
+        assert any("'inntil_63a' forsvinner" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_sikringstrinn_kan_vente_mens_metoden_er_en_annen(self):
+        """En versjon uten sikringsmetode leser ingen id, og den kommer tilbake etterpå."""
+        rad = {"id": "inntil_63a", "label": "Inntil 3 x 63 A", "kr_mnd": 300}
+        oppforing = _syntetisk(
+            {"gyldig_fra": "2027-01-01"},
+            {
+                "gyldig_fra": "2028-01-01",
+                "kapasitetstrinn": [],
+                "fastledd_metode": "OV_TREFASE",
+                "fastledd_sikringstrinn": [{**rad, "kr_mnd": 320}],
+            },
+            kapasitetstrinn=[],
+            fastledd_metode="OV_TREFASE",
+            fastledd_sikringstrinn=[rad],
+        )
+        tillatt = {
+            ("testnett", "2027-01-01", "fastledd_metode"): "syntetisk",
+            ("testnett", "2027-01-01", "fastledd_sikringstrinn"): "syntetisk",
+        }
+        assert feil_i_tariffversjoner("testnett", oppforing, tillatt_fjernet=tillatt) == []
+
     def test_ny_pris_pa_samme_sikringstrinn_er_lov(self):
         rad = {"id": "inntil_63a", "label": "Inntil 3 x 63 A", "kr_mnd": 300}
         oppforing = _syntetisk(
@@ -764,6 +842,15 @@ class TestTariffversjonValidering:
         if kontrollert is None:
             del oppforing["tariffversjoner"][0]["kontrollert"]
         assert any("kontrollert" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+
+    def test_kontrolldato_fram_i_tid_avvises(self):
+        fram = (date.today() + timedelta(days=1)).isoformat()
+        oppforing = _syntetisk(
+            {"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35, "kontrollert": fram}
+        )
+        assert any("fram i tid" in f for f in feil_i_tariffversjoner("testnett", oppforing))
+        oppforing["tariffversjoner"][0]["kontrollert"] = date.today().isoformat()
+        assert feil_i_tariffversjoner("testnett", oppforing) == []
 
     def test_egendefinert_kan_ikke_ha_versjoner(self):
         oppforing = _syntetisk({"gyldig_fra": "2027-01-01", "energiledd_dag_eks_mva": 0.35})
@@ -817,6 +904,25 @@ class TestInnholdIVersjonen:
                 "sesongperiodene",
                 id="ugyldig-sesongperiode",
             ),
+            pytest.param(
+                {
+                    "energiledd_perioder": [
+                        {"fra": "01-01", "til": "06-30", "dag_eks_mva": 0.3, "natt_eks_mva": 0.2},
+                    ]
+                },
+                "hull",
+                id="sesongperioder-med-hull",
+            ),
+            pytest.param(
+                {
+                    "energiledd_perioder": [
+                        {"fra": "11-01", "til": "04-30", "dag_eks_mva": 0.3, "natt_eks_mva": 0.2},
+                        {"fra": "04-01", "til": "10-31", "dag_eks_mva": 0.25, "natt_eks_mva": 0.15},
+                    ]
+                },
+                "overlapper",
+                id="sesongperioder-som-overlapper",
+            ),
             pytest.param({"helligdager_ekstra": ["24.12"]}, "helligdager", id="ugyldig-helligdag"),
             pytest.param(
                 {"helg_som_natt": False, "energiledd_dag_eks_mva": 0.2},
@@ -832,3 +938,23 @@ class TestInnholdIVersjonen:
     def test_innholdsfeil_peker_paa_versjonen(self):
         feil = self._feil(kapasitetstrinn=[(10, 200), (5, 100), (float("inf"), 400)])
         assert feil and all(f.startswith("testnett 2027-01-01") for f in feil), feil
+
+
+@pytest.mark.parametrize(
+    ("perioder", "regel"),
+    [
+        pytest.param([("01-01", "06-30")], "hull", id="hull"),
+        pytest.param([("11-01", "04-30"), ("04-01", "10-31")], "overlapper", id="overlapp"),
+        pytest.param([("03-01", "02-28")], "hull", id="mangler-skuddaarsdagen"),
+    ],
+)
+def test_sesongperioder_paa_toppnivaaet_valideres_likt(perioder, regel):
+    """Samme krav gjelder toppnivået, som har perioder uten å ha versjoner."""
+    toppniva = _syntetisk(
+        energiledd_perioder=[
+            {"fra": fra, "til": til, "dag_eks_mva": 0.3, "natt_eks_mva": 0.2} for fra, til in perioder
+        ]
+    )
+    del toppniva["tariffversjoner"]
+    feil = feil_i_tariffinnhold("testnett", toppniva)
+    assert any(regel in f for f in feil), feil

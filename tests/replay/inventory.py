@@ -5,8 +5,27 @@ Inventaret importerer ikke replayfilenes parametre: en slettet parameter skal
 gi en manglende case, ikke et mindre grønt inventar.
 """
 
-LEGACY_MONTHS = ("februar", "mars", "april", "mai", "juni", "juli", "august", "september")
-SETTLEMENT_MONTHS = ("mai_2026", "juni_2026", "juli_2026", "august_2026", "september_2026", "oktober_2026")
+LEGACY_MONTHS = (
+    "februar",
+    "mars",
+    "april",
+    "mai",
+    "juni",
+    "juli",
+    "august",
+    "september",
+    "oktober",
+    "november",
+)
+SETTLEMENT_MONTHS = (
+    "mai_2026",
+    "juni_2026",
+    "juli_2026",
+    "august_2026",
+    "september_2026",
+    "oktober_2026",
+    "november_2026",
+)
 LEGACY_CHECKS = (
     "total_kwh_matcher_faktura",
     "dag_natt_split_matcher_faktura",

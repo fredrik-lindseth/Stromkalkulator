@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from tests.replay.evidence import digest, inventory_failed, inventory_result, measurement, provenance
-from tests.replay.inventory import required_cases
+from tests.replay.inventory import LEGACY_MONTHS, SETTLEMENT_MONTHS, required_cases
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -77,7 +77,7 @@ def test_inventory_is_independent_of_collection_and_pass_count(fault):
 
 def test_explicit_inventory_covers_both_replay_paths_and_invoice_reference():
     cases = required_cases()
-    assert len(cases) == 118
+    assert len(cases) == 140
     assert {m for months in cases.values() for m in months} == {
         "desember_2025",
         "februar_2026",
@@ -89,8 +89,28 @@ def test_explicit_inventory_covers_both_replay_paths_and_invoice_reference():
         "august_2026",
         "september_2026",
         "oktober_2026",
+        "november_2026",
     }
-    assert len(cases["tests/test_replay_hendelser.py::test_coordinatoren_treffer_fasiten"]) == 6
+    assert len(cases["tests/test_replay_hendelser.py::test_coordinatoren_treffer_fasiten"]) == 7
+
+
+def test_inventory_names_every_month_the_replay_tests_run():
+    """En måned som legges til i testene skal også kreves av releaseporten.
+
+    Inventaret står for seg selv med vilje, så en slettet parameter gir en
+    manglende case. Den andre veien trenger samme vern: november 2026 ble
+    avspilt uten å være obligatorisk, fordi ingenting sammenlignet de to
+    listene.
+    """
+    from tests import test_coordinator_replay, test_replay_hendelser
+
+    assert test_replay_hendelser.AVSTEMBARE == SETTLEMENT_MONTHS
+    (parametre,) = [
+        mark
+        for mark in test_coordinator_replay.TestReplayParametrized.pytestmark
+        if mark.name == "parametrize"
+    ]
+    assert tuple(parametre.kwargs["ids"]) == LEGACY_MONTHS
 
 
 def _git(root, *args):

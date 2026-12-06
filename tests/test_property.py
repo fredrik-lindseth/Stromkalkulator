@@ -33,6 +33,7 @@ from custom_components.stromkalkulator.const import (
 )
 from custom_components.stromkalkulator.dso import DSO_LIST
 from tests.conftest import _make_entry, _make_hass
+from tests.test_katalogversjoner import katalogtariffer
 
 
 def _load_coordinator_module():
@@ -475,45 +476,55 @@ def test_exhaustive_every_hour_of_2026() -> None:
 def test_exhaustive_every_boundary_of_every_kapasitetstrinn() -> None:
     """Test every exact boundary and boundary+/-epsilon for all DSOs.
 
-    Bygger en ekte coordinator per DSO og bruker coordinator._get_kapasitetsledd
-    som oracle. Fanger eventuelle off-by-one mellom DSO-config og kode.
+    Bygger en ekte coordinator per DSO og slår opp fastleddet i tariffen
+    coordinatoren har på datoen til hver tariff i katalogen, toppnivået og hver
+    versjon. Datoen settes av testen, ikke av klokken, så en versjon som tar
+    over ved et årsskifte verken felles eller hoppes over den dagen den gjelder.
+    Fanger eventuelle off-by-one mellom DSO-config og kode.
     """
     for dso_id, dso in DSO_LIST.items():
         if not dso["supported"]:
             continue
-        trinn = dso["kapasitetstrinn"]
-        # Skip dict-format kapasitetstrinn
-        if trinn and isinstance(trinn[0], dict):
-            continue
-
         coord = _make_coordinator(dso_id)
-        # De fleste DSO-er inkluderer terskelen i trinnet over (eksakt treff = høyere trinn).
-        # Et lite mindretall (terskel_inkludert=False) legger eksakt treff i lavere trinn.
-        terskel_inkludert = dso.get("terskel_inkludert", True)
 
-        for i, (threshold, expected_price) in enumerate(trinn):
-            if threshold == float("inf"):
+        for navn, dato, tariff in katalogtariffer(dso):
+            trinn = tariff["kapasitetstrinn"]
+            # Skip dict-format kapasitetstrinn
+            if trinn and isinstance(trinn[0], dict):
                 continue
+            fastleddtariff = coord._fastleddtariff_ved(dato)
 
-            # Just below boundary: still this tier
-            price_below, _, _ = coord._get_kapasitetsledd(threshold - 0.001)
-            assert price_below == expected_price, (
-                f"{dso_id}: at {threshold}-e expected {expected_price}, got {price_below}"
-            )
+            def pris(kw: float, fastleddtariff=fastleddtariff) -> float:
+                return _coord_module.fastledd_for_grunnlag(fastleddtariff, kw)[0]
 
-            if i + 1 < len(trinn):
-                next_price = trinn[i + 1][1]
-                # Exact boundary: next tier when terskel_inkludert, else this tier.
-                boundary_expected = next_price if terskel_inkludert else expected_price
-                price_at, _, _ = coord._get_kapasitetsledd(threshold)
-                assert price_at == boundary_expected, (
-                    f"{dso_id}: at {threshold} kW expected {boundary_expected}, got {price_at}"
+            hvor = f"{dso_id} {navn} ({dato})"
+            # De fleste DSO-er inkluderer terskelen i trinnet over (eksakt treff = høyere trinn).
+            # Et lite mindretall (terskel_inkludert=False) legger eksakt treff i lavere trinn.
+            terskel_inkludert = tariff.get("terskel_inkludert", True)
+
+            for i, (threshold, expected_price) in enumerate(trinn):
+                if threshold == float("inf"):
+                    continue
+
+                # Just below boundary: still this tier
+                price_below = pris(threshold - 0.001)
+                assert price_below == expected_price, (
+                    f"{hvor}: at {threshold}-e expected {expected_price}, got {price_below}"
                 )
-                # Just above boundary: always the next (higher) tier.
-                price_above, _, _ = coord._get_kapasitetsledd(threshold + 0.001)
-                assert price_above == next_price, (
-                    f"{dso_id}: at {threshold}+e expected {next_price}, got {price_above}"
-                )
+
+                if i + 1 < len(trinn):
+                    next_price = trinn[i + 1][1]
+                    # Exact boundary: next tier when terskel_inkludert, else this tier.
+                    boundary_expected = next_price if terskel_inkludert else expected_price
+                    price_at = pris(threshold)
+                    assert price_at == boundary_expected, (
+                        f"{hvor}: at {threshold} kW expected {boundary_expected}, got {price_at}"
+                    )
+                    # Just above boundary: always the next (higher) tier.
+                    price_above = pris(threshold + 0.001)
+                    assert price_above == next_price, (
+                        f"{hvor}: at {threshold}+e expected {next_price}, got {price_above}"
+                    )
 
 
 def test_terskel_inkludert_true_boundary_goes_to_higher_tier() -> None:

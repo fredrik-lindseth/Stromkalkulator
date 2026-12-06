@@ -42,6 +42,6 @@ Docker-laben starter med tom HA-konfigurasjon og laster bare utvalgte, anonymise
 
 ## Live-tester i Home Assistant
 
-Testpakken [`stromkalkulator_test.yaml`](../packages/stromkalkulator_test.yaml) krever at Home Assistant laster `packages`. Bruk `just deploy-testpakke` for å vise diff og kopiere, og `just sjekk-testpakke` for å kontrollere at installert fil og entiteter stemmer. Start Home Assistant på nytt etter en endring.
+Testpakken [`stromkalkulator_test.yaml`](../packages/stromkalkulator_test.yaml) krever at Home Assistant laster `packages`. Bruk `just deploy-testpakke` for å vise diff og kopiere, og `just sjekk-testpakke` for å kontrollere at installert fil og entiteter stemmer. Start Home Assistant på nytt etter en endring. Satsene og helligdagene i pakken skrives fra `const.py` med `just oppdater-testpakke-aar`, som ikke kontakter Home Assistant. Kjør den når et nytt år er ført i `const.py` og ved nyttår, ellers feiler `tests/test_testpakke_aar.py`. Begge testpakkeoppskriftene kjører i unit-miljøet, der pyyaml er låst, så de virker uten at systemets Python har pyyaml.
 
 I **Developer Tools > States** viser `sensor.test_alle_tester_ok` samlet status for kjernetestene. Sjekk også forrige måned-testene og les attributtene `forventet`, `faktisk` og `differanse` ved avvik.

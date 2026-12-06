@@ -131,9 +131,17 @@ test-e2e target="current":
 
 # Filen skal være identisk, alle entitetsreferanser skal finnes, og
 # test-sensorene skal stå i en grei tilstand. Exit 1 hvis ikke.
+# Scriptet trenger pyyaml, som systemets python3 ikke har, så det kjører i
+# unit-miljøet der pyyaml er låst i uv.lock.
 # Sjekk at testpakken i repoet er i takt med den som kjører på HA.
 sjekk-testpakke host="ha-vert":
-    python3 scripts/sjekk_testpakke.py --host {{host}}
+    UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit python scripts/sjekk_testpakke.py --host {{quote(host)}}
+
+# Kjør når et nytt år er ført i const.py, og ved nyttår, så helligdagene dekker
+# inneværende og neste år. Kontakter ikke HA. Etterpå: just deploy-testpakke.
+# Skriv satsene og helligdagene i testpakken fra const.py.
+oppdater-testpakke-aar:
+    UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit python scripts/sjekk_testpakke.py --oppdater-aar
 
 # Viser diff først, kopierer bare hvis den er ulik, og ber om restart etterpå
 # (HA laster ikke packages på nytt av seg selv).

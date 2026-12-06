@@ -35,6 +35,8 @@ from .const import (
 )
 from .dso import FASTLEDD_UKJENT
 from .kostnad import andel_for_maanedsestimat
+from .norgespris_avtale import norsk_tid
+from .tariff import tariff_ved
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -1213,6 +1215,13 @@ class StromprisPerKwhEtterStotteSensor(NettleieBaseSensor):
         return None
 
 
+def _oppramsing(ledd: list[str]) -> str:
+    """«a», «a og b», «a, b og c»."""
+    if len(ledd) < 2:
+        return "".join(ledd)
+    return f"{', '.join(ledd[:-1])} og {ledd[-1]}"
+
+
 class TariffSensor(NettleieBaseSensor):
     """Sensor for current tariff period (dag/natt) - for use with utility_meter."""
 
@@ -1233,12 +1242,34 @@ class TariffSensor(NettleieBaseSensor):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        """Return attributes with schedule info."""
+        """Return attributes with schedule info.
+
+        Regelen er den i nettselskapets tariff på dagens dato, samme regel
+        som dag/natt-avregningen bruker. Med den kan en mal eller automasjon
+        regne ut tariffen selv uten å kjenne nettselskapet, også etter at
+        en ny tariffversjon har flyttet dagvinduet.
+        """
         if self.coordinator.data:
+            regel = tariff_ved(self._dso, norsk_tid(dt_util.now()).date())
+            start = f"{regel.dag_start_time:02d}:00"
+            slutt = f"{regel.dag_slutt_time:02d}:00"
+            if regel.helg_som_natt:
+                # Ekstra helligdager gjelder bare der helg og helligdag er natt;
+                # uten helgeregel er hver dag lik (se Tariffregel.tariff).
+                fridager = ["helligdager", *(f"{dag[3:]}.{dag[:2]}" for dag in regel.helligdager_ekstra)]
+                dag_periode = f"Hverdager {start}-{slutt} (ikke {_oppramsing(fridager)})"
+                natt_periode = f"{slutt}-{start}, {_oppramsing(['helger', *fridager])}"
+            else:
+                dag_periode = f"Alle dager {start}-{slutt}"
+                natt_periode = f"{slutt}-{start} alle dager"
             return {
                 "is_day_rate": self.coordinator.data.get("is_day_rate"),
-                "dag_periode": "Hverdager 06:00-22:00 (ikke helligdager)",
-                "natt_periode": "22:00-06:00, helger og helligdager",
+                "dag_start_time": regel.dag_start_time,
+                "dag_slutt_time": regel.dag_slutt_time,
+                "helg_som_natt": regel.helg_som_natt,
+                "helligdager_ekstra": list(regel.helligdager_ekstra),
+                "dag_periode": dag_periode,
+                "natt_periode": natt_periode,
                 "bruk": "Bruk denne sensoren til å styre utility_meter tariff-bytte",
             }
         return None

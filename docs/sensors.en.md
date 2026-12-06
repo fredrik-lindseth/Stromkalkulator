@@ -27,6 +27,8 @@ Main device, named "Nettleie ({grid company})".
 
 Tariff hours vary by grid company. The night rate can also apply all weekend. [See tariff rules (Norwegian).](beregninger.md#energiledd)
 
+The Tariff sensor shows the rule in the grid company's tariff for today's date. `dag_start_time` and `dag_slutt_time` are the day hours as whole hours, `helg_som_natt` says whether weekends and public holidays are night all day, and `helligdager_ekstra` lists the grid company's own extra holidays on top of the public ones, as `MM-DD`, for example `12-24` and `12-31` at BKK. They only apply when `helg_som_natt` is true. `dag_periode` and `natt_periode` describe the same rule in Norwegian. When the grid company switches tariff from a date, the attributes follow from that date.
+
 When the grid company has a tariff that applies from a date, the Energiledd sensor shows `tariff_gjelder_fra` with the date the current tariff took over, and `neste_tariff` with `gyldig_fra`, `energiledd_dag` and `energiledd_natt` for the next one. The rates in `neste_tariff` include taxes and VAT as they apply from that date. `dag_start_time` and `dag_slutt_time` are the day hours in the new tariff, `fastledd_metode` is its fixed-charge method, and `fastledd` is what the new tariff would charge in NOK per month for this month's power peaks so far, or empty when the amount is unknown. The energy component and the day/night hours for each hour follow the tariff on that hour's date, and the fixed charge follows the tariff for the billing month.
 
 ### Capacity

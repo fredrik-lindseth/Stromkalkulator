@@ -220,7 +220,7 @@ def test_hver_metode_arkiverer_sitt_eget_toppgrunnlag(coord_module, metode):
         assert topper == [{"dato": "2026-06-21", "time": 17, "kw": 6.6}]
         assert grunnlag == 6.6
     elif metode == "FEM_VEKTET_ÅR":
-        faktor = coord.fastledd_sesongfaktor
+        faktor = DSO_LIST[dso]["fastledd_sesongfaktor"]
         assert [t["dato"] for t in topper] == [
             "2025-12-03",
             "2026-01-13",

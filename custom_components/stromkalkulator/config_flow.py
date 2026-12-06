@@ -57,9 +57,7 @@ from .const import (
     resolve_avgiftssone,
 )
 from .dso import (
-    FASTLEDD_OV_TREFASE,
     finn_sikringstrinn,
-    hent_fastledd_metode,
     parse_kapasitetstrinn,
 )
 from .inputadapter import (
@@ -85,10 +83,10 @@ from .norgespris_avtale import (
     norgespris_start_ved,
     norsk_tid,
 )
-from .tariff import tariff_ved
+from .tariff import sikringsgrunnlag, tariff_ved
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
     from datetime import datetime
 
     from homeassistant.core import HomeAssistant
@@ -163,11 +161,21 @@ def _dso_options() -> list[selector.SelectOptionDict]:
     ]
 
 
-def _bruker_sikringstrinn(dso_id: str | None) -> bool:
-    """Om nettselskapet fakturerer fastledd etter sikringsstørrelse."""
+def _sikringsgrunnlag(dso_id: str | None) -> Mapping[str, Any] | None:
+    """Tariffen sikringsradene vises fra: den som gjelder i dag, eller den neste med sikring.
+
+    None når nettselskapet ikke fakturerer etter sikringsstørrelse, verken nå
+    eller i en kommende tariffversjon.
+    """
     dso = DSO_LIST.get(dso_id or "")
-    # `is not None` og ikke `bool(dso)`: sistnevnte smalner ikke typen for mypy.
-    return dso is not None and hent_fastledd_metode(dso) == FASTLEDD_OV_TREFASE
+    if dso is None:
+        return None
+    return sikringsgrunnlag(dso, norsk_tid(dt_util.now()).date())
+
+
+def _bruker_sikringstrinn(dso_id: str | None) -> bool:
+    """Om nettselskapet fakturerer fastledd etter sikringsstørrelse, i dag eller fra en kommende dato."""
+    return _sikringsgrunnlag(dso_id) is not None
 
 
 def _sikringstrinn_selector(dso_id: str) -> selector.SelectSelector:
@@ -176,8 +184,9 @@ def _sikringstrinn_selector(dso_id: str) -> selector.SelectSelector:
     Vi ber ikke om ampere som et tall, fordi satsen hos flere nettselskap også
     avhenger av systemspenning (3x230 V IT mot 3x400 V TN). Å utlede raden fra
     et amperetall alene ville vært en tolkning vi ikke har grunnlag for.
+    Radene er fra tariffen `_sikringsgrunnlag` velger.
     """
-    trinn = DSO_LIST[dso_id].get("fastledd_sikringstrinn", [])
+    trinn = (_sikringsgrunnlag(dso_id) or {}).get("fastledd_sikringstrinn", [])
     return selector.SelectSelector(
         selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=t["id"], label=t["label"]) for t in trinn],
@@ -214,7 +223,7 @@ def _config_data_schema(current: dict[str, Any]) -> vol.Schema:
     # innstillingene åpnes på nytt (se __init__.py).
     dso_id: str = current.get(CONF_DSO, DEFAULT_DSO)
     if _bruker_sikringstrinn(dso_id):
-        lagret = finn_sikringstrinn(DSO_LIST[dso_id], current.get(CONF_SIKRINGSTRINN))
+        lagret = finn_sikringstrinn(_sikringsgrunnlag(dso_id) or {}, current.get(CONF_SIKRINGSTRINN))
         nokkel = (
             vol.Required(CONF_SIKRINGSTRINN, default=lagret[1]["id"])
             if lagret
@@ -700,8 +709,7 @@ def _apply_dso_derivation(user_input: dict[str, Any], current: dict[str, Any]) -
     # bytte, ville den enten peke i tomme luften eller, verre, treffe en rad med
     # samme id og helt annen pris. Tømmes med vilje, også ved bytte til
     # Egendefinert, som ikke har sikringstrinn i det hele tatt.
-    ny_dso: DSOEntry | dict[str, Any] = DSO_LIST.get(new_dso or "", {})
-    if finn_sikringstrinn(ny_dso, user_input.get(CONF_SIKRINGSTRINN)) is None:
+    if finn_sikringstrinn(_sikringsgrunnlag(new_dso) or {}, user_input.get(CONF_SIKRINGSTRINN)) is None:
         user_input[CONF_SIKRINGSTRINN] = None
 
     # Trinntabellen hører til Egendefinert alene. Feltet står forhåndsutfylt i

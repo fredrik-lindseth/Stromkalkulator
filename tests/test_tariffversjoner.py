@@ -1,26 +1,18 @@
 """Tester for tariffversjoner og oppslaget på dato i tariff.py.
 
-Den gylne testen er vernet mens coordinatoren kobles over til oppslaget: hver
-oppføring i `DSO_LIST` skal gi nøyaktig den tariffen coordinatoren leste fra
-toppnivået før versjonene fantes. Fasiten i `fixtures/tariff_gylden.json` ble
-laget fra katalogen før endringen, med `_slik_coordinatoren_leste` under, som
-gjengir feltlesningen i `NettleieCoordinator.__init__` og fastleddkallet.
-
-Endrer du toppnivået i en oppføring med vilje, lages fasiten på nytt med
-
-    STROMKALKULATOR_LAG_TARIFF_GYLDEN=1 just test-unit tests/test_tariffversjoner.py -k gylden
-
-En ny sats skal ellers inn som en tariffversjon nederst i listen, og da står
-toppnivået og fasiten urørt.
+Nøytralitetstesten sammenligner oppslaget med katalogen slik den står, uten
+en lagret fasit: for hver oppføring gir `tariff_ved` nøyaktig toppnivåets
+verdier på enhver dato før første versjon. Forventet tariff leses av
+`_slik_coordinatoren_leste` under, som gjengir feltlesningen coordinatoren
+hadde før versjonene fantes, uavhengig av normaliseringen i tariff.py. En
+prisoppdatering på toppnivået krever derfor ingen ny fasit.
 """
 
 from __future__ import annotations
 
 import ast
 import dataclasses
-import json
 import math
-import os
 from datetime import date
 from itertools import pairwise
 from pathlib import Path
@@ -35,22 +27,31 @@ from stromkalkulator.tariff import (
     Sesongperiode,
     Sikringstrinn,
     Tariff,
+    Tariffoppslag,
     katalogavtrykk,
     tariff_ved,
     tariffsegmenter,
     versjonsdatoer,
 )
 
-GYLDEN_FIL = Path(__file__).parent / "fixtures" / "tariff_gylden.json"
 TARIFF_PY = Path(__file__).parent.parent / "custom_components" / "stromkalkulator" / "tariff.py"
-GYLDNE_DATOER = (date(2025, 6, 15), date.today(), date(2030, 6, 15))
-LAG_GYLDEN_PA_NYTT = (
-    "STROMKALKULATOR_LAG_TARIFF_GYLDEN=1 just test-unit tests/test_tariffversjoner.py -k gylden"
+# Datoene spenner fra før katalogen fantes til langt fram, med månedsskifter,
+# årsskifter, skuddårsdagen og dagen i dag.
+NOYTRALE_DATOER = (
+    date(2000, 1, 1),
+    date(2024, 2, 29),
+    date(2025, 6, 15),
+    date(2025, 12, 31),
+    date(2026, 1, 1),
+    date.today(),
+    date(2027, 1, 1),
+    date(2030, 6, 15),
+    date(2099, 12, 31),
 )
 
 
 # ---------------------------------------------------------------------------
-# Gylden nøytralitet
+# Nøytralitet mot katalogen
 
 
 def _trinn_som_coordinatoren(raa: list[Any]) -> list[list[Any]]:
@@ -127,63 +128,35 @@ def _tariff_fra_fasit(fasit: dict[str, Any]) -> Tariff:
     )
 
 
-def _les_gylden() -> dict[str, dict[str, Any]]:
-    data: dict[str, dict[str, Any]] = json.loads(GYLDEN_FIL.read_text(encoding="utf-8"))
-    return data
-
-
-def _skriv_gylden(fasit: dict[str, dict[str, Any]]) -> None:
-    """Én linje per felt, så en endret sats viser seg som én linje i diffen."""
-    linjer = ["{"]
-    for i, (dso_id, tariff) in enumerate(fasit.items()):
-        linjer.append(f"  {json.dumps(dso_id)}: {{")
-        felt = [
-            f"    {json.dumps(navn)}: {json.dumps(verdi, ensure_ascii=False)}"
-            for navn, verdi in tariff.items()
-        ]
-        linjer.append(",\n".join(felt))
-        linjer.append("  }," if i < len(fasit) - 1 else "  }")
-    linjer.append("}")
-    GYLDEN_FIL.write_text("\n".join(linjer) + "\n", encoding="utf-8")
-
-
-class TestGyldenNoytralitet:
-    """Alle oppføringer gir samme tariff som coordinatoren leste før versjonene."""
-
-    def test_gylden_fasit_dekker_hele_katalogen(self):
-        if os.environ.get("STROMKALKULATOR_LAG_TARIFF_GYLDEN"):
-            _skriv_gylden({dso_id: _slik_coordinatoren_leste(dict(dso)) for dso_id, dso in DSO_LIST.items()})
-            pytest.skip(f"Skrev {GYLDEN_FIL.name} på nytt fra katalogen")
-        assert set(_les_gylden()) == set(DSO_LIST)
+class TestNoytralitet:
+    """Uten versjoner gir oppslaget toppnivået slik coordinatoren alltid har lest det."""
 
     @pytest.mark.parametrize("dso_id", list(DSO_LIST))
-    def test_gylden_tariff_pa_tre_datoer(self, dso_id):
-        fasit = _les_gylden()[dso_id]
+    def test_toppnivaaet_paa_enhver_dato(self, dso_id):
         oppforing = DSO_LIST[dso_id]
-        forventet = _tariff_fra_fasit(fasit)
+        forventet = _tariff_fra_fasit(_slik_coordinatoren_leste(dict(oppforing)))
+        oppslag = Tariffoppslag(oppforing)
         forste_versjon = next(iter(versjonsdatoer(oppforing)), None)
-        for dato in GYLDNE_DATOER:
+        for dato in NOYTRALE_DATOER:
             if forste_versjon is not None and dato >= forste_versjon:
-                # Fasiten er toppnivået. Etter første versjon gjelder versjonen,
-                # og den er dekket av valideringen i test_dso_data_validation.py.
+                # Etter første versjon gjelder versjonen, og den er dekket av
+                # valideringen i test_dso_data_validation.py.
                 continue
             assert tariff_ved(oppforing, dato) == forventet, (
-                f"{dso_id} {dato}: tariffen avviker fra det coordinatoren leste før. "
-                f"Er toppnivået endret med vilje, lag fasiten på nytt med `{LAG_GYLDEN_PA_NYTT}` "
-                "og les diffen før du committer den."
+                f"{dso_id} {dato}: tariff_ved avviker fra toppnivået"
             )
+            assert oppslag.ved(dato) == forventet, f"{dso_id} {dato}: Tariffoppslag avviker fra toppnivået"
 
-    def test_avviket_sier_hvordan_fasiten_lages_paa_nytt(self, monkeypatch):
-        """Den som endrer toppnivået med vilje, skal få kommandoen i feilmeldingen."""
-        endret = {
-            **DSO_LIST["bkk"],
-            "energiledd_dag_eks_mva": DSO_LIST["bkk"]["energiledd_dag_eks_mva"] + 0.01,
-        }
-        monkeypatch.setitem(DSO_LIST, "bkk", endret)
-        with pytest.raises(AssertionError) as avvik:
-            self.test_gylden_tariff_pa_tre_datoer("bkk")
-        assert "STROMKALKULATOR_LAG_TARIFF_GYLDEN=1" in str(avvik.value)
-        assert "test_tariffversjoner.py -k gylden" in str(avvik.value)
+    def test_sammenligningen_fanger_en_feil_i_normaliseringen(self, monkeypatch):
+        """Testen er levende: en endring i oppslaget som ikke står i katalogen, synes."""
+        from stromkalkulator import tariff as tariffmodul
+
+        ekte = tariffmodul._trinntabell
+        monkeypatch.setattr(
+            tariffmodul, "_trinntabell", lambda raa: tuple((kw, kr + 1) for kw, kr in ekte(raa))
+        )
+        with pytest.raises(AssertionError, match="avviker fra toppnivået"):
+            self.test_toppnivaaet_paa_enhver_dato("bkk")
 
     @pytest.mark.parametrize("dso_id", list(DSO_LIST))
     def test_trinn_per_boligtype_som_coordinatoren(self, dso_id):
@@ -371,6 +344,57 @@ class TestTariffsegmenter:
     def test_tomt_vindu_avvises(self):
         with pytest.raises(ValueError, match="Tomt datovindu"):
             tariffsegmenter(_oppforing(), date(2026, 8, 1), date(2026, 8, 1))
+
+    def test_like_datoer_gir_ikke_et_tomt_segment(self):
+        """Valideringen avviser to versjoner med samme dato, men kjøretiden skal ikke telle feil av dem.
+
+        Den siste i listen vinner, som i `tariff_ved`.
+        """
+        oppforing = _oppforing(
+            _versjon("2026-08-20", energiledd_dag_eks_mva=0.35),
+            _versjon("2026-08-20", energiledd_dag_eks_mva=0.36),
+        )
+        segmenter = tariffsegmenter(oppforing, date(2026, 8, 1), date(2026, 9, 1))
+        assert [(s.fra, s.til) for s in segmenter] == [
+            (date(2026, 8, 1), date(2026, 8, 20)),
+            (date(2026, 8, 20), date(2026, 9, 1)),
+        ]
+        assert all(s.dager > 0 for s in segmenter)
+        assert segmenter[1].tariff == tariff_ved(oppforing, date(2026, 8, 20))
+        assert segmenter[1].tariff.energiledd_dag_eks_mva == 0.36
+        assert versjonsdatoer(oppforing) == (date(2026, 8, 20),)
+
+
+class TestTariffoppslag:
+    """Oppslaget coordinatoren holder, gir de samme svarene som funksjonene."""
+
+    def test_samme_svar_som_tariff_ved_paa_alle_dager(self, to_versjoner):
+        oppslag = Tariffoppslag(to_versjoner)
+        dag = date(2026, 12, 1)
+        while dag < date(2027, 8, 1):
+            assert oppslag.ved(dag) == tariff_ved(to_versjoner, dag), dag
+            dag = date.fromordinal(dag.toordinal() + 1)
+
+    def test_gjelder_fra_og_neste_bytte(self, to_versjoner):
+        oppslag = Tariffoppslag(to_versjoner)
+        assert oppslag.gjelder_fra(date(2026, 12, 31)) is None
+        assert oppslag.neste_bytte(date(2026, 12, 31)) == date(2027, 1, 1)
+        assert oppslag.gjelder_fra(date(2027, 1, 1)) == date(2027, 1, 1)
+        assert oppslag.neste_bytte(date(2027, 1, 1)) == date(2027, 7, 1)
+        assert oppslag.gjelder_fra(date(2027, 12, 1)) == date(2027, 7, 1)
+        assert oppslag.neste_bytte(date(2027, 12, 1)) is None
+
+    def test_grunnlaget_er_katalogens_tall_urort(self, to_versjoner):
+        """Fastleddet skal vise 400, ikke 400.0, så det får katalogens egne tall."""
+        oppslag = Tariffoppslag(to_versjoner)
+        assert oppslag.grunnlag_ved(date(2026, 12, 31)) is to_versjoner
+        assert oppslag.grunnlag_ved(date(2027, 7, 1)) is to_versjoner["tariffversjoner"][1]
+
+    def test_avviser_et_tidspunkt(self, to_versjoner):
+        from datetime import datetime
+
+        with pytest.raises(TypeError, match="lokal dato"):
+            Tariffoppslag(to_versjoner).ved(datetime(2027, 1, 1, 12))
 
 
 class TestKatalogavtrykk:

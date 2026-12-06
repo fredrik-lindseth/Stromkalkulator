@@ -14,7 +14,9 @@ from __future__ import annotations
 import asyncio
 import importlib
 import sys
+from datetime import datetime
 from unittest.mock import MagicMock
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -274,3 +276,100 @@ class TestFinnSikringstrinn:
 
     def test_nettselskap_uten_sikringstrinn_gir_none(self):
         assert finn_sikringstrinn(DSO_LIST["bkk"], "230v_0_10") is None
+
+
+# ---------------------------------------------------------------------------
+# Tariffversjoner. Nettselskapet er oppdiktet, og tallene er valgt for prøven.
+# ---------------------------------------------------------------------------
+
+_RAD_A = {"id": "inntil_63a", "label": "Inntil 3 x 63 A", "kr_mnd": 300}
+_RAD_B = {"id": "over_63a", "label": "Over 3 x 63 A", "kr_mnd": 700}
+
+
+def _testnett(*versjoner, **toppniva):
+    satser = {"energiledd_dag_eks_mva": 0.30, "energiledd_natt_eks_mva": 0.20}
+    oppforing = {
+        "name": "Testnett med sikring",
+        "prisomrade": "NO5",
+        "supported": True,
+        "url": "https://example.invalid",
+        **satser,
+        "kapasitetstrinn": [(5, 300), (float("inf"), 900)],
+        **toppniva,
+    }
+    oppforing["tariffversjoner"] = [
+        {"kilde": "https://example.invalid/prisliste", "kontrollert": "2026-12-01", **satser, **v}
+        for v in versjoner
+    ]
+    return oppforing
+
+
+_SIKRING = {"kapasitetstrinn": [], "fastledd_metode": "OV_TREFASE"}
+
+
+class TestSikringMedTariffversjoner:
+    """Radene og valget følger tariffversjonen, og id-en betyr det samme i alle."""
+
+    @staticmethod
+    def _idag(monkeypatch, cf_mod, dag):
+        monkeypatch.setattr(cf_mod.dt_util, "now", lambda: datetime(*dag, 12, tzinfo=ZoneInfo("Europe/Oslo")))
+
+    def test_radene_er_versjonens_som_gjelder_i_dag(self, monkeypatch):
+        ny_b = {**_RAD_B, "label": "Over 3 x 63 A", "kr_mnd": 770}
+        monkeypatch.setitem(
+            DSO_LIST,
+            "testnett",
+            _testnett(
+                {"gyldig_fra": "2027-02-01", **_SIKRING, "fastledd_sikringstrinn": [_RAD_A, ny_b]},
+                **_SIKRING,
+                fastledd_sikringstrinn=[_RAD_A],
+            ),
+        )
+        cf_mod = _reload_config_flow()
+        self._idag(monkeypatch, cf_mod, (2027, 1, 15))
+        assert [r["id"] for r in cf_mod._sikringsgrunnlag("testnett")["fastledd_sikringstrinn"]] == [
+            "inntil_63a"
+        ]
+        self._idag(monkeypatch, cf_mod, (2027, 2, 1))
+        assert [r["id"] for r in cf_mod._sikringsgrunnlag("testnett")["fastledd_sikringstrinn"]] == [
+            "inntil_63a",
+            "over_63a",
+        ]
+        skjema = cf_mod._config_data_schema({CONF_DSO: "testnett", CONF_SIKRINGSTRINN: "over_63a"})
+        assert CONF_SIKRINGSTRINN in skjema
+
+    def test_feltet_vises_foer_en_kommende_sikringsversjon(self, monkeypatch):
+        """Brukeren kan velge raden før versjonen tar over, så fastleddet ikke blir ukjent den dagen."""
+        monkeypatch.setitem(
+            DSO_LIST,
+            "testnett",
+            _testnett({"gyldig_fra": "2027-02-01", **_SIKRING, "fastledd_sikringstrinn": [_RAD_A, _RAD_B]}),
+        )
+        cf_mod = _reload_config_flow()
+        self._idag(monkeypatch, cf_mod, (2027, 1, 15))
+        assert cf_mod._bruker_sikringstrinn("testnett")
+        skjema = cf_mod._config_data_schema({CONF_DSO: "testnett"})
+        assert CONF_SIKRINGSTRINN in skjema
+
+    def test_vanlig_nettselskap_uten_kommende_sikring_har_ikke_feltet(self, monkeypatch):
+        monkeypatch.setitem(
+            DSO_LIST,
+            "testnett",
+            _testnett({"gyldig_fra": "2027-02-01", "kapasitetstrinn": [(5, 350), (float("inf"), 950)]}),
+        )
+        cf_mod = _reload_config_flow()
+        self._idag(monkeypatch, cf_mod, (2027, 1, 15))
+        assert not cf_mod._bruker_sikringstrinn("testnett")
+
+    def test_bytte_til_nettselskap_med_kommende_sikring_beholder_gyldig_id(self, monkeypatch):
+        monkeypatch.setitem(
+            DSO_LIST,
+            "testnett",
+            _testnett({"gyldig_fra": "2027-02-01", **_SIKRING, "fastledd_sikringstrinn": [_RAD_A, _RAD_B]}),
+        )
+        entry = _make_entry("alut", "inntil_3x125a")
+        cf_mod, flow = _make_options_flow(entry)
+        self._idag(monkeypatch, cf_mod, (2027, 1, 15))
+        user_input = _base_options_input("testnett", **{CONF_SIKRINGSTRINN: "over_63a"})
+        asyncio.run(flow.async_step_init(user_input))
+        assert _submitted_data(flow)[CONF_SIKRINGSTRINN] == "over_63a"

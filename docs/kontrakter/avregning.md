@@ -610,9 +610,8 @@ intervallet bokføres, klokken pollen står på eller tariffen ved oppstart.
   sesongperioder, styrer periodene ([input-og-konfig.md
   §6](input-og-konfig.md#6-tariffmodus)).
 
-Fastleddet er ikke datostyrt ennå. Det regnes av toppnivået i katalogen, og
-derfor stopper en test enhver tariffversjon i `DSO_LIST` til fastleddet også
-slås opp per fakturamåned.
+Fastleddet hører til fakturamåneden, ikke til intervallet. Det slås opp i
+tariffversjonene som gjelder i måneden, se [Fastledd](#fastledd).
 
 ## D. Persistens og migrering
 
@@ -651,6 +650,17 @@ Store-filen, mens `Store(hass, 1, ...)` blir stående. Se
 [input-og-konfig.md §5](input-og-konfig.md#5-energibaseline) for hvorfor; regelen
 eies der, og gjelder hele filen, ikke bare baselinen. Det er én teller for hele
 filen: baseline bruker versjon 2, og avregningsboken bruker versjon 3.
+
+**Fastledd-snapshotet.** `previous_month_fastledd_snapshot` fryser tariffen den
+lukkede måneden ble regnet med. Toppnivået har samme form som før, med
+tariffen ved månedens slutt, så en eldre utgave kan lese det. Den additive
+nøkkelen `segmenter` har ett element per tariffsegment med `fra` og `til` som
+ISO-dato (`fra` med, `til` ikke) og de samme tariffeltene som toppnivået. Hver
+tariff har også den additive nøkkelen `sikringstrinn` med raden fastleddet ble
+slått opp på, eller `null`. Et snapshot uten `segmenter` er skrevet før
+segmentene fantes og gjelder hele måneden med én tariff. Er et segment skadet,
+leses ikke snapshotet i det hele tatt, for toppnivået alene ville gitt feil
+beløp uten å si fra. Ingen config-migrering trengs, og skjemaversjonen står.
 
 Migreringen leser hele Store-filen, ikke bare bokens egne nøkler. Felt boken
 ikke kjenner igjen, altså alt v1 og v2 la der, følger med uendret under
@@ -746,6 +756,12 @@ Satsene slås opp for hver dag i måneden, energileddet i tariffversjonen som
 gjaldt den dagen (C9). Feltene viser satsen ved månedens slutt, og
 `sats_byttet` er sann når en av dem var en annen tidligere i måneden.
 
+Ved et tariffbytte midt i måneden viser `previous_month_fastledd_metode`,
+`previous_month_fastledd_grunnlag_kw`, `previous_month_toppgrunnlag`,
+`previous_month_sikringstrinn` og `previous_month_kapasitetstrinn` tariffen ved
+månedens slutt. `previous_month_kapasitetsledd` er det dagvektede beløpet over
+hele måneden (se [Fastledd](#fastledd)).
+
 Boken fjerner `avregning_ufullstendig` i det den arkiverer måneden. Månedssummen
 i arkivet bærer derfor flagget selv (`ufullstendig` per måned under `arkiv` i
 Store-filen), og et arkiv fra før feltet fantes leses som ikke merket.
@@ -773,6 +789,40 @@ regnes av klokken, og en lagret sum som kan drifte fra trinnet er akkurat det
 som skulle bort.
 
 `daily_cost_kr` følger samme regel med døgnets andel av månedens fastledd.
+
+### Tariffen for fakturamåneden
+
+Fastleddet regnes med nettselskapets tariff for fakturamåneden: trinnene,
+fastleddmetoden og dataene til den (sikringsrader, lineær sats og
+sesongfaktor) fra tariffversjonene som gjelder i måneden, og mva for månedens
+dato. Måneden deles i segmenter der en versjon tar over (`tariffsegmenter` i
+`tariff.py`).
+
+- En versjon fra den 1. gjelder hele måneden. Det er normaltilfellet, og ett
+  segment gir samme regnestykke som før versjonene fantes.
+- Starter en versjon midt i måneden, slår hvert segment opp sitt beløp med det
+  samme effektgrunnlaget, altså de samme toppene for hele måneden lest med
+  segmentets metode. Månedens beløp er summen av hvert segments beløp ganger
+  segmentets andel av månedens dager. **Dette er en antakelse uten faktura som
+  kilde.** Nettselskapet kan like gjerne fakturere hele måneden etter én av
+  tariffene. Regelen bor i `segmentandeler` i `fastledd.py` og byttes der når
+  en faktura viser hvordan et bytte faktisk avregnes.
+- Er beløpet ukjent i ett segment (manglende trinn, grunnlag over kilden eller
+  manglende sikringsvalg), er hele månedens beløp ukjent.
+- Trinnvisningen, altså trinnummer, trinntekst, margin til neste trinn og neste
+  trinnpris, bruker segmentet som gjelder i dag. Beløpet i `kapasitetsledd` er
+  månedens.
+- `OV_TREFASE`: brukerens valgte id slås opp i hver versjon. Id-en betyr samme
+  rad i alle versjoner, men prisen er versjonens. Finnes den ikke i en versjon
+  i måneden, er beløpet ukjent og varselet `sikringstrinn_mangler` reises.
+- `FEM_VEKTET_ÅR`: ukestoppene samles også når en versjon som begynner innen
+  tolv måneder bruker metoden, for den versjonens første faktura ser tolv
+  måneder bakover.
+
+En lukket måned regnes aldri om fra katalogen. Ved månedsslutt fryses
+segmentene i fastledd-snapshotet (se [D](#d-persistens-og-migrering)), og en
+sen hale inn i måneden regnes med dem, også etter en oppdatering som har lagt
+inn eller endret en versjon for den måneden.
 
 ## Sammenheng mellom bok og sensorer
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -55,7 +56,7 @@ from .dso import (
     parse_kapasitetstrinn,
 )
 from .norgespris_avtale import CONF_NORGESPRIS_AVTALER, CONFIG_ENTRY_VERSION, norgespris_avtaler, norsk_tid
-from .tariff import tariff_ved
+from .tariff import Tariffoppslag, tariff_ved
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -683,11 +684,18 @@ def _check_sikringstrinn(hass: HomeAssistant, entry: StromkalkulatorConfigEntry)
     """
     issue_id = f"sikringstrinn_mangler_{entry.entry_id}"
     dso = DSO_LIST.get(entry.data.get(CONF_DSO, DEFAULT_DSO))
-    mangler = (
-        dso is not None
-        and hent_fastledd_metode(dso) == FASTLEDD_OV_TREFASE
-        and finn_sikringstrinn(dso, entry.data.get(CONF_SIKRINGSTRINN)) is None
-    )
+    mangler = False
+    if dso is not None:
+        # Valget slås opp i tariffversjonene for fakturamåneden, som
+        # fastleddet. Finnes ikke id-en i en av dem, er beløpet ukjent.
+        oppslag = Tariffoppslag(dso)
+        start = norsk_tid(dt_util.now()).date().replace(day=1)
+        neste = (start + timedelta(days=32)).replace(day=1)
+        mangler = any(
+            hent_fastledd_metode(grunnlag) == FASTLEDD_OV_TREFASE
+            and finn_sikringstrinn(grunnlag, entry.data.get(CONF_SIKRINGSTRINN)) is None
+            for grunnlag in (oppslag.grunnlag_ved(segment.fra) for segment in oppslag.segmenter(start, neste))
+        )
     if mangler and dso is not None:
         ir.async_create_issue(
             hass,

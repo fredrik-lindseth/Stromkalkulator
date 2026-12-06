@@ -509,7 +509,7 @@ def test_terskel_inkludert_false_boundary_stays_in_lower_tier() -> None:
     Bindal/Føre/Stram/Sør Aurdal publiserer grensene inklusivt i lavere trinn.
     """
     coord = _make_coordinator("sor_aurdal_energi")
-    assert coord._terskel_inkludert is False
+    assert coord._fastleddtariff().terskel_inkludert is False
     trinn = coord.kapasitetstrinn
     # Finn en endelig grense der trinnet under og over har ulik pris.
     for i, (threshold, price) in enumerate(trinn):

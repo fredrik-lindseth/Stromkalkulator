@@ -154,15 +154,35 @@ def test_ny_versjon_ved_nyttaar_med_nye_nasjonale_avgifter(coord_module, nettsel
 
 
 def test_ny_versjon_paa_vintertidsdoegnet(coord_module, nettselskap):
-    """Døgnet med 25 timer har ny sats i alle timene, også begge timene med 02."""
+    """Døgnet med 25 timer har ny sats i alle timene, også begge timene med 02.
+
+    Timene sendes inn i UTC. Harnessen legger tiden til timestarten slik den
+    får den, og med lokal tid ville de to 02-timene fått avlesningene sine på
+    samme veggklokke og blitt bokført som én. Hver av dem har sin egen kWh,
+    og kronene sjekkes time for time, så en feil i bare den ene synes.
+    """
     nettselskap({"gyldig_fra": "2026-10-25", **NY})
-    timer = [
-        (kl, 1.0 + n / 10) for n, kl in enumerate(_timer_utc(datetime(2026, 10, 24, 21, tzinfo=OSLO), 9))
-    ]
+    start = datetime(2026, 10, 24, 21, tzinfo=OSLO).astimezone(UTC)
+    timer = [(start + timedelta(hours=n), 1.0 + n / 10) for n in range(9)]
     to_ganger_to = [kl for kl, _ in timer if kl.astimezone(OSLO).hour == 2]
     assert len(to_ganger_to) == 2, "testen skal dekke den doble timen"
-    data = _spill(coord_module, timer)
 
+    logg = logg_fra_timesenergi(timer, {kl: [1.0] * 4 for kl, _ in timer})
+    replay = Replay(coord_module, logg, entry_kwargs={"dso_id": DSO, "har_norgespris": False})
+    replay.start(timer[0][0])
+    try:
+        replay.kjor(pollplan(timer[0][0], timer[-1][0] + timedelta(hours=1, minutes=5)))
+        data = replay.data
+        bokfort = {kl: replay.coord._kr_bokfort[kl] for kl, _ in timer}
+    finally:
+        replay.lukk()
+
+    mva = const.get_mva_sats_ved("standard", date(2026, 10, 25))
+    for kl, kwh in timer:
+        sats = NY if kl.astimezone(OSLO).date() >= date(2026, 10, 25) else GAMMEL
+        assert bokfort[kl].energiledd_natt_kr == pytest.approx(
+            kwh * sats["energiledd_natt_eks_mva"] * (1 + mva), abs=1e-6
+        ), f"timen {kl.astimezone(OSLO):%d. %H} ({kl:%H} UTC)"
     sats_for = lambda dato: NY if dato >= date(2026, 10, 25) else GAMMEL  # noqa: E731
     dag, natt = _forventet_energiledd(timer, sats_for)
     assert dag == 0.0, "lørdag kveld og søndag natt er natt"
@@ -335,6 +355,10 @@ def test_attributtene_viser_gjeldende_og_neste_versjon(coord_module, nettselskap
         "gyldig_fra": "2027-04-15",
         "energiledd_dag": pytest.approx((NY["energiledd_dag_eks_mva"] + avgift) * (1 + mva), abs=1e-4),
         "energiledd_natt": pytest.approx((NY["energiledd_natt_eks_mva"] + avgift) * (1 + mva), abs=1e-4),
+        "dag_start_time": 6,
+        "dag_slutt_time": 22,
+        "fastledd_metode": "TRE_DØGNMAX_MND",
+        "fastledd": 100,
     }
 
     etter = _run_update(coord_module, coordinator, now=datetime(2027, 4, 15, 12, tzinfo=OSLO))
@@ -387,19 +411,3 @@ def test_tariff_ved_avviser_et_tidspunkt():
         tariff_ved(DSO_LIST["bkk"], datetime(2027, 1, 1, 12, tzinfo=OSLO))
     with pytest.raises(TypeError, match="lokal dato"):
         tariff_ved(_oppforing({"gyldig_fra": "2027-01-01", **NY}), datetime(2027, 1, 1, 12, tzinfo=OSLO))
-
-
-def test_ingen_ekte_oppforing_har_versjoner_saa_lenge_fastleddet_leser_toppnivaaet():
-    """Fastleddet leser fortsatt bare toppnivået i katalogen.
-
-    En versjon i DSO_LIST nå ville gitt nytt energiledd fra datoen, men
-    fastleddet ville stille brukt den gamle tariffen. Vakten fjernes når
-    fastleddet slås opp per fakturamåned.
-    """
-    med_versjoner = sorted(
-        dso_id for dso_id, oppforing in DSO_LIST.items() if oppforing.get("tariffversjoner")
-    )
-    assert med_versjoner == [], (
-        f"{med_versjoner} har tariffversjoner, men fastleddet leser ikke versjoner ennå. "
-        "Fastleddet må slås opp per fakturamåned før en versjon kan føres inn."
-    )

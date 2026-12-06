@@ -564,6 +564,45 @@ class TestBrukereFraFoerFeltetFantes:
         init_mod._check_sikringstrinn(MagicMock(), _make_entry(dso_id="bkk"))
         assert not init_mod.ir.async_create_issue.call_args_list
 
+    @pytest.mark.parametrize(
+        ("idag", "varsel"),
+        [
+            pytest.param(datetime(2027, 1, 31, 12, tzinfo=OSLO), False, id="januar-uten-sikring"),
+            pytest.param(datetime(2027, 2, 1, 12, tzinfo=OSLO), True, id="februar-med-sikring"),
+        ],
+    )
+    def test_varselet_folger_versjonene_i_fakturamaaneden(self, monkeypatch, idag, varsel):
+        """Et oppdiktet nettselskap går over til sikringsbasert fastledd 1. februar.
+
+        Uten valg er februars fastledd ukjent, og da skal varselet komme. I
+        januar leser ingen tariff sikringsvalget.
+        """
+        alut = DSO_LIST["alut"]
+        oppforing = {
+            **DSO_LIST["bkk"],
+            "name": "Testnett med sikring",
+            "tariffversjoner": [
+                {
+                    **{felt: alut[felt] for felt in ("energiledd_dag_eks_mva", "energiledd_natt_eks_mva")},
+                    "gyldig_fra": "2027-02-01",
+                    "kilde": "https://example.invalid/prisliste",
+                    "kontrollert": "2026-12-01",
+                    "kapasitetstrinn": [],
+                    "fastledd_metode": FASTLEDD_OV_TREFASE,
+                    "fastledd_sikringstrinn": alut["fastledd_sikringstrinn"],
+                }
+            ],
+        }
+        monkeypatch.setitem(DSO_LIST, "testnett_sikring", oppforing)
+        init_mod = _last_init()
+        monkeypatch.setattr(init_mod.dt_util, "now", lambda: idag)
+        init_mod._check_sikringstrinn(MagicMock(), _make_entry(dso_id="testnett_sikring"))
+        reist = any(
+            call.args[2].startswith("sikringstrinn_mangler")
+            for call in init_mod.ir.async_create_issue.call_args_list
+        )
+        assert reist is varsel
+
 
 class TestKapasitetstrinnSensor:
     """Sensoren skal stå som Ukjent framfor å vise et gjettet beløp."""

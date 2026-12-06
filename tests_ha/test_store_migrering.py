@@ -1,12 +1,15 @@
 """Historisk Store-format gjennom ekte HAs setup, lagring og reload."""
 
+import json
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.stromkalkulator.const import DOMAIN
+from custom_components.stromkalkulator.dso import DSO_LIST, TARIFFELT
 
 
 @pytest.mark.parametrize("gammel_dso_nokkel", [True, False], ids=["dso-til-entry", "entry-format-v1"])
@@ -214,3 +217,81 @@ async def test_store_uten_verifiseringsgrunnlag_gir_none_og_arkiverer_ved_maaned
     for felt in VERIFISERINGSFELT:
         assert entry.runtime_data.data[felt] == data[felt], felt
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+# Skrevet av utgaven før fastleddet fikk tariffsegmenter: november 2026 er
+# lukket for BKK med snapshot uten `segmenter`, og desember har så vidt
+# begynt. Filen er laget med den utgavens egen coordinator.
+LAGRING_FOER_SEGMENTER = (
+    Path(__file__).parent.parent / "tests" / "fixtures" / "lagring_foer_fastleddsegmenter.json"
+)
+
+
+@pytest.fixture
+def bkk_med_versjon_fra_november(monkeypatch):
+    """BKK med en oppdiktet versjon fra 1. november 2026 med andre trinnpriser.
+
+    Tallene er valgt for prøven og sier ingenting om hva BKK tar. Versjonen
+    gjelder også for november, som alt er lukket i lagringsfilen.
+    """
+    bkk = DSO_LIST["bkk"]
+    versjon = {
+        **{felt: verdi for felt, verdi in bkk.items() if felt in TARIFFELT},
+        "gyldig_fra": "2026-11-01",
+        "kilde": "https://example.invalid/prisliste",
+        "kontrollert": "2026-12-01",
+        "kapasitetstrinn": [(2, 1550), (5, 2500), (10, 4150), (float("inf"), 9999)],
+    }
+    monkeypatch.setitem(DSO_LIST, "bkk", {**bkk, "tariffversjoner": [versjon]})
+
+
+async def test_lagring_fra_utgaven_foer_segmentene_leses_uten_tap(
+    hass, freezer, bkk_med_versjon_fra_november
+):
+    """Bare nye nøkler kommer til, og den lukkede måneden regnes ikke om med katalogen.
+
+    Ingen config-migrering: entryet står på samme versjon etter oppsettet.
+    """
+    freezer.move_to("2026-11-30T23:30:00+00:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    hass.states.async_set("sensor.segment_effekt", "1000", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.segment_pris", "0.8", {"unit_of_measurement": "NOK/kWh"})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=6,
+        data={
+            "tso": "bkk",
+            "boligtype": "bolig",
+            "avgiftssone": "standard",
+            "tariffmodus": "catalog",
+            "har_norgespris": False,
+            "power_sensor": "sensor.segment_effekt",
+            "spot_price_sensor": "sensor.segment_pris",
+            "spotpris_inkl_mva": False,
+        },
+    )
+    original = json.loads(LAGRING_FOER_SEGMENTER.read_text(encoding="utf-8"))
+    assert "segmenter" not in original["previous_month_fastledd_snapshot"]
+    store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
+    await store.async_save(original)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.version == 6
+
+    data = entry.runtime_data.data
+    assert data["previous_month_name"] == "november 2026"
+    assert data["previous_month_kapasitetsledd"] == 250
+    assert data["previous_month_kapasitetstrinn"] == "2-5 kW"
+    assert data["previous_month_fastledd_grunnlag_bekreftet"] is True
+    # Desember regnes med versjonen. Ingen topper ennå gir laveste trinn.
+    assert data["kapasitetsledd"] == 1550
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    lagret = await store.async_load()
+    assert set(original) <= set(lagret)
+    for nokkel, verdi in original.items():
+        if nokkel.startswith("previous_month_"):
+            assert lagret[nokkel] == verdi, nokkel
+    assert lagret["previous_month_fastledd_snapshot"] == original["previous_month_fastledd_snapshot"]

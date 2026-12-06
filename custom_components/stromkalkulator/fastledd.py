@@ -4,14 +4,14 @@ Modulen er ren på samme måte som `kostnad.py`: ingenting fra Home Assistant og
 ingen tilstand. Den samme regelen gjelder tre steder, og de skal ikke kunne
 drive fra hverandre:
 
-- inneværende måned, med tariffen katalogen har nå,
-- en lukket måned som får en forsinket hale, med tariffen den ble lukket med,
+- inneværende måned, med tariffversjonene som gjelder i fakturamåneden,
+- en lukket måned som får en forsinket hale, med tariffene den ble lukket med,
 - et lukket grunnlag som lastes fra lagring.
 
-Hver av dem bygger en `Fastleddtariff` fra sin kilde og spør her. Tariffen
+Hver av dem bygger sine `Fastleddsegment` fra sin kilde og spør her. Tariffene
 fryses i lagringen som et snapshot ved månedsslutt, så formatet til
-`til_snapshot` og `fra_snapshot` er lagringsformat og må kunne leses av
-eldre utgaver.
+`til_snapshot`, `fra_snapshot` og `snapshot_med_segmenter` er lagringsformat og
+må kunne leses av eldre utgaver.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from .dso import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping, Sequence
 
     from .dso import FastleddLineaer, FastleddSikringstrinn, KapasitetstrinnTuple
 
@@ -39,12 +39,19 @@ __all__ = [
     "FASTLEDD_UKJENT_TEKST",
     "FEM_VEKTET_ANTALL_TOPPER",
     "SIKRINGSVALG_MANGLER_TEKST",
+    "Fastleddsegment",
     "Fastleddtariff",
+    "Maanedsfastledd",
     "fastledd_belop_ukjent",
     "fastledd_for_grunnlag",
+    "fastledd_for_maaned",
     "fastledd_grunnlag",
     "fastledd_ukjent",
     "lineart_fastledd",
+    "segmentandeler",
+    "segmenter_fra_snapshot",
+    "snapshot_med_segmenter",
+    "snapshottariffer",
     "ukestart",
     "utenfor_kildegrense",
     "vektet_kw",
@@ -65,8 +72,8 @@ class Fastleddtariff:
     `trinn` har `inf` som øvre grense på det åpne topptrinnet.
     `kildegrense_kw` er der kildens husholdningstabell slutter; grunnlag over
     den har ikke noe kildebekreftet beløp. `sikringstrinn` er brukerens valgte
-    rad for OV_TREFASE og finnes bare for inneværende måned: en lukket måned
-    beholder beløpet den ble lukket med.
+    rad for OV_TREFASE. Snapshotet har den fra og med segmentene; en lukket
+    måned fra før det beholder beløpet den ble lukket med.
     """
 
     metode: str
@@ -90,6 +97,11 @@ class Fastleddtariff:
             "lineaer": dict(self.lineaer) if self.lineaer else None,
             "sesongfaktor": {str(k): v for k, v in self.sesongfaktor.items()},
             "mva_sats": self.mva_sats,
+            "sikringstrinn": (
+                None
+                if self.sikringstrinn is None
+                else {"nummer": self.sikringstrinn[0], **self.sikringstrinn[1]}
+            ),
         }
 
     @classmethod
@@ -106,7 +118,16 @@ class Fastleddtariff:
             kildegrense_inkludert=bool(snapshot.get("kjent_fastledd_maks_kw_inkludert", True)),
             lineaer=cast("FastleddLineaer", lineaer) if lineaer else None,
             sesongfaktor={int(k): float(v) for k, v in snapshot.get("sesongfaktor", {}).items()},
+            sikringstrinn=_sikringstrinn_fra_snapshot(snapshot.get("sikringstrinn")),
         )
+
+
+def _sikringstrinn_fra_snapshot(raa: object) -> tuple[int, FastleddSikringstrinn] | None:
+    """Sikringsraden i et validert snapshot, eller None der den ikke er lagret."""
+    if not isinstance(raa, dict):
+        return None
+    trinn = cast("FastleddSikringstrinn", {"id": raa["id"], "label": raa["label"], "kr_mnd": raa["kr_mnd"]})
+    return int(raa["nummer"]), trinn
 
 
 def ukestart(dag: date) -> date:
@@ -219,3 +240,120 @@ def fastledd_for_grunnlag(tariff: Fastleddtariff, grunnlag_kw: float) -> tuple[f
         return lineart_fastledd(tariff, grunnlag_kw), None, f"{grunnlag_kw:.2f} kW vektet årstopp"
 
     return finn_kapasitetstrinn(list(tariff.trinn), grunnlag_kw, tariff.terskel_inkludert)
+
+
+@dataclass(frozen=True, slots=True)
+class Fastleddsegment:
+    """Den delen av fakturamåneden én fastleddtariff gjelder: `fra` med, `til` ikke."""
+
+    fra: date
+    til: date
+    tariff: Fastleddtariff
+
+    @property
+    def dager(self) -> int:
+        """Antall hele lokale datoer segmentet dekker."""
+        return (self.til - self.fra).days
+
+
+@dataclass(frozen=True, slots=True)
+class Maanedsfastledd:
+    """Månedens fastledd over alle segmentene.
+
+    `belop` er kr/mnd og 0 når det er ukjent, som i `fastledd_for_grunnlag`.
+    `ukjent` er at trinnene mangler eller grunnlaget ligger utenfor kilden i
+    minst ett segment, `belop_ukjent` det samme eller at sikringsvalget mangler.
+    """
+
+    belop: float
+    ukjent: bool
+    belop_ukjent: bool
+
+
+def segmentandeler(segmenter: Sequence[Fastleddsegment]) -> tuple[float, ...]:
+    """Hvor stor del av månedens fastledd hvert segment står for.
+
+    Regelen for en tariff som bytter midt i måneden bor her og bare her.
+    Den er dagvektet: hvert segment teller med sin andel av månedens dager.
+    Det er en antakelse uten faktura som kilde. Viser en faktura at
+    nettselskapet heller tar hele måneden etter tariffen som gjaldt den 1.,
+    er det denne funksjonen som skal byttes.
+    """
+    dager = sum(segment.dager for segment in segmenter)
+    return tuple(segment.dager / dager for segment in segmenter)
+
+
+def fastledd_for_maaned(
+    segmenter: Sequence[Fastleddsegment],
+    doegnmaks_kw: Iterable[float],
+    ukestopper: Iterable[tuple[float, str]],
+) -> Maanedsfastledd:
+    """Fakturamånedens fastledd fra tariffsegmentene og månedens topper.
+
+    Hvert segment slår opp sitt beløp med det samme effektgrunnlaget, altså
+    de samme toppene for hele måneden lest med segmentets metode, og beløpene
+    vektes med `segmentandeler`. Er beløpet ukjent i ett segment, er hele
+    månedens beløp ukjent: et halvt fastledd ser riktig ut og er det ikke.
+    """
+    doegnmaks = list(doegnmaks_kw)
+    uker = list(ukestopper)
+    belop: list[float] = []
+    ukjent = belop_ukjent = False
+    for segment in segmenter:
+        grunnlag = fastledd_grunnlag(segment.tariff, doegnmaks, uker)
+        belop.append(fastledd_for_grunnlag(segment.tariff, grunnlag)[0])
+        ukjent = ukjent or fastledd_ukjent(segment.tariff, grunnlag)
+        belop_ukjent = belop_ukjent or fastledd_belop_ukjent(segment.tariff, grunnlag)
+    if len(belop) == 1:
+        # Normaltilfellet. Beløpet går urørt gjennom, så en måned uten bytte
+        # gir nøyaktig samme tall og samme type som før segmentene fantes.
+        return Maanedsfastledd(belop=belop[0], ukjent=ukjent, belop_ukjent=belop_ukjent)
+    if belop_ukjent:
+        return Maanedsfastledd(belop=0, ukjent=ukjent, belop_ukjent=True)
+    vektet = sum(kr * andel for kr, andel in zip(belop, segmentandeler(segmenter), strict=True))
+    return Maanedsfastledd(belop=vektet, ukjent=ukjent, belop_ukjent=False)
+
+
+def snapshot_med_segmenter(segmenter: Sequence[Fastleddsegment]) -> dict[str, Any]:
+    """Tariffdelen av snapshotet for en måned med ett eller flere segmenter.
+
+    Toppnivået er tariffen ved månedens slutt i formen `fra_snapshot` alltid
+    har lest, så en eldre utgave kan lese snapshotet. Segmentene står i den
+    additive nøkkelen `segmenter`, hvert med `fra` og `til` som ISO-dato.
+    """
+    return {
+        **segmenter[-1].tariff.til_snapshot(),
+        "segmenter": [
+            {"fra": segment.fra.isoformat(), "til": segment.til.isoformat(), **segment.tariff.til_snapshot()}
+            for segment in segmenter
+        ],
+    }
+
+
+def segmenter_fra_snapshot(
+    snapshot: Mapping[str, Any], maanedsstart: date, neste_maanedsstart: date
+) -> tuple[Fastleddsegment, ...]:
+    """Segmentene en lukket måned ble regnet med, fra et validert snapshot.
+
+    Et snapshot fra før segmentene fantes har én tariff, og den gjelder hele
+    måneden mellom `maanedsstart` og `neste_maanedsstart`.
+    """
+    lagret = snapshot.get("segmenter")
+    if not lagret:
+        return (Fastleddsegment(maanedsstart, neste_maanedsstart, Fastleddtariff.fra_snapshot(snapshot)),)
+    return tuple(
+        Fastleddsegment(
+            fra=date.fromisoformat(segment["fra"]),
+            til=date.fromisoformat(segment["til"]),
+            tariff=Fastleddtariff.fra_snapshot(segment),
+        )
+        for segment in lagret
+    )
+
+
+def snapshottariffer(snapshot: Mapping[str, Any]) -> tuple[Fastleddtariff, ...]:
+    """Alle tariffene i et validert snapshot, uten datoene."""
+    lagret = snapshot.get("segmenter")
+    if not lagret:
+        return (Fastleddtariff.fra_snapshot(snapshot),)
+    return tuple(Fastleddtariff.fra_snapshot(segment) for segment in lagret)

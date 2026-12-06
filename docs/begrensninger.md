@@ -30,6 +30,10 @@ En justering i inneværende måned vises i Energy Dashboard når den registreres
 - Hos **Fjellnett** bygges grunnlaget opp over tolv måneder. Integrasjonen runder beløpet til hele kroner.
 - Hos **Tinfos** er metoden uverifisert. Fastleddet anslås fra snittet av tre døgnmaks og inngår i totalsummene. Sensoren viser `metode_uverifisert`.
 
+## Ny tariff midt i måneden
+
+Fastleddet regnes med tariffen som gjelder i fakturamåneden. Bytter nettselskapet tariff den 1., gjelder den nye hele måneden. Bytter tariffen midt i måneden, deler integrasjonen månedens fastledd etter antall dager med hver tariff, med de samme effekttoppene. Det er en antakelse. Ingen faktura i arkivet viser hvordan et nettselskap fakturerer et slikt bytte, og fakturaen kan i stedet bruke én av tariffene for hele måneden. [Bidra med en faktura.](fakturaer/bidra-med-faktura.md)
+
 ## Egendefinert nettselskap
 
 Oppgi energiledd per kWh uten mva og avgifter. Legg inn fastledd fra prislisten som `kW-grense:kr/mnd,kW-grense:kr/mnd` med stigende grenser og månedsbeløp inkl. mva. Siste trinn gjelder fra grensen under og oppover.

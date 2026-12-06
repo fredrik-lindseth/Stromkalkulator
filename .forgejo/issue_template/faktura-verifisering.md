@@ -1,27 +1,23 @@
 ---
-name: Faktura-verifisering (attest at det stemmer)
-about: Bekreft at integrasjonen regner riktig for ditt nettselskap. Hver verifisering blir en attest som styrker tilliten for alle brukere.
+name: Faktura-verifisering
+about: Del en sladdet nettleiefaktura, timeverdier fra Elhub og rapporten fra Strømkalkulator, så beregningen kan kontrolleres mot fakturaen.
 title: "[Faktura] <Nettselskap> <måned år>"
 labels: verifisering
 ---
 
-## Hvordan
+Saken kan leses av alle. Framgangsmåten og hva som skal sladdes står i [Bidra med en faktura](https://github.com/fredrik-lindseth/Stromkalkulator/blob/main/docs/fakturaer/bidra-med-faktura.md).
 
-1. Åpne Home Assistant: Settings > Devices & Services > Strømkalkulator
-2. Velg «Forrige måned»-enheten
-3. Trykk knappen **«Lag fakturaverifiserings-rapport»**
-4. Åpne notifikasjonen som dukker opp og kopier hele innholdet hit under
+## Rapport fra Strømkalkulator
 
-## Rapport fra integrasjonen
+Lim inn hele rapporten fra knappen **Lag fakturaverifiserings-rapport** her, og fyll inn fakturaens beløp og satser i tabellen **Beregnet og faktura**. Bruker du ikke Home Assistant, sletter du denne seksjonen.
 
 (lim inn her)
 
-## Faktura
+## Vedlegg
 
-Fyll inn beløp fra fakturaen din i tabellen som ble limt inn over.
+Dra filene inn her:
 
----
+- nettleiefakturaen som sladdet bilde (PNG eller JPG)
+- timeverdiene fra Elhub for samme måned, med nytt filnavn
 
-**Personvern:** ikke ta med navn, adresse, kundenummer, fakturanummer eller KID. Knappen genererer ingen slik info, men dobbeltsjekk hvis du skriver inn noe selv.
-
-Mer kontekst: [verifiser-din-faktura.md](https://github.com/fredrik-lindseth/Stromkalkulator/blob/main/docs/fakturaer/verifiser-din-faktura.md).
+- [ ] Fakturaen er sladdet i et bilde slik veiledningen beskriver, og CSV-filen har fått nytt navn.

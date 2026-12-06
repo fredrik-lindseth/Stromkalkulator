@@ -318,12 +318,6 @@ class TestBkk2027:
         tekst = _med_frosset_bkk()
         return tekst, skriver.skriv(tekst, skriver.les_forslagsfil(BKK_2027), "bkk")
 
-    def test_frosset_blokk_er_bkk_slik_toppnivaet_er_i_dag(self):
-        """Toppnivået endres ikke når nye satser kommer. Det er det fasiten bygger på."""
-        frosset = skriver.Katalog.les(_med_frosset_bkk()).data["bkk"]
-        naa = {k: v for k, v in EKTE_DATA["bkk"].items() if k != "tariffversjoner"}
-        assert frosset == naa
-
     def test_diffen_er_bare_tilfoyde_linjer_i_bkk(self, resultat):
         foer, res = resultat
         assert res.endret

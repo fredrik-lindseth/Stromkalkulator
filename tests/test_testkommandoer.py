@@ -46,6 +46,10 @@ TEST_RECIPES = {
     "test-fast",
     "test-unit-fast",
     "test-evidence",
+    "test-shards",
+    "test-evidence-shard",
+    "test-evidence-merge",
+    "test-coverage-merge",
     "check",
     "test-ha",
     "test-e2e",
@@ -165,6 +169,35 @@ def test_evidens_krever_hele_suiten_og_maanedsinventaret(recipes):
     assert not any(flag in kropp.split() for flag in ("-m", "-k", "--lf", "--last-failed"))
     full = " ".join(recipes["test-unit"])
     assert not any(flag in full.split() for flag in ("-m", "-k", "--lf", "--last-failed"))
+
+
+def test_en_del_er_fulltesten_med_samme_krav_og_bare_delvalget_i_tillegg(recipes):
+    """Delene til sammen skal være `just test-evidence`, ikke en slankere kontroll."""
+    full = " ".join(recipes["test-evidence"])
+    del_ = " ".join(recipes["test-evidence-shard"])
+    assert del_.startswith("just test-unit ")
+    assert "--require-domain-inventory" in full and "--require-domain-inventory" in del_
+    assert "--domain-evidence-dir dist/domain-evidence-parts/{{quote(shard)}}" in del_
+    assert "--domain-shard {{quote(shard)}}" in del_
+    assert not any(flag in del_.split() for flag in ("-m", "-k", "--lf", "--last-failed"))
+
+    liste = " ".join(recipes["test-shards"])
+    assert liste.startswith("just test-unit --domain-shard-list ")
+    assert not any(flag in liste.split() for flag in ("-m", "-k", "--lf", "--last-failed"))
+
+    samle = " ".join(recipes["test-evidence-merge"])
+    assert "scripts/merge_domain_evidence.py" in samle
+    assert "--output dist/domain-evidence" in samle.replace("dist/domain-evidence-parts", "")
+
+
+def test_dekningen_maales_med_sporeren_som_taaler_maanedslopene() -> None:
+    """Standardsporeren tredobler tiden for et månedsløp. Se pyproject.toml."""
+    coverage = tomllib.loads(_les(REPO / "pyproject.toml"))["tool"]["coverage"]["run"]
+    assert coverage["core"] == "sysmon"
+    # Delene måles hver for seg og settes sammen, så filnavnene må være
+    # uavhengige av hvor utsjekken ligger, og filer ingen del rørte må telle.
+    assert coverage["relative_files"] is True
+    assert coverage["source"] == ["custom_components/stromkalkulator"]
 
 
 def test_just_check_kjorer_alle_fire_sjekkene(recipes: dict[str, list[str]]) -> None:
@@ -309,7 +342,7 @@ def test_hooken_kjorer_samme_oppskrift_som_justfile(recipes: dict[str, list[str]
 
 def test_ci_kjorer_bare_just_oppskrifter(recipes: dict[str, list[str]]) -> None:
     ci = yaml.safe_load(_les(CI))
-    for navn in ("test-unit", "check", "test-ha"):
+    for navn in ("unit-plan", "unit-del", "test-unit", "check", "test-ha"):
         assert navn in ci["jobs"], f"ci.yml mangler jobben {navn}"
 
     kalt = set()
@@ -318,28 +351,90 @@ def test_ci_kjorer_bare_just_oppskrifter(recipes: dict[str, list[str]]) -> None:
             kommando = steg.get("run", "")
             for treff in re.findall(r"\bjust ([a-zA-Z][\w-]*)", kommando):
                 kalt.add(treff)
-            if "pytest " in kommando or "ruff " in kommando or "mypy " in kommando:
+            if any(verktoy in kommando for verktoy in ("pytest ", "ruff ", "mypy ", "coverage ")):
                 raise AssertionError(
                     f"ci.yml kjører verktøyet direkte i steget {steg.get('name')!r}. "
                     "Alt som også kjøres lokalt skal gå gjennom en just-oppskrift."
                 )
     for navn in kalt:
         assert navn in recipes, f"ci.yml kaller `just {navn}`, som ikke finnes i justfile"
-    assert {"test-evidence", "check", "test-ha"} <= kalt, (
-        f"ci.yml kaller bare {sorted(kalt)}; forventet test-evidence, check og test-ha"
-    )
-    unit_steps = ci["jobs"]["test-unit"]["steps"]
-    test_steps = [step["run"] for step in unit_steps if "just test" in step.get("run", "")]
+    forventet = {"test-shards", "test-evidence-shard", "test-evidence-merge", "check", "test-ha"}
+    assert forventet <= kalt, f"ci.yml kaller bare {sorted(kalt)}; forventet {sorted(forventet)}"
+
+
+def _just_steg(jobb: dict, oppskrift: str) -> dict:
+    (steg,) = [s for s in jobb["steps"] if f"just {oppskrift}" in s.get("run", "")]
+    return steg
+
+
+def test_ci_kjorer_hver_del_av_suiten_med_inventar_og_delbevis() -> None:
+    """Delene er det som faktisk kjører testene, så kravene til fulltesten gjelder dem."""
+    ci = yaml.safe_load(_les(CI))
+    plan = ci["jobs"]["unit-plan"]
+    assert "just test-shards dist/domain-shards.json" in _just_steg(plan, "test-shards")["run"]
+    assert plan["outputs"] == {"shards": "${{ steps.plan.outputs.shards }}"}
+
+    del_ = ci["jobs"]["unit-del"]
+    assert del_["needs"] == ["unit-plan"]
+    # Delene leses av samlingen. En liste skrevet for hånd her ville kunne
+    # mangle en måned; sammenslåingen ville felt det, men først etter kjøringen.
+    assert del_["strategy"]["matrix"] == {"shard": "${{ fromJSON(needs.unit-plan.outputs.shards) }}"}
+    assert del_["strategy"]["fail-fast"] is False
+    assert del_["env"]["SHARD"] == "${{ matrix.shard }}"
+    test_steps = [step for step in del_["steps"] if "just test" in step.get("run", "")]
     assert len(test_steps) == 1
-    assert test_steps[0].startswith("just test-evidence ") or test_steps[0].strip() == "just test-evidence"
-    assert not any(flag in test_steps[0].split() for flag in ("-m", "-k", "--lf", "--last-failed"))
-    assert not any(step.get("continue-on-error") for step in unit_steps if step.get("run") in test_steps)
-    (artifact,) = [step for step in unit_steps if "upload-artifact@" in step.get("uses", "")]
+    kommando = test_steps[0]["run"]
+    assert kommando.startswith('just test-evidence-shard "$SHARD" ')
+    assert "${{" not in kommando, "Delnavnet skal inn som miljøvariabel, ikke som tekst i kommandoen"
+    assert not any(flag in kommando.split() for flag in ("-m", "-k", "--lf", "--last-failed"))
+    assert not test_steps[0].get("continue-on-error")
+    (artifact,) = [
+        step
+        for step in del_["steps"]
+        if "upload-artifact@" in step.get("uses", "") and "evidence" in step["with"]["name"]
+    ]
     assert artifact["if"] == "always()"
+    assert artifact["with"]["name"] == "domain-evidence-part-${{ matrix.shard }}-${{ github.sha }}"
+    assert artifact["with"]["path"] == "dist/domain-evidence-parts/${{ matrix.shard }}/"
+    assert artifact["with"]["if-no-files-found"] == "error"
+    assert artifact["with"]["overwrite"] is True, "Samme del må kunne kjøres på nytt"
+
+
+def test_ci_setter_delene_sammen_til_ett_bevis_for_kandidaten() -> None:
+    ci = yaml.safe_load(_les(CI))
+    samle = ci["jobs"]["test-unit"]
+    assert set(samle["needs"]) == {"unit-plan", "unit-del"}
+    (hent,) = [
+        step
+        for step in samle["steps"]
+        if "download-artifact@" in step.get("uses", "") and "evidence" in step["with"]["pattern"]
+    ]
+    assert hent["with"]["pattern"] == "domain-evidence-part-*-${{ github.sha }}"
+    assert hent["with"]["path"] == "dist/domain-evidence-parts"
+    assert "merge-multiple" not in hent["with"], "Delbevisene har like filnavn og må ligge i hver sin mappe"
+    steg = _just_steg(samle, "test-evidence-merge")
+    assert steg["run"].strip() == "just test-evidence-merge dist/domain-evidence-parts"
+    for step in (hent, steg):
+        assert not step.get("continue-on-error")
+        assert "if" not in step
+
+    (artifact,) = [step for step in samle["steps"] if "upload-artifact@" in step.get("uses", "")]
+    # Beviset lastes bare opp når sammenslåingen lyktes. Et artefakt med dette
+    # navnet skal alltid være et helt og gyldig bevis.
+    assert "if" not in artifact
     assert artifact["with"]["name"] == "domain-evidence-${{ github.sha }}"
     assert artifact["with"]["path"] == "dist/domain-evidence/"
     assert artifact["with"]["if-no-files-found"] == "error"
     assert artifact["with"]["overwrite"] is True, "Samme testjobb må kunne kjøres på nytt"
+    rekkefolge = [samle["steps"].index(step) for step in (hent, steg, artifact)]
+    assert rekkefolge == sorted(rekkefolge)
+
+    port = ci["jobs"]["release-gate"]
+    unit_jobber = {"unit-plan", "unit-del", "test-unit"}
+    assert unit_jobber <= set(port["needs"])
+    (kontroll,) = [step["run"] for step in port["steps"] if "run" in step]
+    for jobb in port["needs"]:
+        assert f'"{jobb}"' in kontroll, f"Releaseporten venter på {jobb}, men krever ikke at den er grønn"
 
 
 def test_hacs_json_er_kilden_til_minimumsversjonen(recipes: dict[str, list[str]]) -> None:

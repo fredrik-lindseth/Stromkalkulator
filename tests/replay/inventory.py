@@ -64,5 +64,5 @@ def required_cases() -> dict[str, tuple[str, ...]]:
         ("TestFakturaavstemmingGjennomCoordinator", COORDINATOR_CHECKS),
     ):
         cases.update({f"{new}::{cls}::test_{c}[{m}]": (m,) for m in SETTLEMENT_MONTHS for c in checks})
-    cases[f"{new}::test_coordinatoren_treffer_fasiten"] = SETTLEMENT_MONTHS
+    cases.update({f"{new}::test_coordinatoren_treffer_fasiten[{m}]": (m,) for m in SETTLEMENT_MONTHS})
     return cases

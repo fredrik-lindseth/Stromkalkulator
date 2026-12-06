@@ -1010,42 +1010,39 @@ class TestFakturaavstemmingGjennomCoordinator:
         )
 
 
+@pytest.mark.parametrize("navn", AVSTEMBARE)
 @pytest.mark.full_replay
-def test_coordinatoren_treffer_fasiten(coord_module, month_replays, record_domain_evidence):
+def test_coordinatoren_treffer_fasiten(coord_module, navn, month_replays, record_domain_evidence):
     """Den skarpe påstanden: samme observerte historikk, samme avregning.
 
-    Alle avstembare måneder kontrolleres. Fasiten er bygget av nøyaktig de
-    avlesningene og prisprøvene coordinatoren selv fikk se. Dag og natt skal
-    avvike med mindre enn 0,01 kWh, Norgespris med mindre enn 0,01 kr.
+    Alle avstembare måneder kontrolleres, hver for seg. Fasiten er bygget av
+    nøyaktig de avlesningene og prisprøvene coordinatoren selv fikk se. Dag og
+    natt skal avvike med mindre enn 0,01 kWh, Norgespris med mindre enn 0,01 kr.
+
+    Måneden avspilles bare her når ingen annen test alt har gjort det i samme
+    kjøring.
     """
-    avvik: dict[str, dict[str, float]] = {}
-    for navn in AVSTEMBARE:
-        if navn not in month_replays:
-            month_replays[navn] = _kjor_maned(coord_module, navn)
-        data, _for_rollover, fasit = month_replays[navn]
-        for metric, actual, expected, unit in (
-            ("dag_kwh", data["previous_month_consumption_dag_kwh"], fasit.kwh_dag, "kWh"),
-            ("natt_kwh", data["previous_month_consumption_natt_kwh"], fasit.kwh_natt, "kWh"),
-            ("norgespris_kr", data["previous_month_norgespris_compensation_kr"], fasit.stotte_kr, "NOK"),
-        ):
-            record_domain_evidence(
-                month=navn,
-                metric=metric,
-                actual=actual,
-                expected=expected,
-                tolerance=0.01,
-                unit=unit,
-                comparison="abs_lt",
-            )
-        avvik[navn] = {
-            "dag_kwh": data["previous_month_consumption_dag_kwh"] - fasit.kwh_dag,
-            "natt_kwh": data["previous_month_consumption_natt_kwh"] - fasit.kwh_natt,
-            "norgespris_kr": data["previous_month_norgespris_compensation_kr"] - fasit.stotte_kr,
-        }
-    verste = max(abs(v) for rad in avvik.values() for v in rad.values())
-    assert verste < 0.01, (
-        f"Største avvik {verste:.4f}: { {k: {f: round(v, 4) for f, v in rad.items()} for k, rad in avvik.items()} }"
-    )
+    if navn not in month_replays:
+        month_replays[navn] = _kjor_maned(coord_module, navn)
+    data, _for_rollover, fasit = month_replays[navn]
+    avvik: dict[str, float] = {}
+    for metric, actual, expected, unit in (
+        ("dag_kwh", data["previous_month_consumption_dag_kwh"], fasit.kwh_dag, "kWh"),
+        ("natt_kwh", data["previous_month_consumption_natt_kwh"], fasit.kwh_natt, "kWh"),
+        ("norgespris_kr", data["previous_month_norgespris_compensation_kr"], fasit.stotte_kr, "NOK"),
+    ):
+        record_domain_evidence(
+            month=navn,
+            metric=metric,
+            actual=actual,
+            expected=expected,
+            tolerance=0.01,
+            unit=unit,
+            comparison="abs_lt",
+        )
+        avvik[metric] = actual - expected
+    verste = max(abs(v) for v in avvik.values())
+    assert verste < 0.01, f"Største avvik {verste:.4f}: { {k: round(v, 4) for k, v in avvik.items()} }"
 
 
 # ---------------------------------------------------------------------------

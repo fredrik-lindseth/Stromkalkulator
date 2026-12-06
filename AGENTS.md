@@ -42,7 +42,7 @@ just test-ha target=current
 
 `minimum` er versjonen `hacs.json` lover brukerne, og `current` er nyeste versjon som er prøvd. Begge må være grønne. Feiler `minimum`, skal kompatibiliteten rettes eller minimum heves med en begrunnet beslutning i CHANGELOG og `hacs.json`. Ikke hev det stille.
 
-Pre-push kjører `just test-fast`. CI kjører alltid hele unit-suiten med `just test-evidence`, kvalitetssjekkene, begge HA-målene og Docker-E2E for kandidatens SHA før publisering. Hurtigtesten erstatter ikke denne releaseporten. `tests/test_testkommandoer.py` kontrollerer at oppskrifter, hooker, CI og dokumentasjon stemmer overens.
+Pre-push kjører `just test-fast`. CI kjører alltid hele unit-suiten, delt i `just test-evidence-shard` per referansemåned og satt sammen til ett bevis med `just test-evidence-merge`, kvalitetssjekkene, begge HA-målene og Docker-E2E for kandidatens SHA før publisering. Hurtigtesten erstatter ikke denne releaseporten. `tests/test_testkommandoer.py` kontrollerer at oppskrifter, hooker, CI og dokumentasjon stemmer overens.
 
 Hookene kjøres bare når de er installert: sjekk `git config core.hooksPath` (skal være tom) og kjør `pre-commit install` og `pre-commit install --hook-type pre-push` i en fersk klone.
 

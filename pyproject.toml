@@ -71,6 +71,21 @@ markers = [
     "full_replay: hele referansemåneder gjennom coordinatoren, obligatorisk før release",
 ]
 
+[tool.coverage.run]
+# Standardsporeren kaller tilbake for hver linje som kjøres, og månedsløpene
+# kjører de samme linjene flere hundre tusen ganger: målt tok én måned 89
+# sekunder med den og 31 med sys.monitoring, mot 29 uten måling. Med
+# sys.monitoring slås hendelsen av for en linje når den er sett én gang.
+# Linjedekningen er den samme. Grendekning med denne kjernen krever Python
+# 3.14, og den måles ikke her.
+core = "sysmon"
+# CI måler delene av suiten hver for seg og setter dem sammen. Relative
+# filnavn gjør at delene kan slås sammen uansett hvor utsjekken lå, og kilden
+# står her slik at filer ingen test rørte teller som udekket også i
+# sammenslåingen.
+relative_files = true
+source = ["custom_components/stromkalkulator"]
+
 [tool.ruff]
 target-version = "py312"
 # Målt på repoet selv: 110 er bredden der `ruff format` skriver om minst mulig

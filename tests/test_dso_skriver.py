@@ -970,8 +970,46 @@ class TestAvvisning:
             _skriv(EKTE, forslag)
 
     def test_bare_valgfrie_skalarer_kan_mangle(self):
+        # Frosset BKK: forslaget bygger på toppnivået, og det gjør det ikke
+        # lenger i den ekte filen når BKK har fått en versjon.
         forslag = _forslag("bkk", [_felt(["energiledd_dag_eks_mva"], 0.2877, 0.3, standard=True)])
         with pytest.raises(skriver.Avvist, match="kan mangle"):
+            _skriv(_med_frosset_bkk(), forslag)
+
+    @pytest.mark.parametrize(
+        "rel",
+        [
+            ("name",),
+            ("prisomrade",),
+            ("supported",),
+            ("url",),
+            ("tiltakssone",),
+            ("avgiftssone",),
+            ("terskel_inkludert",),
+            ("kildegrense_kw",),
+            ("helligdager_ekstra", 0),
+            ("fastledd_metode",),
+            ("fastledd_sesongfaktor", 1),
+            ("fastledd_sikringstrinn", 0, "id"),
+            ("energiledd_perioder", 0, "fra"),
+            ("gyldig_fra",),
+            ("kilde",),
+            ("kontrollert",),
+            ("tariffversjoner", 0, "energiledd_dag_eks_mva"),
+        ],
+    )
+    def test_felt_utenfor_listen_kan_ikke_skrives(self, rel):
+        """Det er listen over skrivbare felt som stopper stien, ikke verdien som tilfeldigvis står der."""
+        with pytest.raises(skriver.Avvist, match="ikke et felt skriveren kan skrive"):
+            skriver.feltart(rel)
+
+    def test_tall_utenfor_listen_byttes_ikke_selv_om_gammel_verdi_stemmer(self):
+        dso_id = next(i for i in sorted(EKTE_DATA) if EKTE_DATA[i].get("fastledd_sesongfaktor"))
+        maaned, faktor = next(iter(EKTE_DATA[dso_id]["fastledd_sesongfaktor"].items()))
+        forslag = _forslag(
+            dso_id, [_felt(["fastledd_sesongfaktor", maaned], faktor, faktor + 0.5)], endring="retting"
+        )
+        with pytest.raises(skriver.Avvist, match="ikke et felt skriveren kan skrive"):
             _skriv(EKTE, forslag)
 
     def test_tekst_i_forslaget_havner_aldri_i_filen(self):

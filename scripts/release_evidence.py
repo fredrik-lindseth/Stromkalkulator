@@ -30,6 +30,10 @@ def validate(files: dict[str, bytes], sha: str) -> dict[str, Any]:
             raise ValueError("rapporten er ikke et objekt")
         if report.get("schema_version") != 1 or report.get("commit_sha") != sha:
             raise ValueError("feil skjemaversjon eller kandidat-SHA")
+        # CI kjører suiten i deler. Et delbevis er internt konsistent og ville
+        # ellers sett ut som et helt bevis med et lite inventar.
+        if "shard" in report:
+            raise ValueError("beviset gjelder bare én del av suiten")
         if report.get("source_clean") is not True or report.get("source_changed_during_run") is not False:
             raise ValueError("kilden er skitten eller endret under kjøringen")
         if report.get("status") != "passed":
@@ -104,6 +108,8 @@ def validate(files: dict[str, bytes], sha: str) -> dict[str, Any]:
         if not isinstance(tests, list) or any(t["status"] not in {"passed", "skipped"} for t in tests):
             raise ValueError("ugyldig eller feilet testresultat")
         nodeids = [t["nodeid"] for t in tests]
+        if "parts" in report and sum(report["parts"]["sizes"].values()) != len(tests):
+            raise ValueError("delene i det sammenslåtte beviset dekker ikke testene")
         if len(nodeids) != len(set(nodeids)) or set(expected) - {
             t["nodeid"] for t in tests if t["status"] == "passed"
         }:

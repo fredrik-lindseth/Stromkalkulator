@@ -11,10 +11,20 @@ from pathlib import Path
 
 import pytest
 
-from tests.replay.evidence import digest, inventory_failed, inventory_result, measurement, provenance
-from tests.replay.inventory import required_cases
+from tests.replay.evidence import (
+    digest,
+    inventory_failed,
+    inventory_result,
+    measurement,
+    provenance,
+    write_reports,
+)
+from tests.replay.inventory import LEGACY_MONTHS, SETTLEMENT_MONTHS, required_cases
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import merge_domain_evidence  # noqa: E402
+import release_evidence  # noqa: E402
 
 
 def _row(**overrides):
@@ -77,7 +87,7 @@ def test_inventory_is_independent_of_collection_and_pass_count(fault):
 
 def test_explicit_inventory_covers_both_replay_paths_and_invoice_reference():
     cases = required_cases()
-    assert len(cases) == 118
+    assert len(cases) == 146
     assert {m for months in cases.values() for m in months} == {
         "desember_2025",
         "februar_2026",
@@ -89,8 +99,31 @@ def test_explicit_inventory_covers_both_replay_paths_and_invoice_reference():
         "august_2026",
         "september_2026",
         "oktober_2026",
+        "november_2026",
     }
-    assert len(cases["tests/test_replay_hendelser.py::test_coordinatoren_treffer_fasiten"]) == 6
+    for month in SETTLEMENT_MONTHS:
+        assert cases[f"tests/test_replay_hendelser.py::test_coordinatoren_treffer_fasiten[{month}]"] == (
+            month,
+        )
+
+
+def test_inventory_names_every_month_the_replay_tests_run():
+    """En måned som legges til i testene skal også kreves av releaseporten.
+
+    Inventaret står for seg selv med vilje, så en slettet parameter gir en
+    manglende case. Den andre veien trenger samme vern: november 2026 ble
+    avspilt uten å være obligatorisk, fordi ingenting sammenlignet de to
+    listene.
+    """
+    from tests import test_coordinator_replay, test_replay_hendelser
+
+    assert test_replay_hendelser.AVSTEMBARE == SETTLEMENT_MONTHS
+    (parametre,) = [
+        mark
+        for mark in test_coordinator_replay.TestReplayParametrized.pytestmark
+        if mark.name == "parametrize"
+    ]
+    assert tuple(parametre.kwargs["ids"]) == LEGACY_MONTHS
 
 
 def _git(root, *args):
@@ -142,14 +175,16 @@ def test_provenance_uses_bytes_and_excludes_private_files(evidence_repo):
     assert str(root) not in serialized
 
 
-def _run_plugin(root, body, *args):
+def _run_plugin(root, body, *args, required=None, evidence_dir="dist/evidence"):
+    if required is None:
+        required = {"test_case.py::test_month": ("juni_2026",)}
     (root / "conftest.py").write_text(
-        "import tests.replay.evidence_plugin as plugin\n"
-        "plugin.required_cases = lambda: {'test_case.py::test_month': ('juni_2026',)}\n"
+        f"import tests.replay.evidence_plugin as plugin\nplugin.required_cases = lambda: {required!r}\n"
     )
     (root / "test_case.py").write_text(body)
     _git(root, "add", ".")
-    _git(root, "commit", "-qm", "test case")
+    if _git(root, "status", "--porcelain"):
+        _git(root, "commit", "-qm", "test case")
     env = dict(os.environ, PYTHONPATH=str(ROOT), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
     result = subprocess.run(
         [
@@ -161,7 +196,7 @@ def _run_plugin(root, body, *args):
             "test_case.py",
             "-q",
             "--domain-evidence-dir",
-            "dist/evidence",
+            evidence_dir,
             *args,
         ],
         cwd=root,
@@ -169,8 +204,8 @@ def _run_plugin(root, body, *args):
         text=True,
         capture_output=True,
     )
-    report = json.loads((root / "dist/evidence/domain-evidence.json").read_text())
-    return result, report
+    path = root / evidence_dir / "domain-evidence.json"
+    return result, json.loads(path.read_text()) if path.exists() else None
 
 
 GOOD_CASE = """def test_month(record_domain_evidence):
@@ -238,3 +273,230 @@ def test_hook_git_environment_cannot_redirect_provenance_or_test_repository(evid
     assert result.returncode == 0, result.stdout + result.stderr
     assert report["source_clean"]
     assert report["commit_sha"] == _git(evidence_repo, "rev-parse", "HEAD")
+
+
+# ---------------------------------------------------------------------------
+# Deling av suiten
+
+
+SHARDED_CASE = """import pytest
+
+def _record(record, month):
+    record(month=month, metric='energy', expected=1, actual=1, tolerance=0, unit='kWh')
+
+def test_formula(record_domain_evidence):
+    _record(record_domain_evidence, 'juni_2026')
+
+def test_plain():
+    pass
+
+@pytest.mark.full_replay
+def test_short_replay():
+    pass
+
+@pytest.mark.full_replay
+@pytest.mark.parametrize('navn', ['juni_2026', 'juli_2026'])
+class TestMonth:
+    def test_energy(self, navn, record_domain_evidence):
+        _record(record_domain_evidence, navn)
+
+    def test_cost(self, navn, record_domain_evidence):
+        _record(record_domain_evidence, navn)
+"""
+
+SHARDED_REQUIRED = {
+    "test_case.py::test_formula": ("juni_2026",),
+    "test_case.py::TestMonth::test_energy[juni_2026]": ("juni_2026",),
+    "test_case.py::TestMonth::test_energy[juli_2026]": ("juli_2026",),
+}
+
+SHARDS = ["ovrige", "juni_2026", "juli_2026"]
+
+
+def _run_shard(root, name, *args, body=SHARDED_CASE, required=SHARDED_REQUIRED, **kwargs):
+    return _run_plugin(
+        root,
+        body,
+        "--require-domain-inventory",
+        "--domain-shard",
+        name,
+        *args,
+        required=required,
+        evidence_dir=f"dist/parts/{name}",
+        **kwargs,
+    )
+
+
+def _merge(root, monkeypatch, required=SHARDED_REQUIRED):
+    monkeypatch.setattr(merge_domain_evidence, "required_cases", lambda: required)
+    parts = merge_domain_evidence.les_deler(root / "dist/parts")
+    return merge_domain_evidence.merge(parts, provenance(root))
+
+
+def test_shard_list_names_every_part_and_runs_nothing(evidence_repo):
+    result, report = _run_plugin(
+        evidence_repo,
+        SHARDED_CASE,
+        "--domain-shard-list",
+        "dist/shards.json",
+        required=SHARDED_REQUIRED,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert report is None
+    assert json.loads((evidence_repo / "dist/shards.json").read_text()) == SHARDS
+    assert "no tests ran" in result.stdout
+
+
+def test_shard_runs_only_its_own_tests_and_answers_for_its_own_cases(evidence_repo):
+    result, report = _run_shard(evidence_repo, "juni_2026")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [t["nodeid"] for t in report["tests"]] == [
+        "test_case.py::TestMonth::test_cost[juni_2026]",
+        "test_case.py::TestMonth::test_energy[juni_2026]",
+    ]
+    assert report["inventory"]["expected"] == ["test_case.py::TestMonth::test_energy[juni_2026]"]
+    assert report["shard"]["name"] == "juni_2026"
+    assert report["shard"]["sizes"] == {"ovrige": 3, "juni_2026": 2, "juli_2026": 2}
+
+    result, report = _run_shard(evidence_repo, "ovrige")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert {t["nodeid"] for t in report["tests"]} == {
+        "test_case.py::test_formula",
+        "test_case.py::test_plain",
+        # Et månedsløp som ikke er parametrisert på måned, er ikke en egen del.
+        "test_case.py::test_short_replay",
+    }
+
+
+def test_a_part_is_never_accepted_as_complete_evidence(evidence_repo):
+    result, report = _run_shard(evidence_repo, "juni_2026")
+    assert result.returncode == 0
+    directory = evidence_repo / "dist/parts/juni_2026"
+    with pytest.raises(release_evidence.EvidenceError, match="én del"):
+        release_evidence.from_directory(directory, report["commit_sha"])
+
+
+@pytest.mark.parametrize(
+    "args", [["-k", "energy"], ["-m", "not full_replay"], ["--deselect", "test_case.py"]]
+)
+def test_shard_cannot_be_narrowed_by_another_selection(evidence_repo, args):
+    result, report = _run_shard(evidence_repo, "juni_2026", *args)
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR
+    assert "kan ikke kombineres" in result.stderr
+    assert report["status"] == "failed"
+
+
+def test_unknown_shard_and_unusable_month_name_are_usage_errors(evidence_repo):
+    result, report = _run_shard(evidence_repo, "august_2026")
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR
+    assert "Ukjent del" in result.stderr
+    assert report["status"] == "failed"
+    body = SHARDED_CASE.replace("'juli_2026'", "'../juli'")
+    result, report = _run_shard(evidence_repo, "juni_2026", body=body)
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR
+    assert report["status"] == "failed"
+
+
+def test_required_case_missing_from_collection_fails_every_shard(evidence_repo):
+    required = SHARDED_REQUIRED | {"test_case.py::TestMonth::test_energy[august_2026]": ("august_2026",)}
+    for name in SHARDS:
+        result, report = _run_shard(evidence_repo, name, required=required)
+        assert result.returncode != 0, name
+        assert report["inventory"]["uncollected"] == ["test_case.py::TestMonth::test_energy[august_2026]"]
+
+
+def test_merged_shards_equal_the_undivided_run(evidence_repo, monkeypatch):
+    result, whole = _run_plugin(
+        evidence_repo, SHARDED_CASE, "--require-domain-inventory", required=SHARDED_REQUIRED
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    for name in SHARDS:
+        result, _ = _run_shard(evidence_repo, name)
+        assert result.returncode == 0, result.stdout + result.stderr
+
+    merged = _merge(evidence_repo, monkeypatch)
+
+    def key(row):
+        return row["nodeid"], row["month"], row["metric"]
+
+    assert sorted(merged["results"], key=key) == sorted(whole["results"], key=key)
+    assert [t["nodeid"] for t in merged["tests"]] == [t["nodeid"] for t in whole["tests"]]
+    assert merged["inventory"] == whole["inventory"]
+    for field in ("commit_sha", "source_key", "fixtures", "lock_sha256", "source_clean", "status"):
+        assert merged[field] == whole[field]
+    assert len(merged["commands"]) == len(SHARDS)
+
+    output = evidence_repo / "dist/merged"
+    write_reports(output, merged)
+    release_evidence.from_directory(output, whole["commit_sha"])
+
+
+def test_merge_rejects_a_missing_part(evidence_repo, monkeypatch):
+    for name in SHARDS[:-1]:
+        _run_shard(evidence_repo, name)
+    with pytest.raises(merge_domain_evidence.MergeError, match=r"mangler \['juli_2026'\]"):
+        _merge(evidence_repo, monkeypatch)
+
+
+def test_merge_rejects_a_failed_month(evidence_repo, monkeypatch):
+    body = SHARDED_CASE.replace("_record(record_domain_evidence, navn)", "assert navn != 'juli_2026'", 1)
+    for name in SHARDS:
+        result, _ = _run_shard(evidence_repo, name, body=body, required={})
+        assert (result.returncode != 0) == (name == "juli_2026")
+    with pytest.raises(merge_domain_evidence.MergeError, match="juli_2026: testkjøringen besto ikke"):
+        _merge(evidence_repo, monkeypatch, required={})
+
+
+def test_merge_rejects_a_skipped_month(evidence_repo, monkeypatch):
+    body = SHARDED_CASE.replace(
+        "_record(record_domain_evidence, navn)",
+        "pytest.skip('unavailable') if navn == 'juli_2026' else None",
+        1,
+    )
+    for name in SHARDS:
+        # Uten krav i delene, slik at det er sammenslåingen som må oppdage det.
+        _run_shard(evidence_repo, name, body=body, required={})
+    with pytest.raises(merge_domain_evidence.MergeError, match="inventaret er ikke komplett"):
+        _merge(evidence_repo, monkeypatch)
+
+
+def test_merge_rejects_parts_from_different_collections(evidence_repo, monkeypatch):
+    _run_shard(evidence_repo, "ovrige")
+    _run_shard(evidence_repo, "juni_2026")
+    report_path = evidence_repo / "dist/parts/juni_2026/domain-evidence.json"
+    report = json.loads(report_path.read_text())
+    report["shard"]["plan_sha256"] = "0" * 64
+    report_path.write_text(json.dumps(report))
+    _run_shard(evidence_repo, "juli_2026")
+    with pytest.raises(merge_domain_evidence.MergeError, match="ulik plan"):
+        _merge(evidence_repo, monkeypatch)
+
+
+def test_merge_rejects_parts_from_another_commit(evidence_repo, monkeypatch):
+    for name in SHARDS:
+        _run_shard(evidence_repo, name)
+    (evidence_repo / "uv.lock").write_text("version = 3\n")
+    _git(evidence_repo, "commit", "-qam", "new lock")
+    with pytest.raises(merge_domain_evidence.MergeError, match="annen kilde"):
+        _merge(evidence_repo, monkeypatch)
+
+
+def test_merge_command_writes_valid_evidence_or_nothing(evidence_repo, monkeypatch, capsys):
+    monkeypatch.setattr(merge_domain_evidence, "ROOT", evidence_repo)
+    monkeypatch.setattr(merge_domain_evidence, "required_cases", lambda: SHARDED_REQUIRED)
+    parts, output = evidence_repo / "dist/parts", evidence_repo / "dist/merged"
+    arguments = ["--parts", str(parts), "--output", str(output)]
+    for name in SHARDS:
+        _run_shard(evidence_repo, name)
+
+    assert merge_domain_evidence.main(arguments) == 0
+    report = release_evidence.from_directory(output, _git(evidence_repo, "rev-parse", "HEAD"))[1]
+    assert report["parts"]["sizes"] == {"ovrige": 3, "juni_2026": 2, "juli_2026": 2}
+
+    # Beviset fra forrige forsøk skal ikke bli liggende når en del er borte.
+    for path in (parts / "juli_2026").iterdir():
+        path.unlink()
+    (parts / "juli_2026").rmdir()
+    assert merge_domain_evidence.main(arguments) == 2
+    assert "mangler ['juli_2026']" in capsys.readouterr().err
+    assert list(output.iterdir()) == []

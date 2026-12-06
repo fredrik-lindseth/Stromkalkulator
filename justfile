@@ -75,6 +75,24 @@ test-unit-fast *args:
 test-evidence *args:
     just test-unit --require-domain-inventory --domain-evidence-dir dist/domain-evidence {{args}}
 
+# Delene CI kjører unit-suiten i, som JSON: én per referansemåned og én for resten.
+test-shards output="dist/domain-shards.json":
+    just test-unit --domain-shard-list {{quote(output)}}
+
+# Én del av suiten med inventarvakt og delbevis. Alle delene til sammen er `just test-evidence`.
+test-evidence-shard shard *args:
+    just test-unit --require-domain-inventory --domain-evidence-dir dist/domain-evidence-parts/{{quote(shard)}} --domain-shard {{quote(shard)}} {{args}}
+
+# Sett delbevisene sammen til ett fakturabevis. Feiler hvis delene ikke er hele suiten.
+test-evidence-merge parts="dist/domain-evidence-parts":
+    python3 scripts/merge_domain_evidence.py --parts {{quote(parts)}} --output dist/domain-evidence
+
+# Samlet dekning fra delene: coverage.xml og oversikt i terminalen.
+test-coverage-merge parts="dist/coverage-parts":
+    UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage combine --keep {{quote(parts)}}/coverage.*
+    UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage xml
+    UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage report --show-missing
+
 # Lint, formatsjekk, typer og død kode. Samme verktøyversjoner som hookene.
 check:
     UV_PROJECT_ENVIRONMENT=.venv-kvalitet uv run --frozen --python 3.13 --group kvalitet ruff check .

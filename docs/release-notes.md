@@ -31,7 +31,7 @@ Uten `--kort` vises hele seksjonen. HACS får de merkede punktene, oppgraderings
 
 ### Releaseporten
 
-Full unit-suite med `just test-evidence`, kvalitetssjekker, begge HA-målene, current-E2E, HACS-validering og Hassfest må lykkes for samme kandidat-SHA. Docker-labens [oppgradering og vakthold](../tests_e2e/README.md#hva-som-sjekkes) kjøres separat. CI produserer [testbeviset](testing.md#testbevis-fra-fakturaavstemmingen), som valideres og legges ved som `domain-evidence.zip`.
+Full unit-suite, kvalitetssjekker, begge HA-målene, current-E2E, HACS-validering og Hassfest må lykkes for samme kandidat-SHA. Docker-labens [oppgradering og vakthold](../tests_e2e/README.md#hva-som-sjekkes) kjøres separat. CI kjører unit-suiten i deler og setter delbevisene sammen til ett [testbevis](testing.md#testbevis-fra-fakturaavstemmingen) med samme innhold som `just test-evidence` gir. Mangler en del, skrives det ikke noe bevis, og porten stopper. Beviset valideres og legges ved som `domain-evidence.zip`.
 
 `release.yml` tillater publisering fra `main` eller en `v*`-tagg. `release_publish.py` kontrollerer at commiten ligger på hovedgrenen. Dispatch med `proveslipp` er for versjon `0.0.0`, som publiseres som prerelease uten `latest`.
 

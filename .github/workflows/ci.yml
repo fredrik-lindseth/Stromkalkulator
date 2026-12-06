@@ -41,7 +41,7 @@ jobs:
   release-gate:
     name: Releaseport
     if: always()
-    needs: [test-unit, check, test-ha, test-e2e, hacs, hassfest]
+    needs: [unit-plan, unit-del, test-unit, check, test-ha, test-e2e, hacs, hassfest]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -55,7 +55,9 @@ jobs:
           import sys
 
           results = json.loads(os.environ["JOB_RESULTS"])
-          required = ("test-unit", "check", "test-ha", "test-e2e", "hacs", "hassfest")
+          required = (
+              "unit-plan", "unit-del", "test-unit", "check", "test-ha", "test-e2e", "hacs", "hassfest"
+          )
           blocked = []
           for job in required:
               result = results.get(job, {}).get("result", "missing")
@@ -67,9 +69,24 @@ jobs:
               sys.exit(1)
           PY
 
-  test-unit:
-    name: Unit (stubbet HA)
+  # Unit-suiten kjøres i deler: én per referansemåned og én for alt det andre.
+  # En hel måned gjennom coordinatoren koster det samme hver gang, og listen
+  # får én måned til for hver faktura. Etter hverandre vokste jobben med
+  # listen; side om side tar den like lang tid som den tregeste delen.
+  #
+  # Ingenting er kuttet. Hver del samler hele suiten, kjører sin del av den og
+  # skriver et delbevis. `test-unit` setter delene sammen og feiler hvis de
+  # ikke til sammen er nøyaktig hele samlingen, se scripts/merge_domain_evidence.py.
+  # Delingen leses av testene selv, så en ny måned blir en ny del uten at
+  # denne filen endres.
+  unit-plan:
+    name: Unit (plan)
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -82,11 +99,96 @@ jobs:
       - name: Set up just
         uses: extractions/setup-just@v4
 
-      - name: Run unit tests with coverage
-        run: just test-evidence --cov=custom_components/stromkalkulator --cov-report=xml --cov-report=term-missing
+      - name: List delene
+        id: plan
+        run: |
+          just test-shards dist/domain-shards.json
+          echo "shards=$(cat dist/domain-shards.json)" >> "$GITHUB_OUTPUT"
+
+  unit-del:
+    name: Unit (${{ matrix.shard }})
+    needs: [unit-plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      # En rød måned skal ikke skjule om de andre også er røde.
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.unit-plan.outputs.shards) }}
+    env:
+      # Delnavnet går inn som miljøvariabel, ikke som tekst i kommandoen.
+      SHARD: ${{ matrix.shard }}
+      COVERAGE_FILE: dist/coverage-parts/coverage.${{ matrix.shard }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.1.0
+        with:
+          enable-cache: true
+
+      - name: Set up just
+        uses: extractions/setup-just@v4
+
+      - name: Run this part with coverage
+        run: just test-evidence-shard "$SHARD" --cov=custom_components/stromkalkulator --cov-report=
+
+      - name: Archive this part's evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: domain-evidence-part-${{ matrix.shard }}-${{ github.sha }}
+          path: dist/domain-evidence-parts/${{ matrix.shard }}/
+          if-no-files-found: error
+          overwrite: true
+
+      # Dekningen settes sammen i test-unit. Mangler den, er det ikke en
+      # testfeil, så steget får ikke felle delen.
+      - name: Archive this part's coverage
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-part-${{ matrix.shard }}-${{ github.sha }}
+          path: dist/coverage-parts/
+          if-no-files-found: error
+          overwrite: true
+
+  test-unit:
+    name: Unit (stubbet HA)
+    # Kjører også når en del er rød, slik at loggen sier hva som mangler.
+    # Resultatet avgjøres av sammenslåingen selv: uten alle delene skrives det
+    # ikke noe bevis, og jobben feiler.
+    if: ${{ !cancelled() }}
+    needs: [unit-plan, unit-del]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.1.0
+        with:
+          enable-cache: true
+
+      - name: Set up just
+        uses: extractions/setup-just@v4
+
+      - name: Hent delbevisene fra denne kjøringen
+        uses: actions/download-artifact@v4
+        with:
+          pattern: domain-evidence-part-*-${{ github.sha }}
+          path: dist/domain-evidence-parts
+
+      - name: Sett sammen og valider fakturabeviset
+        run: just test-evidence-merge dist/domain-evidence-parts
 
       - name: Archive domain evidence for this commit
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: domain-evidence-${{ github.sha }}
@@ -95,10 +197,22 @@ jobs:
           overwrite: true
 
       # Coverage-tallet er nyttig, men det er ikke en test. Nå som release.yml
-      # venter på denne jobben, ville et ustabilt opplastingssteg blokkert en
-      # release som ellers er grønn. `fail_ci_if_error: false` dekker feil
-      # Codecov selv rapporterer; continue-on-error dekker resten, som at
-      # actionen ikke svarer i det hele tatt.
+      # venter på denne jobben, ville et ustabilt steg blokkert en release som
+      # ellers er grønn. `fail_ci_if_error: false` dekker feil Codecov selv
+      # rapporterer; continue-on-error dekker resten, som at delene mangler
+      # dekningsfil eller at actionen ikke svarer i det hele tatt.
+      - name: Hent dekningen fra delene
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-part-*-${{ github.sha }}
+          path: dist/coverage-parts
+          merge-multiple: true
+
+      - name: Samlet dekning
+        continue-on-error: true
+        run: just test-coverage-merge dist/coverage-parts
+
       - name: Upload coverage to Codecov
         continue-on-error: true
         uses: codecov/codecov-action@v6

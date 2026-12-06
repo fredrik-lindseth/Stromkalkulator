@@ -5,8 +5,27 @@ Inventaret importerer ikke replayfilenes parametre: en slettet parameter skal
 gi en manglende case, ikke et mindre grønt inventar.
 """
 
-LEGACY_MONTHS = ("februar", "mars", "april", "mai", "juni", "juli", "august", "september")
-SETTLEMENT_MONTHS = ("mai_2026", "juni_2026", "juli_2026", "august_2026", "september_2026", "oktober_2026")
+LEGACY_MONTHS = (
+    "februar",
+    "mars",
+    "april",
+    "mai",
+    "juni",
+    "juli",
+    "august",
+    "september",
+    "oktober",
+    "november",
+)
+SETTLEMENT_MONTHS = (
+    "mai_2026",
+    "juni_2026",
+    "juli_2026",
+    "august_2026",
+    "september_2026",
+    "oktober_2026",
+    "november_2026",
+)
 LEGACY_CHECKS = (
     "total_kwh_matcher_faktura",
     "dag_natt_split_matcher_faktura",
@@ -45,5 +64,5 @@ def required_cases() -> dict[str, tuple[str, ...]]:
         ("TestFakturaavstemmingGjennomCoordinator", COORDINATOR_CHECKS),
     ):
         cases.update({f"{new}::{cls}::test_{c}[{m}]": (m,) for m in SETTLEMENT_MONTHS for c in checks})
-    cases[f"{new}::test_coordinatoren_treffer_fasiten"] = SETTLEMENT_MONTHS
+    cases.update({f"{new}::test_coordinatoren_treffer_fasiten[{m}]": (m,) for m in SETTLEMENT_MONTHS})
     return cases

@@ -82,6 +82,9 @@ def alter(files: dict[str, bytes], key: str, value: object) -> dict[str, bytes]:
         ("inventory.skipped", ["test"]),
         ("inventory.executed", []),
         ("results", []),
+        # Et delbevis fra en delt kjøring er internt konsistent, men ikke helt.
+        ("shard", {"name": "ovrige", "plan_sha256": "f" * 64, "sizes": {"ovrige": 1}}),
+        ("parts", {"plan_sha256": "f" * 64, "sizes": {"ovrige": 1, "juni_2026": 6}}),
     ],
 )
 def test_rejects_invalid_report(files: dict[str, bytes], key: str, value: object) -> None:

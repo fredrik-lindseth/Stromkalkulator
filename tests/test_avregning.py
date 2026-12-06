@@ -781,6 +781,49 @@ def test_apen_avgjores_av_tiden_alene() -> None:
     assert bok.apne_intervaller(TIME + AVREGNINGSINTERVALL) == []
 
 
+@pytest.mark.parametrize(
+    "dogn",
+    [
+        datetime(2026, 6, 14, 22, 0, tzinfo=UTC),
+        # Natten klokken stilles tilbake: lokal time 02 finnes to ganger.
+        datetime(2026, 10, 24, 22, 0, tzinfo=UTC),
+        # Natten klokken stilles fram: lokal time 02 finnes ikke.
+        datetime(2026, 3, 28, 23, 0, tzinfo=UTC),
+    ],
+    ids=["vanlig", "host_dst", "var_dst"],
+)
+def test_apne_og_siste_lukkede_er_utsnitt_av_hele_listen(dogn: datetime) -> None:
+    """De raske oppslagene skal gi nøyaktig det hele månedslisten gir.
+
+    Coordinatoren spør ved hver poll, så de slår opp skillet mellom lukket og
+    åpent framfor å bygge alle intervallene. Svaret skal være det samme for
+    klokkeslett på grensen, midt i en time og i lokal tid over et klokkeskifte.
+    """
+    bok = _bok()
+    bok.bokfor(_les(100.0, dogn))
+    for time in range(1, 9):
+        if time == 4:
+            continue  # et hull i boken, så startene ikke ligger jevnt
+        bok.bokfor(_les(100.0 + time, dogn + timedelta(hours=time)))
+
+    for minutter in range(-90, 10 * 60, 15):
+        for sone in (UTC, OSLO):
+            naa = (dogn + timedelta(minutes=minutter)).astimezone(sone)
+            alle = bok.intervaller(naa)
+            lukkede = [i for i in alle if not i.apen]
+            assert bok.apne_intervaller(naa) == [i for i in alle if i.apen], naa
+            assert bok.siste_lukkede(naa) == (lukkede[-1] if lukkede else None), naa
+            assert list(bok.intervaller_bakfra(naa)) == alle[::-1], naa
+    assert list(bok.intervaller_bakfra()) == bok.intervaller()[::-1]
+
+
+def test_oppslagene_taaler_en_tom_bok() -> None:
+    bok = _bok()
+    assert bok.apne_intervaller(TIME) == []
+    assert bok.siste_lukkede(TIME) is None
+    assert list(bok.intervaller_bakfra(TIME)) == []
+
+
 def test_maanedsskiftet_deler_vinduet_ved_lokal_midnatt() -> None:
     """C6 og C3 D5: delen før grensen bokføres i den gamle måneden."""
     bok = _bok()

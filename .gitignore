@@ -31,6 +31,7 @@ Fakturaer/
 .hypothesis/
 .worktrees/
 .coverage
+coverage.xml
 
 docs/iec-62056-21/
 

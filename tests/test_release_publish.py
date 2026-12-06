@@ -720,12 +720,18 @@ def test_handskrevet_draft_gjenbrukes_fortsatt(
 # --------------------------------------------------------------------------
 
 
+# Unit-suiten kjøres i deler: `unit-plan` lister dem, `unit-del` kjører dem, og
+# `test-unit` setter delbevisene sammen. Porten krever alle tre, så en del som
+# ble hoppet over ikke kan skjules av at sammenslåingen aldri ble startet.
+PORTJOBBER = ("unit-plan", "unit-del", "test-unit", "check", "test-ha", "test-e2e", "hacs", "hassfest")
+
+
 def test_release_workflow_venter_pa_hele_ci_grafen() -> None:
     """Alle testlag må tilhøre kandidatens graf, også Docker-serveren."""
     ci = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())
     release = yaml.safe_load((REPO / ".github" / "workflows" / "release.yml").read_text())
 
-    required = {"test-unit", "check", "test-ha", "test-e2e", "hacs", "hassfest"}
+    required = set(PORTJOBBER)
     assert required <= set(ci["jobs"])
     gate = ci["jobs"]["release-gate"]
     assert set(gate["needs"]) == required
@@ -774,7 +780,7 @@ def test_current_e2e_er_obligatorisk_og_bruker_kandidat_sha() -> None:
 
 
 @pytest.mark.parametrize("result", ["success", "failure", "cancelled", "skipped", "missing"])
-@pytest.mark.parametrize("job", ["test-unit", "check", "test-ha", "test-e2e", "hacs", "hassfest"])
+@pytest.mark.parametrize("job", PORTJOBBER)
 def test_releaseporten_stopper_alt_annet_enn_success(job: str, result: str) -> None:
     """Kjør selve portkommandoen med GitHubs resultatformat, inkludert manglende jobb."""
     ci = yaml.safe_load((REPO / ".github/workflows/ci.yml").read_text())

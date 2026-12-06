@@ -26,7 +26,7 @@ just verify-norgespris
 
 Gjenta skriptkontrollen for de fakturamånedene endringen berører. `just test` kjører hele faktura- og replay-suiten, inkludert månedsløpene som er utelatt fra `just test-fast`. Du trenger ikke kjøre hurtigtesten i tillegg. CI kjører full suite for kandidatens SHA før publisering. Endrer du setup, config-flow, entiteter, migrering eller repairs, kjører du også begge [HA-testmiljøene](../testing.md#ekte-home-assistant).
 
-Bruk `just test-evidence` når du trenger en lagret rapport fra fulltesten. Tall, testresultater og kildegrunnlag havner i `dist/domain-evidence/`; CI publiserer de samme rapportene som `domain-evidence-<SHA>`. Fulltesten avviser manglende eller hoppede obligatoriske fakturatester. Se [testbevisene](../testing.md#testbevis-fra-fakturaavstemmingen) for innhold og avgrensning.
+Bruk `just test-evidence` når du trenger en lagret rapport fra fulltesten. Tall, testresultater og kildegrunnlag havner i `dist/domain-evidence/`; CI kjører suiten i deler og publiserer den sammenslåtte rapporten som `domain-evidence-<SHA>`. Fulltesten avviser manglende eller hoppede obligatoriske fakturatester. Se [testbevisene](../testing.md#testbevis-fra-fakturaavstemmingen) for innhold og avgrensning.
 
 Eksakt Norgespris-kontroll trenger de private Elhub-filene og prisarkivene. Manglende data gir ikke en godkjent avstemming. Et recorder-avvik kan samtidig stå rødt selv om Elhub med endelige priser treffer fakturaen; rapporten må vise hvilken kontroll som avviker.
 

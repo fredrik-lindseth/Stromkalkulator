@@ -15,7 +15,7 @@ Kontroller første time ved månedsskifte mot Elhub. En frossen målerstand sist
 ## Registrer og test måneden
 
 - Legg fakturatall i `tests/test_faktura_bkk.py` og registrer måneden i `FAKTURAER` i `scripts/research/verify_invoice_hourly.py`.
-- Legg måneden til i `MANEDER` i `scripts/research/lag_replay_fixtures.py` og kjør skriptet for Elhub- og Final-fixturer. Oppdater replay-parametriseringen i `tests/test_coordinator_replay.py` og `tests/test_replay_hendelser.py`.
+- Legg måneden til i `MANEDER` i `scripts/research/lag_replay_fixtures.py` og kjør skriptet for Elhub- og Final-fixturer. Oppdater replay-parametriseringen i `tests/test_coordinator_replay.py` og `tests/test_replay_hendelser.py`, og før måneden inn i `tests/replay/inventory.py` slik at releaseporten krever den.
 - Kjør [utviklerkontrollen](utviklerkontroll.md), inkludert `just test` og `just verify-norgespris`. Regenerer tabellene med `python3 scripts/research/verify_norgespris_eksakt.py --emit-markdown` og `python3 scripts/research/inject_generated.py`.
 
 ## Vurder avvik

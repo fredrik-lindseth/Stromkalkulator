@@ -36,6 +36,8 @@ Hoveddevicen, navngis "Nettleie ({nettselskap})".
 
 Tarifftidene varierer med nettselskap. «Natt» kan også gjelde hele helgen. [Se tariffreglene.](beregninger.md#energiledd)
 
+Tariff-sensoren viser regelen i nettselskapets tariff for dagens dato. `dag_start_time` og `dag_slutt_time` er dagtiden som hele timer, `helg_som_natt` sier om helg og helligdager er natt hele døgnet, og `helligdager_ekstra` er nettselskapets egne fridager i tillegg til de offentlige helligdagene, som `MM-DD`, for eksempel `12-24` og `12-31` hos BKK. De gjelder bare når `helg_som_natt` er sann. `dag_periode` og `natt_periode` sier det samme med ord. Bytter nettselskapet tariff fra en dato, følger attributtene med fra den datoen.
+
 En ferdig `utility_meter`-pakke som splitter forbruket på dag/natt-tariff ligger i [`packages/stromkalkulator_utility.yaml`](../packages/stromkalkulator_utility.yaml). Kopier den til `/config/packages/`, bytt ut sensornavnene, og aktiver `packages` i `configuration.yaml`.
 
 Hos nettselskap med sesongpriser bærer Energiledd-sensoren attributtene `sesongprising`, `aktiv_periode` og `perioder`. Se [beregninger.md](beregninger.md#energiledd).

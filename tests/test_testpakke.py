@@ -14,6 +14,7 @@ testes at scriptets henting av pakken fra HA skiller ssh-feil fra manglende fil.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -170,3 +171,84 @@ class TestHentFjernfil:
 
     def test_funnet_fil_gir_innhold(self, monkeypatch):
         assert self._kjor(monkeypatch, 0) == "innhold\n"
+
+
+def _tilstander_pakken_kan_skrive(pakke: dict) -> dict[str, set[str]]:
+    """Teksten hver test-sensor kan stå i: malen uten Jinja-blokkene, linje for linje."""
+    ut: dict[str, set[str]] = {}
+    for blokk in pakke.get("template", []):
+        for sensor in blokk.get("sensor", []):
+            if "sensor." + slugify(sensor["name"]) == sjekk_testpakke.SAMLESENSOR:
+                continue
+            ren = re.sub(
+                r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}", "\n", str(sensor.get("state", "")), flags=re.DOTALL
+            )
+            ut[sensor["name"]] = {linje.strip() for linje in ren.splitlines() if linje.strip()}
+    return ut
+
+
+def test_hver_tilstand_pakken_kan_skrive_er_regnet_som_god_eller_daarlig(pakke: dict) -> None:
+    """En ny tilstand i pakken skal ikke bli stille godkjent av sjekken."""
+    kjente = (
+        sjekk_testpakke.GODE_TILSTANDER
+        | sjekk_testpakke.UTEN_DATA_TILSTANDER
+        | sjekk_testpakke.DARLIGE_TILSTANDER
+    )
+    per_sensor = _tilstander_pakken_kan_skrive(pakke)
+    assert len(per_sensor) >= 10, "fant for få test-sensorer, lesningen av pakken er antagelig ødelagt"
+    ukjente = {
+        f"{navn}: {tilstand}"
+        for navn, tilstander in per_sensor.items()
+        for tilstand in tilstander
+        if tilstand not in kjente
+    }
+    assert not ukjente, (
+        "pakken kan skrive tilstander scripts/sjekk_testpakke.py ikke har tatt stilling til. "
+        f"Før dem i GODE_, UTEN_DATA_ eller DARLIGE_TILSTANDER: {sorted(ukjente)}"
+    )
+
+
+def test_listene_over_tilstander_overlapper_ikke() -> None:
+    gode = sjekk_testpakke.GODE_TILSTANDER | sjekk_testpakke.UTEN_DATA_TILSTANDER
+    assert not gode & sjekk_testpakke.DARLIGE_TILSTANDER
+
+
+def test_hver_tilstand_i_listene_brukes_av_pakken(pakke: dict) -> None:
+    """En tilstand pakken ikke lenger skriver, skal ut av listene. HAs egne tilstander står."""
+    skrevet = set().union(*_tilstander_pakken_kan_skrive(pakke).values())
+    listet = (
+        sjekk_testpakke.GODE_TILSTANDER
+        | sjekk_testpakke.UTEN_DATA_TILSTANDER
+        | sjekk_testpakke.DARLIGE_TILSTANDER
+    ) - {"unavailable", "unknown"}
+    assert listet <= skrevet, f"står i listene, men skrives ikke av pakken: {sorted(listet - skrevet)}"
+
+
+class TestSshFeilGirRenMelding:
+    """Når verten ikke svarer, skal brukeren få én linje og exit 1, ikke en traceback."""
+
+    def _kjor(self, monkeypatch, argv: list[str]) -> int:
+        def falsk_run(*_args, **_kwargs):
+            return subprocess.CompletedProcess(
+                args=[],
+                returncode=255,
+                stdout="",
+                stderr="ssh: Could not resolve hostname finnes-ikke.invalid",
+            )
+
+        monkeypatch.setattr(sjekk_testpakke.subprocess, "run", falsk_run)
+        monkeypatch.setattr(sys, "argv", ["sjekk_testpakke.py", *argv])
+        return sjekk_testpakke.main()
+
+    def test_vert_som_ikke_svarer(self, monkeypatch, capsys):
+        assert self._kjor(monkeypatch, ["--host", "finnes-ikke.invalid"]) == 1
+        feil = capsys.readouterr().err
+        assert "ssh mot finnes-ikke.invalid feilet (255)" in feil
+        assert "Could not resolve hostname" in feil
+        assert "Traceback" not in feil
+
+    def test_states_fil_som_ikke_er_json(self, monkeypatch, capsys, tmp_path):
+        fil = tmp_path / "states.json"
+        fil.write_text("ikke json", encoding="utf-8")
+        assert self._kjor(monkeypatch, ["--states", str(fil)]) == 1
+        assert "Fikk ikke JSON" in capsys.readouterr().err

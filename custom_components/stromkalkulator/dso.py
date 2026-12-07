@@ -424,7 +424,8 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "tariffversjoner": [
             {
                 "gyldig_fra": "2027-01-01",
-                "kilde": "",
+                "kilde": "https://www.bkk.no/alt-om-nettleie/nettleiepriser/priser-privatkunder",
+                "kontrollert": "2026-12-07",
                 "forslag_fra": "fri-nettleie:bkk@42d18e8dc4bda4c38faf2ecff1ba6129c7712363",
                 "energiledd_dag_eks_mva": 0.3968,
                 "energiledd_natt_eks_mva": 0.1568,

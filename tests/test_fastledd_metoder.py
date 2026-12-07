@@ -437,6 +437,9 @@ class TestUkjentMetode:
 class TestBaklengskompatibilitet:
     """De 68 andre nettselskapene skal oppføre seg helt uendret."""
 
+    # 250 kr er BKKs trinn for 4 kW på den låste testdatoen 2026-06-15 i
+    # tests/conftest.py. Flyttes datoen forbi en ny BKK-tariff, eller får BKK en
+    # tariffversjon som gjelder før den, er det tallet her som skal følge med.
     def test_bkk_bruker_snitt_av_topp_tre(self, coord_module):
         coord = _lag_coordinator(coord_module, "bkk")
         coord._daily_max_power = {

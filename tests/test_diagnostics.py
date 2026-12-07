@@ -1746,6 +1746,9 @@ class TestTrinntabell:
         assert tekst == "fastledd ukjent"
         assert tekstvakt(tekst)
 
+    # 155 kr er BKKs laveste trinn på den låste testdatoen 2026-06-15 i
+    # tests/conftest.py. Flyttes datoen forbi en ny BKK-tariff, eller får BKK en
+    # tariffversjon som gjelder før den, er det tallet her som skal følge med.
     def test_katalogtrinnene_staar_ogsaa(self, coord_module):
         """Tabellen som ble regnet med, ikke bare antallet rader."""
         dump = _ekte_dump(coord_module, "bkk")

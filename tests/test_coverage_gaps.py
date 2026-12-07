@@ -539,6 +539,9 @@ class TestSaveOSErrorHandler:
 class TestCoordinatorInitFallbacks:
     """Invalid config values in entry.data should fall back to DSO defaults."""
 
+    # Satsen under er BKKs tariff på den låste testdatoen 2026-06-15 i
+    # tests/conftest.py. Flyttes datoen forbi en ny BKK-tariff, eller får BKK en
+    # tariffversjon som gjelder før den, er det tallet her som skal følge med.
     def test_invalid_energiledd_dag_falls_back(self, coord_module):
         """Non-numeric energiledd_dag should fall back to DSO default."""
         hass = MagicMock()
@@ -548,6 +551,7 @@ class TestCoordinatorInitFallbacks:
         # BKK default eks-mva = 0.28770; coordinator regner inkl-mva fra det.
         assert coordinator.energiledd_dag_eks_mva == pytest.approx(0.28770)
 
+    # Samme forutsetning som testen over: BKKs nattsats på testdatoen 2026-06-15.
     def test_invalid_energiledd_natt_falls_back(self, coord_module):
         """Non-numeric energiledd_natt should fall back to DSO default."""
         hass = MagicMock()

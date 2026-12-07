@@ -71,6 +71,9 @@ def _regel(attrs: dict) -> Tariffregel:
     )
 
 
+# Dagvinduet 06-22 er BKKs tariff 24. og 31. desember 2026. Får BKK en
+# tariffversjon som gjelder før de datoene, er det vinduet her som skal følge
+# med. En versjon fra 1. januar 2027 rører ikke testen.
 @pytest.mark.parametrize("dag", [24, 31])
 def test_bkk_viser_julaften_og_nyttaarsaften_som_natt(monkeypatch: pytest.MonkeyPatch, dag: int) -> None:
     naa = datetime(2026, 12, dag, 10, tzinfo=OSLO)

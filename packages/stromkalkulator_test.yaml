@@ -355,7 +355,8 @@ template:
              {% set dag_kr = state_attr('sensor.forrige_maned_nettleie', 'energiledd_dag_kr') | float(0) %}
              {% set natt_kr = state_attr('sensor.forrige_maned_nettleie', 'energiledd_natt_kr') | float(0) %}
              {% set kap_kr = state_attr('sensor.forrige_maned_nettleie', 'kapasitetsledd_kr') | float(0) %}
-             {% set expected = dag_kr + natt_kr + kap_kr %}
+             {% set avgifter_kr = state_attr('sensor.forrige_maned_nettleie', 'avgifter_kr') | float(0) %}
+             {% set expected = dag_kr + natt_kr + avgifter_kr + kap_kr %}
              {% set faktisk = nettleie | float(0) %}
              {% if (faktisk - expected) | abs < 1 %}OK{% else %}FEIL{% endif %}
            {% endif %}
@@ -364,12 +365,14 @@ template:
            energiledd_dag_kr: "{{ state_attr('sensor.forrige_maned_nettleie', 'energiledd_dag_kr') }}"
            energiledd_natt_kr: "{{ state_attr('sensor.forrige_maned_nettleie', 'energiledd_natt_kr') }}"
            kapasitetsledd_kr: "{{ state_attr('sensor.forrige_maned_nettleie', 'kapasitetsledd_kr') }}"
+           avgifter_kr: "{{ state_attr('sensor.forrige_maned_nettleie', 'avgifter_kr') }}"
            snitt_topp_3_kw: "{{ state_attr('sensor.forrige_maned_nettleie', 'snitt_topp_3_kw') }}"
            beregning: >
              {% set dag_kr = state_attr('sensor.forrige_maned_nettleie', 'energiledd_dag_kr') | float(0) %}
              {% set natt_kr = state_attr('sensor.forrige_maned_nettleie', 'energiledd_natt_kr') | float(0) %}
              {% set kap_kr = state_attr('sensor.forrige_maned_nettleie', 'kapasitetsledd_kr') | float(0) %}
-             {{ dag_kr | round(2) }} + {{ natt_kr | round(2) }} + {{ kap_kr }} = {{ (dag_kr + natt_kr + kap_kr) | round(2) }} kr
+             {% set avgifter_kr = state_attr('sensor.forrige_maned_nettleie', 'avgifter_kr') | float(0) %}
+             {{ dag_kr | round(2) }} + {{ natt_kr | round(2) }} + {{ avgifter_kr | round(2) }} + {{ kap_kr }} = {{ (dag_kr + natt_kr + avgifter_kr + kap_kr) | round(2) }} kr
 
       - name: "Test: Forrige måned toppforbruk"
         unique_id: stromkalkulator_test_forrige_maaned_topp

@@ -2,6 +2,12 @@
 
 Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Ikke sluppet]
+
+### Fikset
+
+- Testpakkens «Test: Forrige måned nettleie beregning» tar med avgiftene i summen. Før viste den FEIL selv om nettleien stemte. Kopier pakken til Home Assistant på nytt. <!--kort-->
+
 ## [1.20.0]
 
 ### Fikset

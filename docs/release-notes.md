@@ -8,7 +8,7 @@ Kjør `gh release list` før du skriver. Er øverste CHANGELOG-seksjon publisert
 
 `CHANGELOG.md` er kilden til både full endringslogg og HACS-noten. Bruk vanlig språk og ett punkt per konkret endring. Ta med det brukeren merker, og krediter feilrapporter med `@brukernavn` og sak. Legg tekniske detaljer i full logg eller lenk til dokumentasjonen.
 
-- Merk brukerrettede punkter med `<!--kort-->` på slutten. En ny seksjon må ha minst ett merket punkt.
+- Merk brukerrettede punkter med `<!--kort-->` på slutten. En ny seksjon må ha minst ett merket punkt, og høyst åtte. De merkede punktene er det brukeren leser i oppdateringsvarselet i Home Assistant, så hvert av dem er én eller to setninger på høyst 200 tegn om hva som blir annerledes. Detaljer, grenseverdier og attributtnavn står i et eget, umerket punkt.
 - Bruk `### Dette må du gjøre selv` når oppgraderingen krever en handling. Punktene her blir med først i HACS uten merke. Utelat overskriften hvis ingen handling kreves.
 - Bruk kategoriene **Fikset**, **Lagt til**, **Endret**, **Verifisert** og **Dokumentert** etter behov. Skriv avsnitt og punkter på én linje.
 - Legg relative lenker til filer som finnes. Generatoren binder dem til releasetaggen. En lenke som bare har et anker, peker på endringsloggen for taggen.

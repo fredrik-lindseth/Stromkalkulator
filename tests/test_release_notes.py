@@ -738,7 +738,16 @@ class TestEkteChangelogKort:
         kort = release_notes.bygg_kort_body(changelog, versjon)
         assert kort is not None
         punkter = [linje for linje in kort.splitlines() if linje.startswith("- ")]
-        assert len(punkter) <= 15, f"{len(punkter)} punkter er ikke en kort note"
+        assert len(punkter) <= 8, f"{len(punkter)} punkter er ikke en kort note"
+
+    def test_kort_note_har_korte_punkter(self):
+        """Noten leses i oppdateringsvarselet i Home Assistant, ikke som endringslogg."""
+        changelog = self._changelog()
+        versjon = release_notes.kjente_versjoner(changelog)[0]
+        seksjon = release_notes.finn_seksjon(changelog, versjon)
+        assert seksjon is not None
+        for punkt in release_notes.merkede_punkter(seksjon):
+            assert len(punkt) <= 200, f"For langt for den korte noten ({len(punkt)} tegn): {punkt[:60]}"
 
     def test_alle_seksjoner_kan_bygges_kort(self):
         """Historikken er umerket, og skal gi noe fornuftig framfor å krasje."""

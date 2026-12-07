@@ -16,6 +16,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - `just sjekk-testpakke` kjører i unit-miljøet med pyyaml fra låsefilen. Før stoppet den på `import yaml` når systemets Python ikke hadde pyyaml. Den nye `just oppdater-testpakke-aar` skriver satsene og helligdagene i testpakken fra `const.py`. [Se testveiledningen](docs/testing.md#live-tester-i-home-assistant).
 - Varselet om at en lagret energileddsats avviker fra nettselskapets prisliste sjekkes nå hver natt. Tar en ny tariff over mens Home Assistant kjører, kommer varselet samme natt, og et varsel som ikke lenger gjelder, forsvinner. Før ble det bare sjekket ved oppstart og når innstillingene ble endret. <!--kort-->
 - Testpakkens «Test: Tariff korrekt» viser ikke lenger FEIL når nettselskapet har en annen dag/natt-regel enn 06-22 med helg og helligdag som natt, som BKK, der 24. og 31. desember er natt hele døgnet. Testpakken leser regelen fra Tariff-sensoren, også når en ny tariff flytter dagvinduet. Oppgrader integrasjonen først, og kopier deretter pakken til Home Assistant på nytt. Legges pakken ut først, viser testen REGEL MANGLER.
+- BKKs nettleie fra 1. januar 2027 er lagt inn. Dagpris gjelder hverdager 08-20 i stedet for 06-22, med natt, helg og helligdager som lavpris. Energileddet er 39,68 øre/kWh dag og 15,68 øre/kWh natt uten avgifter, og kapasitetstrinnene går fra 200 til 9000 kr/mnd inkl. mva. BKKs priser forutsetter at forbruksavgiften i statsbudsjettforslaget vedtas. Tariffen slår inn av seg selv fra midnatt 1. januar, og desember 2026 regnes med dagens tariff. <!--kort-->
 
 ### Lagt til
 
@@ -46,7 +47,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ### Dokumentert
 
-- Margin til neste trinn er beskrevet som avstanden fra snittet av månedens tre høyeste døgnmakser til neste trinngrense, ikke hva inneværende time tåler. <!--kort-->
+- Margin til neste trinn er beskrevet som avstanden fra snittet av månedens tre høyeste døgnmakser til neste trinngrense, ikke hva inneværende time tåler.
 - Laststyring mot kapasitetstrinn er Effektvakts område. Valg av kjøretidspunkt og prisoptimalisering hører til egne automasjoner. [Se begrensningene](docs/begrensninger.md#strømavtale-og-laststyring).
 - Rutinen for neste års avgifter, strømstøtteterskel og Norgespris står i [årsskiftet for nasjonale satser](docs/aarsskifte.md), med kilde per sats. En ukentlig kalendervakt sier fra fra 1. november om satser som mangler for neste år.
 - Satstabellene for avgifter, strømstøtte og Norgespris har én tabell eller rad per år, og en test holder dem i takt med satsene integrasjonen regner med. [Se avgiftene](docs/beregninger.md#offentlige-avgifter).

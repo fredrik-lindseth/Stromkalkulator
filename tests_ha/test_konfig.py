@@ -10,8 +10,9 @@ Kjøres av `just test-ha target=minimum` og `target=current`.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 import voluptuous as vol
@@ -20,6 +21,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator import NORGESPRIS_ISSUE_PREFIX
@@ -48,6 +50,7 @@ from custom_components.stromkalkulator.norgespris_avtale import (
     CONF_NORGESPRIS_FRA,
     har_norgespris_ved,
 )
+from custom_components.stromkalkulator.tariff import tariff_ved
 
 POWER_SENSOR = "sensor.konfig_power"
 SPOT_SENSOR = "sensor.konfig_spot_price"
@@ -56,6 +59,41 @@ EKSPORT_SENSOR = "sensor.konfig_export"
 LEVERANDOR_SENSOR = "sensor.konfig_leverandorpris"
 
 BKK = DSO_LIST["bkk"]
+
+
+def _bkk_dagsats_i_dag() -> float:
+    """BKKs dagsats i tariffen som gjelder i dag, slik coordinatoren slår den opp.
+
+    Toppnivået i katalogen er bare tariffen før første versjon. Testene som
+    sjekker at katalogen gjelder, må spørre etter tariffen på dagens dato,
+    ellers ryker de av seg selv den dagen BKK får en ny versjon.
+    """
+    idag = dt_util.now().astimezone(ZoneInfo("Europe/Oslo")).date()
+    return tariff_ved(DSO_LIST["bkk"], idag).energiledd_dag_eks_mva
+
+
+@pytest.fixture(params=["som_katalogen_staar", "med_versjoner"])
+def bkk_katalog(request, monkeypatch) -> None:
+    """BKK slik katalogen står, og med syntetiske versjoner før og etter i dag.
+
+    Den andre varianten er vakten for testene som sjekker at katalogen gjelder:
+    en versjon har tatt over, så en test som leser toppnivået, ryker. Tallene
+    er oppdiktet og finnes ikke hos noe nettselskap.
+    """
+    if request.param == "med_versjoner":
+        fram = (date.today() + timedelta(days=200)).isoformat()
+        versjoner = [
+            {
+                "gyldig_fra": gyldig_fra,
+                "kilde": "https://example.invalid/prisliste",
+                "energiledd_dag_eks_mva": dag,
+                "energiledd_natt_eks_mva": 0.05,
+                "kapasitetstrinn": [(5, 111), (float("inf"), 222)],
+            }
+            for gyldig_fra, dag in (("2026-01-01", 0.123), (fram, 0.234))
+        ]
+        monkeypatch.setitem(DSO_LIST, "bkk", {**BKK, "tariffversjoner": versjoner})
+        assert _bkk_dagsats_i_dag() == 0.123
 
 
 def _sett_states(hass: HomeAssistant) -> None:
@@ -102,6 +140,7 @@ async def _last(hass: HomeAssistant, entry: MockConfigEntry):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("bkk_katalog")
 async def test_v1_migreres_helt_fram_til_v6(hass: HomeAssistant) -> None:
     """Hele kjeden skal komme fram når HA selv kaller migreringen.
 
@@ -134,7 +173,7 @@ async def test_v1_migreres_helt_fram_til_v6(hass: HomeAssistant) -> None:
     # 0,50 inkl. mva blir 0,3187 eks. mva, og det er en annen sats enn BKKs
     # 0,2877. Brukeren skal få velge, og imens gjelder katalogen.
     assert entry.data[CONF_TARIFFMODUS] == "legacy_unconfirmed"
-    assert entry.runtime_data.energiledd_dag_eks_mva == BKK["energiledd_dag_eks_mva"]
+    assert entry.runtime_data.energiledd_dag_eks_mva == _bkk_dagsats_i_dag()
 
 
 async def test_katalogsats_paa_v4_gir_catalog_uten_varsel(hass: HomeAssistant) -> None:
@@ -158,6 +197,7 @@ async def test_katalogsats_paa_v4_gir_catalog_uten_varsel(hass: HomeAssistant) -
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"{TARIFF_ISSUE_PREFIX}{entry.entry_id}") is None
 
 
+@pytest.mark.usefixtures("bkk_katalog")
 async def test_avvikende_sats_gir_varsel_og_katalogberegning(hass: HomeAssistant) -> None:
     """Varselet reises der satsene spriker, og katalogen gjelder mens vi venter."""
     _sett_states(hass)
@@ -171,7 +211,7 @@ async def test_avvikende_sats_gir_varsel_og_katalogberegning(hass: HomeAssistant
 
     assert entry.data[CONF_TARIFFMODUS] == "legacy_unconfirmed"
     assert entry.data[CONF_ENERGILEDD_DAG] == 0.40
-    assert coordinator.energiledd_dag_eks_mva == BKK["energiledd_dag_eks_mva"]
+    assert coordinator.energiledd_dag_eks_mva == _bkk_dagsats_i_dag()
     issue = ir.async_get(hass).async_get_issue(DOMAIN, f"{TARIFF_ISSUE_PREFIX}{entry.entry_id}")
     assert issue is not None
     assert issue.is_fixable is True
@@ -516,6 +556,7 @@ async def test_manual_skjema_foreslaar_brukerens_egen_sats(hass: HomeAssistant) 
     assert utfylt[CONF_ENERGILEDD_DAG] == 0.42
 
 
+@pytest.mark.usefixtures("bkk_katalog")
 async def test_lagring_uten_endring_laaser_ikke_den_utdaterte_satsen(hass: HomeAssistant) -> None:
     """Åpne innstillingene, trykk lagre, ikke rør noe: katalogen skal fortsatt gjelde.
 
@@ -548,7 +589,7 @@ async def test_lagring_uten_endring_laaser_ikke_den_utdaterte_satsen(hass: HomeA
     assert entry.data[CONF_TARIFFMODUS] == "catalog"
     assert CONF_ENERGILEDD_DAG not in entry.data
     assert CONF_ENERGILEDD_NATT not in entry.data
-    assert entry.runtime_data.energiledd_dag_eks_mva == BKK["energiledd_dag_eks_mva"]
+    assert entry.runtime_data.energiledd_dag_eks_mva == _bkk_dagsats_i_dag()
     # Varselet er borte fordi spørsmålet er besvart med «følg katalogen»
     # (kontrakt §6), ikke fordi satsen ble låst.
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"{TARIFF_ISSUE_PREFIX}{entry.entry_id}") is None

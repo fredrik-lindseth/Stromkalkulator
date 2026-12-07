@@ -21,6 +21,7 @@ from __future__ import annotations
 import pytest
 from stromkalkulator.const import DSO_EGENDEFINERT, resolve_avgiftssone
 from stromkalkulator.dso import DSO_LIST, finn_kapasitetstrinn, parse_kapasitetstrinn
+from stromkalkulator.tariff import tariff_ved
 
 from tests.conftest import _make_entry, _make_hass, _run_update
 
@@ -199,12 +200,30 @@ class TestKjenteNettselskapErUberoert:
         data = _run_update(coord_module, coord)
         assert data["fastledd_ukjent"] is False
 
-    def test_trinntabell_paa_kjent_dso_overstyrer_ikke_katalogen(self, coord_module):
+    @pytest.mark.parametrize("med_versjon", [False, True], ids=["som_katalogen_staar", "med_versjon"])
+    def test_trinntabell_paa_kjent_dso_overstyrer_ikke_katalogen(
+        self, coord_module, monkeypatch, med_versjon
+    ):
         """Feltet finnes ikke i skjemaet for kjente nettselskap, men et entry
 
         kan bære det etter et bytte. Katalogen er verifisert, og et minne fra
         Egendefinert-tiden skal ikke slå den ut.
+
+        Katalogen er tariffen som gjelder på datoen coordinatoren står på, ikke
+        toppnivået. Varianten med en syntetisk versjon fra før den datoen er
+        vakten for det. Trinnene i den er oppdiktet.
         """
+        if med_versjon:
+            versjon = {
+                "gyldig_fra": "2026-01-01",
+                "kilde": "https://example.invalid/prisliste",
+                "energiledd_dag_eks_mva": 0.123,
+                "energiledd_natt_eks_mva": 0.045,
+                "kapasitetstrinn": [(5, 111), (float("inf"), 222)],
+            }
+            monkeypatch.setitem(DSO_LIST, "bkk", {**DSO_LIST["bkk"], "tariffversjoner": [versjon]})
         coord = _lag_coordinator(coord_module, trinntabell="2:1,5:2", dso_id="bkk")
         data = _run_update(coord_module, coord)
-        assert data["kapasitetsledd"] == DSO_LIST["bkk"]["kapasitetstrinn"][0][1]
+        katalog = tariff_ved(DSO_LIST["bkk"], coord_module.dt_util.now().date())
+        assert data["kapasitetsledd"] == katalog.kapasitetstrinn[0][1]
+        assert not med_versjon or data["kapasitetsledd"] == 111

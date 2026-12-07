@@ -34,6 +34,8 @@ from stromkalkulator.tariff import (
     versjonsdatoer,
 )
 
+from tests.test_katalogversjoner import katalogtariffer
+
 TARIFF_PY = Path(__file__).parent.parent / "custom_components" / "stromkalkulator" / "tariff.py"
 # Datoene spenner fra før katalogen fantes til langt fram, med månedsskifter,
 # årsskifter, skuddårsdagen og dagen i dag.
@@ -160,14 +162,19 @@ class TestNoytralitet:
 
     @pytest.mark.parametrize("dso_id", list(DSO_LIST))
     def test_trinn_per_boligtype_som_coordinatoren(self, dso_id):
-        """`kapasitetstrinn_for` velger samme tabell som `hent_kapasitetstrinn`."""
+        """`kapasitetstrinn_for` velger samme tabell som `hent_kapasitetstrinn`.
+
+        For toppnivået og hver versjon, på en dato der den gjelder. En versjon er
+        en hel tariff, så tabellen den gir, skal komme fra versjonen selv.
+        """
         oppforing = DSO_LIST[dso_id]
-        tariff = tariff_ved(oppforing, date(2026, 6, 15))
-        for boligtype in BOLIGTYPE_OPTIONS:
-            forventet = tuple(
-                (kw, kr) for kw, kr in _trinn_som_coordinatoren(hent_kapasitetstrinn(oppforing, boligtype))
-            )
-            assert tariff.kapasitetstrinn_for(boligtype) == forventet, f"{dso_id} {boligtype}"
+        for navn, dato, grunnlag in katalogtariffer(oppforing):
+            tariff = tariff_ved(oppforing, dato)
+            for boligtype in BOLIGTYPE_OPTIONS:
+                forventet = tuple(
+                    (kw, kr) for kw, kr in _trinn_som_coordinatoren(hent_kapasitetstrinn(grunnlag, boligtype))
+                )
+                assert tariff.kapasitetstrinn_for(boligtype) == forventet, f"{dso_id} {navn} {boligtype}"
 
 
 # ---------------------------------------------------------------------------

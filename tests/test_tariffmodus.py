@@ -80,6 +80,7 @@ from stromkalkulator.const import (  # noqa: E402
     energiledd_avviker,
     les_tariffmodus,
 )
+from stromkalkulator.tariff import tariff_ved  # noqa: E402
 
 BKK = DSO_LIST["bkk"]
 # Sør Aurdal er sesong-DSO-en fra kontrakten: den som slo gjennom fordi
@@ -88,6 +89,39 @@ SESONG_ID = next(
     dso_id for dso_id, dso in DSO_LIST.items() if dso.get("energiledd_perioder") and dso.get("supported")
 )
 SESONG = DSO_LIST[SESONG_ID]
+
+
+def _bkk_paa_coordinatorens_dato(coord_module):
+    """BKKs tariff på datoen coordinatoren står på.
+
+    Toppnivået i katalogen er bare tariffen før første versjon. Testene som
+    sjekker at katalogen gjelder, må spørre etter tariffen på coordinatorens
+    dato, ellers ryker de når BKK får en versjon som gjelder den dagen.
+    """
+    return tariff_ved(DSO_LIST["bkk"], coord_module.dt_util.now().date())
+
+
+@pytest.fixture(params=["som_katalogen_staar", "med_versjoner"])
+def bkk_katalog(request, monkeypatch, coord_module):
+    """BKK slik katalogen står, og med syntetiske versjoner før og etter testdatoen.
+
+    Den andre varianten er vakten: en versjon har tatt over på datoen
+    coordinatoren står på, så en test som leser toppnivået, ryker. Tallene er
+    oppdiktet og finnes ikke hos noe nettselskap.
+    """
+    if request.param == "med_versjoner":
+        versjoner = [
+            {
+                "gyldig_fra": gyldig_fra,
+                "kilde": "https://example.invalid/prisliste",
+                "energiledd_dag_eks_mva": dag,
+                "energiledd_natt_eks_mva": natt,
+                "kapasitetstrinn": [(5, 111), (float("inf"), 222)],
+            }
+            for gyldig_fra, dag, natt in (("2026-01-01", 0.123, 0.045), ("2099-01-01", 0.234, 0.056))
+        ]
+        monkeypatch.setitem(DSO_LIST, "bkk", {**BKK, "tariffversjoner": versjoner})
+        assert _bkk_paa_coordinatorens_dato(coord_module).energiledd_dag_eks_mva == 0.123
 
 
 @pytest.fixture
@@ -135,6 +169,7 @@ def _reist(mock_ir: MagicMock, issue_id: str) -> MagicMock | None:
 class TestRateOpplosning:
     """Katalogen skal vinne med mindre brukeren uttrykkelig har valgt noe annet."""
 
+    @pytest.mark.usefixtures("bkk_katalog")
     def test_catalog_ignorerer_lagret_sats(self, coord_module):
         """Selve feilen: en lagret sats skal ikke lenger slå dso.py.
 
@@ -150,9 +185,16 @@ class TestRateOpplosning:
         )
         coordinator = coord_module.NettleieCoordinator(MagicMock(), entry)
 
-        assert coordinator.energiledd_dag_eks_mva == BKK["energiledd_dag_eks_mva"]
-        assert coordinator.energiledd_natt_eks_mva == BKK["energiledd_natt_eks_mva"]
+        assert (
+            coordinator.energiledd_dag_eks_mva
+            == _bkk_paa_coordinatorens_dato(coord_module).energiledd_dag_eks_mva
+        )
+        assert (
+            coordinator.energiledd_natt_eks_mva
+            == _bkk_paa_coordinatorens_dato(coord_module).energiledd_natt_eks_mva
+        )
 
+    @pytest.mark.usefixtures("bkk_katalog")
     def test_legacy_unconfirmed_regner_med_katalogen(self, coord_module):
         """Den som ikke har svart på varselet skal ikke bli stående på gammel sats."""
         entry = _make_entry(
@@ -163,7 +205,10 @@ class TestRateOpplosning:
         )
         coordinator = coord_module.NettleieCoordinator(MagicMock(), entry)
 
-        assert coordinator.energiledd_dag_eks_mva == BKK["energiledd_dag_eks_mva"]
+        assert (
+            coordinator.energiledd_dag_eks_mva
+            == _bkk_paa_coordinatorens_dato(coord_module).energiledd_dag_eks_mva
+        )
 
     def test_manual_beholder_brukerens_sats(self, coord_module):
         """Et bevisst valg skal ikke overskrives av katalogen."""
@@ -179,20 +224,28 @@ class TestRateOpplosning:
         assert coordinator.energiledd_dag_eks_mva == 0.40
         assert coordinator.energiledd_natt_eks_mva == 0.30
 
+    @pytest.mark.usefixtures("bkk_katalog")
     def test_manual_uten_egen_sats_faller_til_katalogen(self, coord_module):
         """Manual uten tall er ikke null; da er katalogen det beste vi har."""
         entry = _make_entry(extra_data={CONF_TARIFFMODUS: "manual"})
         coordinator = coord_module.NettleieCoordinator(MagicMock(), entry)
 
-        assert coordinator.energiledd_dag_eks_mva == BKK["energiledd_dag_eks_mva"]
+        assert (
+            coordinator.energiledd_dag_eks_mva
+            == _bkk_paa_coordinatorens_dato(coord_module).energiledd_dag_eks_mva
+        )
 
+    @pytest.mark.usefixtures("bkk_katalog")
     def test_entry_uten_modus_bruker_katalogen(self, coord_module):
         """En entry som ikke har rukket migreringen skal følge prislisten."""
         entry = _make_entry(extra_data={CONF_ENERGILEDD_DAG: 0.40})
         coordinator = coord_module.NettleieCoordinator(MagicMock(), entry)
 
         assert coordinator.tariffmodus == "catalog"
-        assert coordinator.energiledd_dag_eks_mva == BKK["energiledd_dag_eks_mva"]
+        assert (
+            coordinator.energiledd_dag_eks_mva
+            == _bkk_paa_coordinatorens_dato(coord_module).energiledd_dag_eks_mva
+        )
 
     def test_egendefinert_uten_modus_er_manual(self, coord_module):
         """Egendefinert har ingen katalog å falle tilbake på."""
@@ -250,6 +303,7 @@ class TestSesongDso:
 class TestTarifforiginForD2:
     """Diagnostikken skal se hvilke satser som faktisk ble brukt."""
 
+    @pytest.mark.usefixtures("bkk_katalog")
     def test_satsene_er_de_aktive(self, coord_module):
         entry = _make_entry(extra_data={CONF_TARIFFMODUS: "catalog"})
         coordinator = coord_module.NettleieCoordinator(MagicMock(), entry)
@@ -258,7 +312,9 @@ class TestTarifforiginForD2:
         opprinnelse = coordinator._tarifforigin(naa, 0.46125, 0.23288)
 
         assert opprinnelse["dso"] == "bkk"
-        assert opprinnelse["energiledd_dag_eks_mva"] == pytest.approx(BKK["energiledd_dag_eks_mva"], abs=1e-5)
+        assert opprinnelse["energiledd_dag_eks_mva"] == pytest.approx(
+            _bkk_paa_coordinatorens_dato(coord_module).energiledd_dag_eks_mva, abs=1e-5
+        )
         assert opprinnelse["energiledd_dag_inkl_mva"] == pytest.approx(0.46125, abs=1e-5)
 
     def test_staar_i_coordinator_data(self, coord_module):

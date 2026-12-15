@@ -1314,7 +1314,8 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "tariffversjoner": [
             {
                 "gyldig_fra": "2026-11-01",
-                "kilde": "",
+                "kilde": "https://everket-notodden.no/uploads/261101-Nettleiepriser-Everket.pdf",
+                "kontrollert": "2026-12-15",
                 "forslag_fra": "fri-nettleie:everket@c794b712818139d8592a4ab8687f966fd77acc03",
                 "energiledd_dag_eks_mva": 0.252,
                 "energiledd_natt_eks_mva": 0.252,

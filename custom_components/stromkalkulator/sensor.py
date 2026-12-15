@@ -515,7 +515,7 @@ class MarginNesteTrinnSensor(NettleieBaseSensor):
         """Return extra attributes."""
         if self.coordinator.data:
             return {
-                "naavarende_trinn_pris": self.coordinator.data.get("kapasitetsledd"),
+                "naavarende_trinn_pris": self.coordinator.data.get("naavarende_trinn_pris"),
                 "neste_trinn_pris": self.coordinator.data.get("neste_trinn_pris"),
             }
         return None
@@ -1584,6 +1584,8 @@ class MaanedligNorgesprisDifferanseSensor(MaanedligBaseSensor):
             return {
                 "sammenligner_med": "alternativet i hvert avregnet tidsintervall",
                 "positiv_betyr": "du sparte med avtalen som gjaldt for forbruket",
+                "kwh_uten_pris": self.coordinator.data.get("kwh_uten_pris"),
+                "kwh_delvis_pris": self.coordinator.data.get("kwh_delvis_pris"),
                 **self._norgespris_datadekning(),
             }
         return None

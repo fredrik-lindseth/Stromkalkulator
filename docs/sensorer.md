@@ -51,7 +51,7 @@ Når nettselskapet har en tariff som gjelder fra en dato, viser Energiledd-senso
 | Kapasitetstrinn                         | kr/mnd | Fast månedskostnad basert på snitt av topp-3 effektdager  |
 | Snitt toppforbruk                       | kW     | Snitt av topp-3, bestemmer trinnet                        |
 | Toppforbruk #1, #2, #3                  | kW     | De tre høyeste effektdagene denne måneden                 |
-| Margin til neste trinn                  | kW     | Hvor mye mer du kan bruke før neste (dyrere) trinn        |
+| Margin til neste trinn                  | kW     | Avstand fra effektgrunnlaget til neste trinngrense        |
 | Kapasitetsvarsel (binary_sensor)        | on/off | På når margin er under terskelen, til varsling/automasjon |
 | _(valgfri)_ Kapasitetstrinn (nummer)    | -      | Trinnet du er på (1, 2, 3, ...)                           |
 | _(valgfri)_ Kapasitetstrinn (intervall) | -      | kW-intervallet for ditt trinn (f.eks. "2-5 kW")           |
@@ -60,7 +60,9 @@ Toppforbruk #1-3 har attributtene `dato` (YYYY-MM-DD) og `time` (0-23).
 
 **Kapasitetsvarsel** slår inn ved valgt margin til neste trinn. Standard er 2,0 kW, justerbart under **Configure**.
 
-**Margin til neste trinn** er avstanden fra snittet av månedens tre høyeste døgnmakser til neste trinngrense, ikke hvor mye mer inneværende time tåler.
+[Kapasitetsvarselet](dashboard-eksempler.md#kapasitetsvarsel-og-opphør) viser `margin_kw`, `fastledd_metode` og `trinnforskjell_kr_mnd`. Forskjellen er neste trinn minus dagens trinn i kr/mnd. Den er tom når det ikke finnes et kjent neste trinn.
+
+**Margin til neste trinn** måles fra det grunnlaget nettselskapet bruker, vanligvis snittet av månedens tre høyeste døgnmakser. Marginen sier ingenting om hvor mye mer inneværende time tåler. Attributtene `naavarende_trinn_pris` og `neste_trinn_pris` følger begge dagens tariff, også når månedens fastledd bygger på flere tariffer.
 
 Kapasitetstrinn bærer `fastledd_metode` (nettselskapets modell) og `fastledd_grunnlag_kw` (kW-verdien den modellen faktisk slår opp med). For de 69 oppføringene som bruker NVE-modellen er `fastledd_grunnlag_kw` det samme som `gjennomsnitt_kw`. To attributter dukker opp bare når de gjelder:
 
@@ -143,6 +145,8 @@ Attributter på "Månedlig forbruk totalt": `dag_kwh`, `natt_kwh`, `dag_pct`, `n
 | _(valgfri)_ Månedlig avgifter       | NOK   | Bokført forbruksavgift + Enova inkl. mva                |
 | _(valgfri)_ Månedlig strømstøtte    | NOK   | Bokført støtte denne måneden                            |
 | _(valgfri)_ Akkumulert strømkostnad | NOK   | For Energy Dashboard med korrekte månedstotaler         |
+
+**Norgespris besparelse** er positiv når ordningen din har vært billigst. `kwh_uten_pris` er forbruk i intervaller uten spotpris som kan mangle i sammenligningen. `kwh_delvis_pris` er forbruk i intervaller der bare noen av prisene er kjent. [Vis sammenligningen på dashbordet.](dashboard-eksempler.md#strøm-i-hverdagen)
 
 Attributter på "Akkumulert strømkostnad": `strompris_kr`, `energiledd_kr`, `kapasitetsledd_kr`, `total_kwh`.
 

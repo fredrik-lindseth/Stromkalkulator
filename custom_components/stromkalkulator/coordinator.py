@@ -98,7 +98,6 @@ from .dso import (
     FASTLEDD_OV_TREFASE,
     FASTLEDD_TRINNBASERTE,
     finn_sikringstrinn,
-    grunnlag_i_lavere_trinn,
     hent_kapasitetstrinn,
     parse_kapasitetstrinn,
 )
@@ -922,10 +921,6 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             return None
         return max(verdi, 0.0)
-
-    def _avg_in_lower_tier(self, avg_power: float, threshold: float, terskel_inkludert: bool) -> bool:
-        """Om avg_power hører til trinnet under denne terskelen."""
-        return grunnlag_i_lavere_trinn(avg_power, threshold, terskel_inkludert)
 
     def _read_price_sensor(self, rolle: str) -> float | None:
         """Prisen i NOK/kWh for en prisrolle, eller None når den uteble.
@@ -2485,24 +2480,27 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         fastledd_ukjent_naa = maanedens_fastledd.ukjent
         fastledd_maaned = None if maanedens_fastledd.belop_ukjent else kapasitetsledd
 
-        # Calculate margin to next tier. Bare meningsfullt der trinnet følger målt
-        # effekt: sikringsbasert og lineært fastledd endrer seg ikke med forbruket.
+        # Trinnummeret starter på 1. Begge prisene må komme fra dagens
+        # tariff, selv når månedens fastledd er vektet over et tariffbytte.
         margin_neste_trinn = 0.0
         neste_trinn_pris = pris_i_dag
-        if fastleddtariff.metode in FASTLEDD_TRINNBASERTE:
-            trinn = fastleddtariff.trinn
-            for i, (threshold, _price) in enumerate(trinn):
-                if self._avg_in_lower_tier(fastledd_grunnlag_kw, threshold, fastleddtariff.terskel_inkludert):
-                    if i + 1 < len(trinn):
-                        margin_neste_trinn = round(threshold - fastledd_grunnlag_kw, 2)
-                        neste_trinn_pris = trinn[i + 1][1]
-                    break
+        trinnforskjell = None
+        trinn = fastleddtariff.trinn
+        if (
+            fastleddtariff.metode in FASTLEDD_TRINNBASERTE
+            and trinn_nummer is not None
+            and trinn_nummer < len(trinn)
+        ):
+            grense = trinn[trinn_nummer - 1][0]
+            margin_neste_trinn = round(grense - fastledd_grunnlag_kw, 2)
+            neste_trinn_pris = trinn[trinn_nummer][1]
+            trinnforskjell = round(neste_trinn_pris - pris_i_dag, 2)
 
-        # If in the highest tier (no next tier), don't warn
-        if margin_neste_trinn == 0.0 and neste_trinn_pris == pris_i_dag:
-            kapasitet_varsel = False
-        else:
-            kapasitet_varsel = margin_neste_trinn < self.kapasitet_varsel_terskel
+        kapasitet_varsel = (
+            trinnforskjell is not None
+            and (margin_neste_trinn != 0 or neste_trinn_pris != pris_i_dag)
+            and margin_neste_trinn < self.kapasitet_varsel_terskel
+        )
 
         # Vaktholdet vurderes etter at energien er bokført og spot_price_valid
         # er avgjort, og før noen beregning kan skjule at inputen er borte. Det
@@ -2644,7 +2642,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             norgespris_over_tak=norgespris_over_tak,
             stromstotte_gjenstaaende=stromstotte_gjenstaaende,
             margin_neste_trinn=margin_neste_trinn,
+            naavarende_trinn_pris=pris_i_dag if trinn_nummer is not None else None,
             neste_trinn_pris=neste_trinn_pris,
+            trinnforskjell_kr_mnd=trinnforskjell,
             kapasitet_varsel=kapasitet_varsel,
             input_problemer=input_problemer,
             eksportsum=eksportsum,
@@ -2801,7 +2801,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "boligtype": self.boligtype,
             "stromstotte_gjenstaaende_kwh": round(kw["stromstotte_gjenstaaende"], 1),
             "margin_neste_trinn_kw": kw["margin_neste_trinn"],
+            "naavarende_trinn_pris": kw["naavarende_trinn_pris"],
             "neste_trinn_pris": kw["neste_trinn_pris"],
+            "trinnforskjell_kr_mnd": kw["trinnforskjell_kr_mnd"],
             "kapasitet_varsel": kw["kapasitet_varsel"],
             # Vakthold på input-sensorene. maaledata_problem er sannheten
             # binary_sensoren leser; listen forteller hvilken input og hvor lenge.

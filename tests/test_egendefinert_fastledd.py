@@ -135,6 +135,7 @@ class TestCoordinatorUtenTabell:
         coord._daily_max_power = {"2026-06-01": coord_module.DailyMaxEntry(kw=9.9, hour=8)}
         data = _run_update(coord_module, coord)
         assert data["kapasitet_varsel"] is False
+        assert data["trinnforskjell_kr_mnd"] is None
         assert data["margin_neste_trinn_kw"] == 0.0
 
     def test_energiledd_og_forbruk_regnes_som_før(self, coord_module):
@@ -183,6 +184,8 @@ class TestCoordinatorMedTabell:
         data = _run_update(coord_module, coord)
         assert data["margin_neste_trinn_kw"] == 1.0
         assert data["neste_trinn_pris"] == 415
+        assert data["kapasitet_varsel"] is True
+        assert data["trinnforskjell_kr_mnd"] == 165
 
 
 class TestKjenteNettselskapErUberoert:

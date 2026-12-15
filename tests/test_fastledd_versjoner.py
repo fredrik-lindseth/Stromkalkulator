@@ -227,6 +227,9 @@ def test_trinnvisningen_bruker_segmentet_som_gjelder_i_dag(coord_module, katalog
     foer = _run_update(coord_module, coord, now=_kl("2027-02-19T12:00"))
     etter = _run_update(coord_module, coord, now=_kl("2027-02-20T12:00"))
     assert foer["kapasitetstrinn_nummer"] == etter["kapasitetstrinn_nummer"] == 2
+    assert foer["naavarende_trinn_pris"] == 500
+    assert etter["naavarende_trinn_pris"] == 600
+    assert foer["trinnforskjell_kr_mnd"] == etter["trinnforskjell_kr_mnd"] == 400
     assert foer["neste_trinn_pris"] == 900
     assert etter["neste_trinn_pris"] == 1000
     assert coord.kapasitetstrinn == TRINN_NY

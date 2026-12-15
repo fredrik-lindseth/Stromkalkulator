@@ -85,11 +85,21 @@ class TestKapasitetVarselBinarySensor:
 
     def test_margin_attribute_preserved(self, mock_entry):
         sensor = KapasitetVarselBinarySensor(
-            _coord({"kapasitet_varsel": True, "margin_neste_trinn_kw": 1.67}), mock_entry
+            _coord(
+                {
+                    "kapasitet_varsel": True,
+                    "margin_neste_trinn_kw": 1.67,
+                    "fastledd_metode": "MND_MAX",
+                    "trinnforskjell_kr_mnd": 125.5,
+                }
+            ),
+            mock_entry,
         )
         attrs = sensor.extra_state_attributes
         assert attrs is not None
         assert attrs["margin_kw"] == 1.67
+        assert attrs["fastledd_metode"] == "MND_MAX"
+        assert attrs["trinnforskjell_kr_mnd"] == 125.5
 
     def test_attributes_none_without_data(self, mock_entry):
         sensor = KapasitetVarselBinarySensor(_coord(None), mock_entry)

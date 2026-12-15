@@ -5,6 +5,7 @@
 ## Bruk
 
 - [Velg riktige sensorer](input-sensorer.md)
+- [Vis pris, kostnader og Norgespris på dashbordet](dashboard-eksempler.md#strøm-i-hverdagen)
 - [Finn en sensor](sensorer.md) · [Energy Dashboard](sensorer.md#energy-dashboard) · [English](sensors.en.md)
 - [Kontroller nettleiefakturaen](fakturaer/verifiser-din-faktura.md) · [Bidra med en faktura](fakturaer/bidra-med-faktura.md)
 - [Se hvordan tallene regnes ut](beregninger.md) · [Kjente begrensninger](begrensninger.md)

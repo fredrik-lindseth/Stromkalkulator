@@ -470,7 +470,8 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "tariffversjoner": [
             {
                 "gyldig_fra": "2027-01-01",
-                "kilde": "",
+                "kilde": "https://www.elvia.no/siteassets/dokumenter/priser/2027/tariffblad-1_0-privat-standard-2027.pdf",
+                "kontrollert": "2026-12-15",
                 "forslag_fra": "fri-nettleie:elvia@c794b712818139d8592a4ab8687f966fd77acc03",
                 "energiledd_dag_eks_mva": 0.3288,
                 "energiledd_natt_eks_mva": 0.1944,

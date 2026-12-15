@@ -2472,6 +2472,24 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (20, 1015.30),
             (float("inf"), 1269.20),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:etna@c794b712818139d8592a4ab8687f966fd77acc03",
+                "kjent_fastledd_maks_kw": 25,
+                "energiledd_dag_eks_mva": 0.2896,
+                "energiledd_natt_eks_mva": 0.2496,
+                "kapasitetstrinn": [
+                    (2, 455),
+                    (5, 543.75),
+                    (10, 701.25),
+                    (15, 956.25),
+                    (20, 1298.75),
+                    (float("inf"), 1575),
+                ],
+            },
+        ],
     },
     "tinfos": {
         "name": "Tinfos",

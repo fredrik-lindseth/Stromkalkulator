@@ -1965,6 +1965,27 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 3440),
             (float("inf"), 6800),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:elvia@c794b712818139d8592a4ab8687f966fd77acc03",
+                "energiledd_dag_eks_mva": 0.3288,
+                "energiledd_natt_eks_mva": 0.1944,
+                "kapasitetstrinn": [
+                    (2, 175),
+                    (5, 290),
+                    (10, 480),
+                    (15, 670),
+                    (20, 865),
+                    (25, 1060),
+                    (50, 2010),
+                    (75, 2975),
+                    (100, 3940),
+                    (float("inf"), 7790),
+                ],
+            },
+        ],
     },
     "rk_nett": {
         "name": "RK Nett",

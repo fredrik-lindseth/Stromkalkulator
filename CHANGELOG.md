@@ -4,8 +4,16 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ## [Ikke sluppet]
 
+### Lagt til
+
+- Åpne **Strøm** i sidemenyen for å se hva en kWh koster, sammenligne Norgespris med spotpris etter strømstøtte og kontrollere nettleiefakturaen. Panelet vises automatisk etter oppsett. <!--kort-->
+- Under **Datakvalitet** ser du hvor mange timer som har måledata og hvor mye forbruk som mangler spotpris. Panelet viser også tidligere måneder når måledata er lagret. <!--kort-->
+- Panelet krever lesetilgang til alle entiteter. [Eksemplene på kort](docs/dashboard-eksempler.md) viser hvordan du kan legge pris, kostnader og trinnvarsel på egne dashbord.
+
 ### Fikset
 
+- Ved omstart mens energimåleren er forsinket, beholder Strømkalkulator prisene som venter på neste målerstand, tilbake til starten av forrige måned. <!--kort-->
+- Ved tariffbytte sammenligner kapasitetsvarselet dagens trinnpriser. Du ser hva neste trinn koster ekstra per måned. <!--kort-->
 - Testpakkens «Test: Forrige måned nettleie beregning» tar med avgiftene i summen. Før viste den FEIL selv om nettleien stemte. Kopier pakken til Home Assistant på nytt. <!--kort-->
 
 ## [1.20.0]

@@ -26,4 +26,8 @@ En prissensor uten enhet tolkes som NOK/kWh. Bekreft enheten i reparasjonsvarsel
 
 **Måledata-problem** og **Innstillinger > Reparasjoner** viser hvilken kilde som svikter. Integrasjonen varsler ved sensorutfall over 30 minutter, ugyldig enhet, utløpt spotpris og energiteller som har stått stille for lenge. Standardgrensen for telleren er tre timer og kan endres under **Configure**, for eksempel på en hytte. Varslene forsvinner når kilden er tilbake. Bruk binary-sensoren i en automasjon hvis du vil ha pushvarsel.
 
+Ved et kort utfall kan prisvisningen bruke siste kjente pris i inntil to timer. Når Strømkalkulator beregner kostnadene for en time, bruker den bare prisene den har lest i den timen. Mangler noen kvarter, brukes snittet av de tilgjengelige kvarterprisene. Mangler alle, vises forbruket uten spotpris under **Datakvalitet**.
+
+Strømkalkulator lagrer den første gyldige prisen i hvert kvarter. Hvis energimåleren er forsinket, bevares prisene som venter på en ny målerstand også gjennom en omstart, tilbake til starten av forrige måned. Er Home Assistant avslått en hel time, får integrasjonen ingen priser for den timen.
+
 Når spotprisen mangler, fortsetter beregningen av forbruk, nettleie og avgifter der målegrunnlaget finnes. Spotbaserte beløp kan bli ufullstendige. [Se hva som kan gi avvik.](begrensninger.md)

@@ -30,6 +30,15 @@ Strømkalkulator viser hva nettleien koster i Home Assistant. Følg månedens fo
 
 ## Bruk
 
+Åpne **Strøm** i sidemenyen i Home Assistant. Panelet vises automatisk når du har satt opp Strømkalkulator. Har du flere anlegg, velger du anlegg øverst på siden. Under **Fakturakontroll** finner du forrige måned etter første månedsskifte. **Datakvalitet** viser blant annet hvor mye forbruk som mangler spotpris.
+
+Trykk på **Pris nå** for å se hva én kWh koster. Du ser strømprisen etter eventuell støtte eller justering til Norgespris, og hva energiledd, forbruksavgift og Enova-avgift utgjør. Fastleddet vises separat i kroner per måned.
+
+Under **Datakvalitet** ser du hvilke måneder som har lagrede måledata, hvor mange avsluttede timer som har data og hvor mye forbruk som mangler pris. En time kan ha data for bare deler av timen. Panelet skjuler månedsanslaget ved oppstart etter månedens start eller hull i datagrunnlaget.
+
+Panelet krever lesetilgang til alle entiteter. Du trenger ikke aktivere ekstra sensorer eller redigere et dashbord.
+
+- [Vis pris, kostnader og Norgespris på ett kort](docs/dashboard-eksempler.md#strøm-i-hverdagen).
 - [Sett opp Energy Dashboard](docs/sensorer.md#energy-dashboard) med strømmålerens kWh-sensor og **Akkumulert strømkostnad**.
 - [Kontroller nettleiefakturaen](docs/fakturaer/verifiser-din-faktura.md) med enheten **Forrige måned**.
 - [Se alle sensorer og veiledninger](docs/README.md), inkludert beregninger, begrensninger og utvikling.

@@ -1685,7 +1685,24 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _datakvalitet(self, maned: str) -> dict[str, Any]:
         """Hvor fullstendig bokføringen av måneden er, fra bokens egne summer."""
-        sum_ = self._boksum_for(maned)
+        return self._kvalitet_fra_sum(maned, self._boksum_for(maned))
+
+    def arkivert_datakvalitet(self) -> dict[str, dict[str, Any]]:
+        """Bokførte timer og prisdekning for avsluttede måneder, uten rå målerdata."""
+        arkiv = {}
+        for maned, sum_ in self._bok.arkiverte_maneder().items():
+            if maned >= self._current_month:
+                continue
+            try:
+                navn = self._format_month_name(datetime.fromisoformat(f"{maned}-01"))
+                kvalitet = self._kvalitet_fra_sum(maned, sum_)
+            except (ValueError, OverflowError):
+                continue
+            arkiv[maned] = {**kvalitet, "kwh": round(sum_.kwh_total, 3), "navn": navn}
+        return arkiv
+
+    @staticmethod
+    def _kvalitet_fra_sum(maned: str, sum_: Manedssum) -> dict[str, Any]:
         aar, mnd = (int(del_) for del_ in maned.split("-"))
         start = datetime(aar, mnd, 1, tzinfo=OSLO)
         slutt = datetime(aar + 1, 1, 1, tzinfo=OSLO) if mnd == 12 else datetime(aar, mnd + 1, 1, tzinfo=OSLO)
@@ -2679,9 +2696,17 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         januar_maned = januar(_aware(now))
         gjelder_fra = self._tariff_gjelder_fra(idag)
 
+        status = self._bok.statusfelt(_aware(now))
+        # Den pågående timen skal ikke kunne skjule et hull tidligere i måneden.
+        # Ved månedsskiftet kan boken fortsatt stå i forrige måned.
+        bokforte_timer = self._boksum_for_maaneden().intervaller
+        if self._bok.aktiv_maned == self._current_month:
+            bokforte_timer -= status["avregning_apne_intervaller"]
+
         return {
             # Bokens egne statusfelt (felttabellen i avregningskontrakten).
-            **self._bok.statusfelt(_aware(now)),
+            **status,
+            "bokforte_timer": bokforte_timer,
             "avregning_grunnlag": self._avregning_rapport(_aware(now)),
             "energiledd": round(kw["energiledd"], 4),
             "energiledd_dag": aktiv_dag,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import timedelta
+from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -470,6 +471,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
     _check_egendefinerte_satser(hass, entry)
     _check_egendefinert_fastledd(hass, entry)
     _check_tariffmodus(hass, entry)
+
+    if "frontend" in hass.config.components:
+        try:
+            panel = await hass.async_add_executor_job(import_module, ".panel", __package__)
+            await panel.async_setup_panel(hass, entry)
+        except Exception:
+            _LOGGER.exception("Kunne ikke laste Strømkalkulator-panelet. Sensorene fortsetter som før")
 
     return True
 

@@ -286,6 +286,7 @@ BEREGNING_UTELATT: dict[str, str] = {
     "avregning_kilde": "aliaseres i avregningsseksjonen, som baselinen",
     "avregning_siste_intervall": "står i avregningsseksjonen",
     "avregning_apne_intervaller": "står i avregningsseksjonen",
+    "bokforte_timer": "antall avsluttede timer med data i panelet, inngår ikke i fakturabeløpet",
     "avregning_avvist_kwh": "står i avregningsseksjonen",
     "kwh_uten_pris": "står i avregningsseksjonen",
     "kwh_delvis_pris": "står i avregningsseksjonen",

@@ -2119,10 +2119,12 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "tariffversjoner": [
             {
                 "gyldig_fra": "2027-01-01",
-                "kilde": "",
+                "kilde": "https://straumnett.no/prisar-for-nettleige-1",
+                "kontrollert": "2026-12-15",
                 "forslag_fra": "fri-nettleie:straumnett@c794b712818139d8592a4ab8687f966fd77acc03",
                 "energiledd_dag_eks_mva": 0.2096,
                 "energiledd_natt_eks_mva": 0.1596,
+                "helg_som_natt": False,
                 "kapasitetstrinn": [
                     (2, 447.5),
                     (5, 537.5),

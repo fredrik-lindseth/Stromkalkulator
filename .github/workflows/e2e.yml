@@ -11,7 +11,7 @@ permissions:
 jobs:
   test-e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,7 +23,16 @@ jobs:
       - uses: extractions/setup-just@v4
       - name: Offline harness contracts
         run: python3 -m unittest discover -s tests_e2e -p 'test_*.py'
+      - name: Panel logic
+        run: node --test tests_e2e/panel.test.cjs
+      - name: Chromium for the local HA panel
+        run: |
+          npm install --prefix "$RUNNER_TEMP/panel" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          "$RUNNER_TEMP/panel/node_modules/.bin/playwright" install --with-deps chromium
       - name: Full HA server and June fixture
+        env:
+          E2E_PANEL: "1"
+          NODE_PATH: ${{ runner.temp }}/panel/node_modules
         timeout-minutes: 28
         run: just test-e2e target=current
       - name: Always stop this job's Compose project

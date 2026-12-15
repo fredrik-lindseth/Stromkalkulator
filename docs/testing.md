@@ -1,5 +1,7 @@
 # Testing
 
+[Prøv en endring i Home Assistant](testlab.md) med Docker, ferdige målinger og scenarioer for prisutfall og flere anlegg.
+
 ## Testmiljøer
 
 | Kommando | Bruk | Python | Home Assistant |

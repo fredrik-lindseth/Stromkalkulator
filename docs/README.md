@@ -12,6 +12,7 @@
 
 ## Utvikling
 
+- [Prøv en endring i Home Assistant med Docker og ferdige målinger](testlab.md)
 - [Bidra med kode eller satser](contributing.md) · [Arkitektur](development.md) · [Tester](testing.md)
 - [Årsskiftet for nasjonale satser](aarsskifte.md)
 - [Domeneregler](domain-rules.md) · [Avregningskontrakt](kontrakter/avregning.md) · [Input og konfigurasjon](kontrakter/input-og-konfig.md)

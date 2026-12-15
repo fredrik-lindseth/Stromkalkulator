@@ -4,6 +4,8 @@ Docker-delen av E2E-testingen: offisielt HA-image med frontend,
 egen pålogging, templates og helpers som mates av eksisterende BKK-timeverdier.
 Hver kjøring får eget Compose-prosjekt, ledig loopback-port og midlertidig config.
 
+[Kom i gang med panelet og ferdige målinger](../docs/testlab.md).
+
 ## Kjør
 
 Krever Python 3.12+ og Docker med Compose. Docker må være startet på forhånd.
@@ -43,6 +45,8 @@ releasekandidat. Current-E2E er dermed obligatorisk i `release.yml` sin
 SHA-bundne port. Den kan også kjøres ved manuell dispatch. Jobben sjekker ut
 `github.sha`, og redigert evidens lastes opp som `ha-e2e-current-<SHA>`.
 Feil, kansellering, manglende eller hoppet over jobb stopper release.
+CI kjører også `node --test tests_e2e/panel.test.cjs` og setter `E2E_PANEL=1` for å prøve panelet i Chromium etter avspilling. Nettlesertesten krever Playwright med Chromium og oppretter et ekstra anlegg i den lokale laben. Den kontrollerer blant annet faner, anleggsbytte og fakturavisningen.
+
 Docker inngår ikke i pre-push eller vanlig lokal `just test`.
 `upgrade` og `vakthold` må kjøres særskilt. Bevar kandidat-SHA,
 exit-kode og scenario-trace som dokumentasjon på en fullført kjøring; et

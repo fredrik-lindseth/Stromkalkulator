@@ -2,10 +2,32 @@
 // og automatisk innlogging: node tests_e2e/panel.cjs <port> [webkit]
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require("playwright");
+const { readFileSync } = require("node:fs");
+const lab = process.argv[4] ? JSON.parse(readFileSync(process.argv[4], "utf8")) : null;
 
 async function checkPanel(browser, port, width, colorScheme) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme });
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(10000);
+  if (lab) {
+    // Kun testlabens lokale HA. Bruk samme kortlivede nettleserkontekst som testen.
+    await page.addInitScript(
+      ({ origin, token }) => {
+        if (location.origin !== origin) return;
+        localStorage.setItem(
+          "hassTokens",
+          JSON.stringify({
+            hassUrl: origin,
+            clientId: origin + "/",
+            access_token: token,
+            token_type: "Bearer",
+            expires_in: 1800,
+            expires: Date.now() + 1800000,
+          }),
+        );
+      },
+      { origin: `http://127.0.0.1:${port}`, token: lab.token },
+    );
+  }
   // La HAs innlogging fullføres før panelet åpnes.
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" });
   const errors = [];
@@ -88,6 +110,22 @@ async function checkPanel(browser, port, width, colorScheme) {
   await page.goForward();
   await check("#norgespris", "Kraftpris nå");
   await tab("Fakturakontroll").click();
+  await check("#faktura", /Fakturakontroll|Ingen avsluttet måned/);
+  const duringReload = await panel.evaluate((main) => {
+    const host = main.getRootNode().host;
+    const original = host.sites;
+    try {
+      host.sites = original.filter((s) => s.id !== host.selected);
+      host.render();
+      return [main.querySelector(".content").textContent, main.querySelector("#site")?.value];
+    } finally {
+      host.sites = original;
+      host.render();
+    }
+  });
+  assert.match(duringReload[0], /er utilgjengelig/);
+  assert.doesNotMatch(duringReload[0], /[0-9] (kr|kWh)/);
+  assert.equal(duringReload[1], second);
   await check("#faktura", /Fakturakontroll|Ingen avsluttet måned/);
   await tab("Datakvalitet").click();
   await check("#datakvalitet", "Måledata og satser");

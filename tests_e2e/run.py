@@ -330,6 +330,14 @@ def lifecycle(lab: Lab, args: argparse.Namespace) -> None:
     ):
         lab.driver(scenario)
     lab.driver("replay", "--tick", str(args.tick), timeout=1200)
+    if os.environ.get("E2E_PANEL") == "1":
+        lab.driver("test_onboarding_egendefinert")
+        address = lab.compose("port", "ha", "8123").strip()
+        host, port = address.rsplit(":", 1)
+        if host != "127.0.0.1":
+            raise ValueError("Nettlesertesten krever en lokal HA-port")
+        auth = lab.directory / "config/e2e-auth.json"
+        print(command(["node", str(HERE / "panel.cjs"), port, "chromium", str(auth)], timeout=120))
 
 
 def oppgraderingsveien(lab: Lab, args: argparse.Namespace) -> None:
@@ -523,6 +531,7 @@ def main() -> int:
                 lab.driver("test_onboarding")
                 address = lab.compose("port", "ha", "8123").strip()
                 print(f"Åpne http://{address}. Lokal pålogging: {lab.directory}/config/e2e-auth.json")
+                print(f"Strøm: http://{address}/stromkalkulator · Testscenarioer: docs/testlab.md")
                 print(f"Spill av: python3 tests_e2e/run.py replay --run-dir {lab.directory}")
                 print(f"Stopp: python3 tests_e2e/run.py down --run-dir {lab.directory}")
                 keep = True

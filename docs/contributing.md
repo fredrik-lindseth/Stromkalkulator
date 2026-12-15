@@ -134,6 +134,8 @@ Dette er fortsatt risiko etter oppsettet:
 
 ## Testing
 
+[Start en lokal Home Assistant med testdata](testlab.md) for å prøve en endring eller gjenskape en feil.
+
 Kjør `just test` før en tariffendring. Oppgi nettselskap, kildelenke, virkningsdato og endrede satser i PR-en. Se [testguiden](testing.md).
 
 ## Fusjon av nettselskaper

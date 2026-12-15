@@ -2361,6 +2361,29 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 1008),
             (float("inf"), 1095),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://straumnett.no/prisar-for-nettleige-1",
+                "kontrollert": "2026-12-15",
+                "forslag_fra": "fri-nettleie:straumnett@c794b712818139d8592a4ab8687f966fd77acc03",
+                "energiledd_dag_eks_mva": 0.2096,
+                "energiledd_natt_eks_mva": 0.1596,
+                "helg_som_natt": False,
+                "kapasitetstrinn": [
+                    (2, 447.5),
+                    (5, 537.5),
+                    (10, 582.5),
+                    (15, 627.5),
+                    (20, 671.25),
+                    (25, 783.75),
+                    (50, 851.25),
+                    (75, 940),
+                    (100, 1030),
+                    (float("inf"), 1120),
+                ],
+            },
+        ],
     },
     # Svabo Industrinett (NO4) - Kun industrikunder, ikke relevant for husholdninger
     # "svabo_industrinett": {

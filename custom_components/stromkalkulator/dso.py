@@ -618,7 +618,8 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "tariffversjoner": [
             {
                 "gyldig_fra": "2027-01-01",
-                "kilde": "",
+                "kilde": "https://www.l-nett.no/getfile.php/131580868-1796104684/Tariffhefte%20fra%201.%20januar%202027.pdf",
+                "kontrollert": "2026-12-15",
                 "forslag_fra": "fri-nettleie:lnett@c794b712818139d8592a4ab8687f966fd77acc03",
                 "energiledd_dag_eks_mva": 0.276,
                 "energiledd_natt_eks_mva": 0.156,
@@ -632,7 +633,12 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
                     (50, 2365),
                     (75, 3465),
                     (100, 4565),
-                    (float("inf"), 7865),
+                    (150, 7865),
+                    (200, 11165),
+                    (300, 15455),
+                    (400, 19745),
+                    (500, 24035),
+                    (float("inf"), 31545),
                 ],
             },
         ],

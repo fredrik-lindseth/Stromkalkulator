@@ -1840,10 +1840,12 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "tariffversjoner": [
             {
                 "gyldig_fra": "2027-01-01",
-                "kilde": "",
+                "kilde": "https://www.noranett.no/nettleiepriser/nettleiepriser-hadsel-fra-1-1-2027-article4239-2415.html",
+                "kontrollert": "2026-12-15",
                 "forslag_fra": "fri-nettleie:noranett-hadsel@c794b712818139d8592a4ab8687f966fd77acc03",
                 "energiledd_dag_eks_mva": 0.14,
                 "energiledd_natt_eks_mva": 0.09,
+                "helg_som_natt": False,
                 "kapasitetstrinn": [
                     (2, 290),
                     (4, 370),

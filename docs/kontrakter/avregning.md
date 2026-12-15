@@ -484,9 +484,11 @@ Ved omstart gjenopptas avregningen fra den persisterte boken, ikke fra null:
   timene bak dem som lagres, ikke hele måneden: lagringen kan skje så ofte som
   hvert minutt, og en måned med prisruter er et par hundre kilobyte å skrive
   hver gang. Vinduet er normalt tre timer (`LAGRINGSVINDU`). Når en energimåler
-  er forsinket, beholder boken også prisene og delvis bokførte timer fra timen
-  med siste tellerstand. Det gjelder tidligst fra starten av forrige fakturamåned.
-  Etter neste avlesning krymper vinduet igjen. Tidligere bokført forbruk utenfor
+  er forsinket, utvides vinduet tilbake til timen med siste tellerstand, høyst
+  24 timer bak den pågående timen. En delvis bokført time ved siste tellerstand
+  beholdes med prisene sine også utenfor vinduet. Etter en omstart ved lengre
+  utfall kan mellomliggende timer dermed mangle pris. Etter neste avlesning
+  krymper vinduet igjen. Tidligere bokført forbruk utenfor
   vinduet ligger i månedssummene.
 - En poll lagrer når boken har fått noe den ikke kan regne ut igjen, som
   bokført eller avvist energi, en ny døgnmaks, en eksportpris, en rullering, eller en

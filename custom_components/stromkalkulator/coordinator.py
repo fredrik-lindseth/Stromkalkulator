@@ -2298,10 +2298,25 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Load stored data on first run. The agreement may have changed
         # when options reloaded the coordinator.
-        korrigert_januar = False
+        korrigert_avtale = False
         if not self._store_loaded:
             await self._load_stored_data()
-            korrigert_januar = self._korriger_januar(_aware(now))
+            korrigert_avtale = self._korriger_januar(_aware(now))
+            # Uten avtale har sensoren hittil vist en hypotetisk sum. Ved
+            # registrering før neste måling gjelder hele den summen perioden
+            # før avtalen. Januar har egen etterberegning per time.
+            siste = self._bok.sist_observert
+            start = norgespris_start_ved(self.entry.data, _aware(now))
+            if (
+                start is not None
+                and lokal_maned(start) == self._current_month
+                and self._current_month != januar(_aware(now))
+                and siste is not None
+                and siste.observed_at <= start.astimezone(UTC)
+                and self._monthly_norgespris_compensation
+            ):
+                self._monthly_norgespris_compensation = 0.0
+                korrigert_avtale = True
             self._bygg_kronebokforing()
             self._store_loaded = True
         elif januar(_aware(now)) is None:
@@ -2393,7 +2408,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Avlesningen går i boken, som fordeler den over avregningsintervallene
         # etter observasjonstid (C1). Tariffen kommer fra intervallets egen
         # start, ikke fra klokken pollen står på.
-        dirty = eksportpris_endret or korrigert_januar or ny_prisrute
+        dirty = eksportpris_endret or korrigert_avtale or ny_prisrute
         energy_kwh = 0.0
         berorte: set[datetime] = set()
         aapningsbalanse = self._aapningsbalanse()
@@ -2630,6 +2645,11 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             fastledd_i_dag=self._fastledd_i_dag(now, fastledd_maaned),
             spot_price=spot_price,
             spot_price_valid=spot_price_valid,
+            spotpris_alder_minutter=(
+                max(0, int(sekunder_mellom(self._last_spot_price_time, now) // 60))
+                if raw_spot is None and spot_price_valid and self._last_spot_price_time is not None
+                else None
+            ),
             stromstotte=stromstotte,
             stromstotte_terskel=stromstotte_terskel,
             spotpris_etter_stotte=spotpris_etter_stotte,
@@ -2699,7 +2719,14 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         status = self._bok.statusfelt(_aware(now))
         # Den pågående timen skal ikke kunne skjule et hull tidligere i måneden.
         # Ved månedsskiftet kan boken fortsatt stå i forrige måned.
-        bokforte_timer = self._boksum_for_maaneden().intervaller
+        maaned = self._boksum_for_maaneden()
+        status.update(
+            avregning_ufullstendig=maaned.ufullstendig,
+            avregning_avvist_kwh=maaned.avvist_kwh,
+            kwh_uten_pris=maaned.kwh_uten_pris,
+            kwh_delvis_pris=maaned.kwh_delvis_pris,
+        )
+        bokforte_timer = maaned.intervaller
         if self._bok.aktiv_maned == self._current_month:
             bokforte_timer -= status["avregning_apne_intervaller"]
 
@@ -2726,6 +2753,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "fastledd_ukjent": kw["fastledd_ukjent"],
             "spot_price": round(kw["spot_price"], 4),
             "spot_price_valid": kw["spot_price_valid"],
+            "spotpris_alder_minutter": kw["spotpris_alder_minutter"],
             "stromstotte": round(kw["stromstotte"], 4),
             "stromstotte_terskel": round(kw["stromstotte_terskel"], 4),
             "spotpris_etter_stotte": round(kw["spotpris_etter_stotte"], 4),

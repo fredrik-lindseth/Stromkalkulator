@@ -11,6 +11,7 @@ Egenskapene som ikke lar seg uttømme med eksempler ligger i
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -1060,11 +1061,24 @@ def test_forsinket_teller_bevarer_pabegynt_time_uten_dobbeltforing() -> None:
     assert len(bok.til_lagring(naa)["pris"]["ruter"]) == 12
 
 
-def test_manglende_teller_begrenser_lagring_til_forrige_lokale_maaned() -> None:
+@pytest.mark.parametrize("dager", [1, 7, 61])
+def test_stillestaaende_teller_begrenser_prislagring(dager: int) -> None:
     bok = _bok()
-    grense = datetime(2026, 12, 1, tzinfo=OSLO)
-    bok.bokfor(_les(100, grense - timedelta(days=5)))
-    bok.registrer_prisprove(grense - timedelta(minutes=2), 1.0)
-    bok.registrer_prisprove(grense + timedelta(minutes=2), 2.0)
-    lagret = bok.til_lagring(datetime(2027, 1, 5, tzinfo=OSLO))
-    assert [r["verdi"] for r in lagret["pris"]["ruter"]] == [2.0]
+    bok.bokfor(_les(100, TIME))
+    bok.bokfor(_les(100.5, TIME + timedelta(minutes=30)))
+    skrivinger = 0
+    for n in range(96 * dager):
+        tid = TIME + timedelta(minutes=15 * n + 2)
+        skrivinger += bok.registrer_prisprove(tid, 1.234567)
+        skrivinger += bok.registrer_prisprove(tid + timedelta(minutes=1), 1.234567)
+    naa = TIME + timedelta(days=dager)
+    lagret = bok.til_lagring(naa)
+    assert skrivinger == 96 * dager
+    assert len(lagret["pris"]["ruter"]) == (96 if dager == 1 else 100)
+    assert len(json.dumps(lagret).encode()) < 14_000
+    ny = Avregningsbok.fra_lagring(lagret, dso_id="bkk")
+    assert ny.intervall(TIME).nok_per_kwh_eks_mva == pytest.approx(1.234567)
+    if dager <= 7:
+        ny.bokfor(_les(100 + dager * 24, naa))
+        assert ny.maanedssum().intervaller == dager * 24
+        assert ny.maanedssum().kwh_uten_pris == pytest.approx(max(0, dager * 24 - 25))

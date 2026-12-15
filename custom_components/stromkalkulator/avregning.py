@@ -72,6 +72,7 @@ SKJEMA_VERSJON: Final[int] = 3
 #: Normalt lagres den åpne timen og de tre foregående. Ved forsinket
 #: tellerstand må også prisrutene som venter på forbruk overleve omstart.
 LAGRINGSVINDU: Final[timedelta] = timedelta(hours=3)
+MAKS_PRISVINDU: Final[timedelta] = timedelta(days=1)
 
 #: Flyttallsslakken i bevaringsinvarianten (C2.1).
 BEVARING_SLAKK_KWH: Final[float] = 1e-9
@@ -645,7 +646,9 @@ class Prisadapter:
         skille = krev_aware(grense, "grense")
         self._ruter = {start: prove for start, prove in self._ruter.items() if start >= skille}
 
-    def til_lagring(self, fra: datetime | None = None) -> dict[str, Any]:
+    def til_lagring(
+        self, fra: datetime | None = None, *, ekstra_time: datetime | None = None
+    ) -> dict[str, Any]:
         """Adapteren på Store-form, eventuelt bare rutene fra `fra` og utover.
 
         Prisen på et lukket intervall står fast (C6), så rutene bak vinduet
@@ -659,7 +662,13 @@ class Prisadapter:
             "revisjon": str(self.revisjon),
             "ruter": [
                 {"rutestart": start.isoformat(), "polltid": prove.polltid.isoformat(), "verdi": prove.verdi}
-                for start, prove in sorted(par for par in self._ruter.items() if fra is None or par[0] >= fra)
+                for start, prove in sorted(
+                    (tid, verdi)
+                    for tid, verdi in self._ruter.items()
+                    if fra is None
+                    or tid >= fra
+                    or (ekstra_time is not None and ekstra_time <= tid < ekstra_time + AVREGNINGSINTERVALL)
+                )
             ],
         }
 
@@ -1218,11 +1227,7 @@ class Avregningsbok:
             return grense
         # En del av den første timen kan allerede være bokført. Behold også
         # posten, så neste avlesning bare legger til resten av timen.
-        # Begrens lagringen ved en måler som aldri kommer tilbake. Bare
-        # inneværende og forrige fakturamåned kan fortsatt få nye beløp.
-        maanedsstart = _maanedsstart_utc(lokal_maned(naa))
-        forrige_start = _maanedsstart_utc(lokal_maned(maanedsstart - timedelta(seconds=1)))
-        return max(forrige_start, intervallstart(siste.observed_at))
+        return max(intervallstart(naa) - MAKS_PRISVINDU, intervallstart(siste.observed_at))
 
     def til_lagring(self, naa: datetime | None = None) -> dict[str, Any]:
         """Bokens del av Store-filen, skjema 3 (D).
@@ -1240,6 +1245,15 @@ class Avregningsbok:
         beholde = self._lagre_fra(naa) if naa is not None else None
         starter = self._starter()
         beholdte = starter if beholde is None else starter[bisect_left(starter, beholde) :]
+        # Ved langvarig stillstand beholdes i tillegg bare en eventuell
+        # påbegynt måletime. Prisene må følge posten for at omstart ikke
+        # skal endre den delen av timen som allerede er bokført.
+        ekstra = None
+        if beholde is not None and self._sist_observert and not self._sist_observert.er_estimert:
+            start = intervallstart(self._sist_observert.observed_at)
+            if start < beholde and start in self._poster:
+                ekstra = start
+                beholdte = [start, *beholdte]
         sum_ = self.maanedssum()
         ferdige: dict[str, float | int] = {
             "kwh_total": sum_.kwh_total,
@@ -1266,7 +1280,7 @@ class Avregningsbok:
             "avvist_kwh": self._avvist_kwh,
             "ferdige_sum": ferdige,
             "sist_observert": self._sist_observert.til_lagring() if self._sist_observert else None,
-            "pris": self.pris.til_lagring(fra=beholde),
+            "pris": self.pris.til_lagring(fra=beholde, ekstra_time=ekstra),
             "intervaller": [
                 {
                     "start_utc": start.isoformat(),

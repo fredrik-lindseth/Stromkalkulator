@@ -1,7 +1,7 @@
 {
   "domain": "stromkalkulator",
   "name": "Strømkalkulator",
-  "after_dependencies": ["frontend"],
+  "after_dependencies": ["frontend", "http"],
   "categories": [
     "energy.energy_prices"
   ],

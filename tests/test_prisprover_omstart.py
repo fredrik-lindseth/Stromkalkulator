@@ -188,15 +188,16 @@ def test_omstart_rett_foer_timeskifte_uten_ny_pris_foer_neste_time(coord_module)
         replay.lukk()
 
 
-def test_omstart_mens_energimaaleren_er_forsinket(coord_module):
-    """Spotprisen oppdateres normalt mens vi venter seks timer på neste tellerstand."""
+@pytest.mark.parametrize("timer", [6, 8, 24])
+def test_omstart_mens_energimaaleren_er_forsinket(coord_module, timer):
+    """Spotprisen oppdateres normalt mens vi venter på neste tellerstand."""
     from tests.replay.harness import Hendelseslogg
 
     logg = Hendelseslogg()
     logg.mal(START, 1000)
-    slutt = START + timedelta(hours=6)
-    logg.mal(slutt, 1006)
-    for n in range(24):
+    slutt = START + timedelta(hours=timer)
+    logg.mal(slutt, 1000 + timer)
+    for n in range(4 * timer):
         logg.pris(START + timedelta(minutes=15 * n), 1.0 + n / 100)
     logg.sorter()
     replay = Replay(coord_module, logg, entry_kwargs={"har_norgespris": True})
@@ -206,7 +207,7 @@ def test_omstart_mens_energimaaleren_er_forsinket(coord_module):
         replay.kjor(pollplan(START, stopp))
         replay.omstart_uten_lagring(slutt)
         replay.poll(slutt)
-        assert replay.data["monthly_consumption_total_kwh"] == pytest.approx(6)
+        assert replay.data["monthly_consumption_total_kwh"] == pytest.approx(timer)
         assert replay.data["kwh_uten_pris"] == pytest.approx(0)
         assert replay.data["kwh_delvis_pris"] == pytest.approx(0)
         assert replay.coord._bok.intervall(START).nok_per_kwh_eks_mva == pytest.approx(1.015)

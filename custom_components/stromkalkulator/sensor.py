@@ -1712,16 +1712,23 @@ class EstimertMaanedskostnadSensor(MaanedligBaseSensor):
         if not data or self._fastledd_ukjent():
             return None
 
-        now = dt_util.now()
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=OSLO)
+        return estimert_maanedskostnad(data)
 
-        # Energileddet i bokføringen inkluderer allerede forbruksavgift + enova.
-        variabel_kr = _tall(data, "monthly_accumulated_cost_energiledd_kr") - _tall(
-            data, "monthly_stromstotte_kr"
-        )
-        estimert_variabel = variabel_kr / andel_for_maanedsestimat(now)
-        return round(estimert_variabel + _tall(data, "kapasitetsledd"), 0)
+
+def estimert_maanedskostnad(data: dict[str, Any]) -> float | None:
+    """Bruk tidspunktet beløpene ble bokført på, også over et månedsskifte."""
+    if data.get("fastledd_ukjent"):
+        return None
+    now = data.get("avregning_grunnlag", {}).get("oppdatert") or dt_util.now()
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=OSLO)
+
+    # Energileddet i bokføringen inkluderer allerede forbruksavgift + enova.
+    variabel_kr = _tall(data, "monthly_accumulated_cost_energiledd_kr") - _tall(
+        data, "monthly_stromstotte_kr"
+    )
+    estimert_variabel = variabel_kr / andel_for_maanedsestimat(now)
+    return round(estimert_variabel + _tall(data, "kapasitetsledd"), 0)
 
 
 # =============================================================================

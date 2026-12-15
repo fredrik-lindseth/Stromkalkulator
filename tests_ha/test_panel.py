@@ -115,6 +115,7 @@ async def test_faktura_bruker_ordningen_i_avsluttet_maaned(hass, med_frontend):
             "previous_month_kapasitetsledd": 250,
             "previous_month_har_norgespris": True,
             "previous_month_norgespris_compensation_kr": -90.25,
+            "previous_month_consumption_total_kwh": 100,
             "previous_month_datakvalitet": {
                 "kwh_uten_pris": 1.25,
                 "bokforte_intervaller": 700,
@@ -126,6 +127,7 @@ async def test_faktura_bruker_ordningen_i_avsluttet_maaned(hass, med_frontend):
     assert not data["har_norgespris"]
     assert data["forrige_nettleie"] == 450
     assert data["forrige_kompensasjon"] == -90.25
+    assert data["forrige_kompensasjon_status"] == "delvis"
     assert data["forrige_dekning"]["kwh_uten_pris"] == 1.25
     assert data["forrige_dekning"]["bokforte_intervaller"] == 700
     assert data["forrige_dekning"]["timer_i_maaneden"] == 744
@@ -239,3 +241,116 @@ async def test_historikk_kobler_bare_lik_maaned_og_forbruk(hass, med_frontend, f
     for change in ({"previous_month_name": "oktober 2026"}, {"previous_month_consumption_total_kwh": 300}):
         coordinator.async_set_updated_data({**base, **change})
         assert panel._anlegg(entry)["forrige_dekning"]["bokforte_intervaller"] is None
+
+
+async def test_estimat_bruker_samme_klokke_som_bokfoeringen(hass, med_frontend, freezer):
+    freezer.move_to("2026-06-30T21:59:45+00:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 100)
+    c = entry.runtime_data
+    c.async_set_updated_data(
+        {
+            **c.data,
+            "monthly_accumulated_cost_energiledd_kr": 350,
+            "monthly_stromstotte_kr": 50,
+            "kapasitetsledd": 155,
+        }
+    )
+    freezer.tick(timedelta(seconds=30))
+    assert panel._anlegg(entry)["estimat"] == 455
+    assert panel.sensor.EstimertMaanedskostnadSensor(c, entry).native_value == 455
+
+
+@pytest.mark.parametrize("ved_start", [False, True])
+async def test_avtale_registrert_underveis(hass, med_frontend, freezer, ved_start):
+    freezer.move_to("2026-06-30T20:00:00+00:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 100)
+
+    async def registrer():
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, "norgespris_avtaler": {"2026": "2026-06-30T23:00:00+02:00"}}
+        )
+        await hass.async_block_till_done()
+
+    if not ved_start:
+        await registrer()
+    for n in range(1, 121):
+        freezer.tick(timedelta(minutes=1))
+        if n in (60, 90, 120):
+            _energi(hass, "bolig", 100 + n / 60)
+        await entry.runtime_data.async_refresh()
+        if n == 60 and ved_start:
+            assert entry.runtime_data.data["monthly_norgespris_compensation_kr"] == -1
+            await registrer()
+        if n == 90:
+            assert entry.runtime_data.data["monthly_norgespris_compensation_kr"] == -0.5
+            data = panel._anlegg(entry)
+            assert data["kompensasjon"] is None
+            assert data["kompensasjon_status"] == "avtalebytte"
+    assert entry.runtime_data.data["previous_month_norgespris_compensation_kr"] == -1
+    data = panel._anlegg(entry)
+    assert data["forrige_kompensasjon"] is None
+    assert data["forrige_kompensasjon_status"] == "avtalebytte"
+
+
+async def test_aapen_time_og_siste_kjente_pris(hass, med_frontend, freezer):
+    freezer.move_to("2026-06-01T22:00:00+00:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 100)
+    freezer.tick(timedelta(minutes=5))
+    _energi(hass, "bolig", 100.45)
+    await entry.runtime_data.async_refresh()
+    data = panel._anlegg(entry)
+    assert data["kwh_delvis_pris"] == pytest.approx(0.45)
+    assert data["lukket_delvis_pris"] == 0
+    assert data["spotpris_alder_minutter"] is None
+    hass.states.async_set("sensor.bolig_spot", "unavailable")
+    freezer.tick(timedelta(minutes=47))
+    await entry.runtime_data.async_refresh()
+    data = panel._anlegg(entry)
+    assert data["spotpris_alder_minutter"] == 47
+    freezer.tick(timedelta(minutes=8))
+    await entry.runtime_data.async_refresh()
+    assert panel._anlegg(entry)["lukket_delvis_pris"] == pytest.approx(0.45)
+
+
+async def test_forsinket_maaler_blir_igjen_i_forrige_maaned(hass, med_frontend, freezer):
+    freezer.move_to("2026-05-31T21:00:00+00:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 100)
+    hass.states.async_set("sensor.bolig_spot", "unavailable")
+    freezer.tick(timedelta(minutes=55))
+    _energi(hass, "bolig", 100.6)
+    await entry.runtime_data.async_refresh()
+    assert panel._anlegg(entry)["kwh_uten_pris"] == pytest.approx(0.6)
+    freezer.tick(timedelta(minutes=10))
+    await entry.runtime_data.async_refresh()
+    assert entry.runtime_data._bok.aktiv_maned == "2026-05"
+    data = panel._anlegg(entry)
+    assert data["kwh_uten_pris"] == data["kwh_delvis_pris"] == data["bokforte_timer"] == 0
+    assert data["forrige_dekning"]["kwh_uten_pris"] == pytest.approx(0.6)
+
+
+async def test_uten_spotpris_er_kompensasjon_ukjent_ogsaa_etter_maanedsskifte(hass, med_frontend, freezer):
+    freezer.move_to("2026-06-30T19:00:00+00:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 100)
+    hass.states.async_set("sensor.bolig_spot", "unavailable")
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "norgespris_avtaler": {"2026": "2026-04-01T00:00:00+02:00"}}
+    )
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(hours=2))
+    _energi(hass, "bolig", 106)
+    await entry.runtime_data.async_refresh()
+    data = panel._anlegg(entry)
+    assert data["har_norgespris"] and data["kwh_uten_pris"] == 6
+    assert data["kompensasjon"] is None
+    assert data["kompensasjon_status"] == "ukjent"
+    freezer.tick(timedelta(hours=1))
+    await entry.runtime_data.async_refresh()
+    data = panel._anlegg(entry)
+    assert data["previous_month_har_norgespris"]
+    assert data["forrige_kompensasjon"] is None
+    assert data["forrige_kompensasjon_status"] == "ukjent"

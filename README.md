@@ -36,6 +36,10 @@ Trykk på **Pris nå** for å se hva én kWh koster. Du ser strømprisen etter e
 
 Under **Datakvalitet** ser du hvilke måneder som har lagrede måledata, hvor mange avsluttede timer som har data og hvor mye forbruk som mangler pris. En time kan ha data for bare deler av timen. Panelet skjuler månedsanslaget ved oppstart etter månedens start eller hull i datagrunnlaget.
 
+Panelet varsler om prishull i avsluttede timer. Mens timen pågår, kan det fortsatt komme nye kvarterpriser. Brukes siste kjente spotpris, viser panelet hvor gammel den er.
+
+Ved manglende spotpriser viser panelet et foreløpig delbeløp for Norgespris eller «Ukjent» hvis grunnlaget mangler helt. Byttet du til Norgespris midt i en måned, skjules kompensasjonen for den måneden. Eldre beregninger kan inkludere timer før avtalen startet.
+
 Panelet krever lesetilgang til alle entiteter. Du trenger ikke aktivere ekstra sensorer eller redigere et dashbord.
 
 - [Vis pris, kostnader og Norgespris på ett kort](docs/dashboard-eksempler.md#strøm-i-hverdagen).

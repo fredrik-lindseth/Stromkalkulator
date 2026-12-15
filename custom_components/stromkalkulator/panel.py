@@ -17,6 +17,7 @@ from homeassistant.core import callback
 from . import sensor
 from .const import DOMAIN, get_norgespris_max_kwh
 from .norgespris_avtale import OSLO, norgespris_start_ved
+from .panelgrunnlag import fakturakompensasjon, full_dekning, lukkede_prishull
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -118,6 +119,7 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
         "trinnforskjell_kr_mnd",
         "margin_neste_trinn_kw",
         "spot_price_valid",
+        "spotpris_alder_minutter",
         "kwh_uten_pris",
         "kwh_delvis_pris",
         "avregning_ufullstendig",
@@ -167,14 +169,35 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
         tak=get_norgespris_max_kwh(data["boligtype"]),
         norgespris=sensor.StromprisNorgesprisSensor(*args).native_value,
         besparelse=sensor.MaanedligNorgesprisDifferanseSensor(*args).native_value,
-        kompensasjon=sensor.MaanedligNorgesprisKompensasjonSensor(*args).native_value,
         kostnad=cost.native_value,
-        estimat=sensor.EstimertMaanedskostnadSensor(*args).native_value,
+        estimat=sensor.estimert_maanedskostnad(data),
         nettleie=sensor.MaanedligTotalSensor(*args).native_value,
         ledd=grid.extra_state_attributes,
         fastledd=sensor.KapasitetstrinnSensor(*args).native_value,
         topper=[{"dato": day, "time": peak.hour, "kw": peak.kw} for day, peak in data["top_3_days"].items()],
         problemer=sorted({p["input"] for p in data["input_problemer"]}),
+    )
+    uten, delvis = lukkede_prishull(data)
+    kvalitet = {
+        "timer_i_maaneden": result["avsluttede_timer"],
+        "bokforte_intervaller": result["bokforte_timer"],
+        "avvist_kwh": data["avregning_avvist_kwh"],
+        "avregning_ufullstendig": data["avregning_ufullstendig"],
+        "kwh_uten_pris": uten,
+        "kwh_delvis_pris": delvis,
+    }
+    result.update(
+        lukket_uten_pris=uten,
+        lukket_delvis_pris=delvis,
+        komplett=not result["opprettet_i_maaneden"] and full_dekning(kvalitet),
+    )
+    # En åpen time uten noen pris kan ikke inngå som et nullbeløp.
+    result["kompensasjon"], result["kompensasjon_status"] = fakturakompensasjon(
+        sensor.MaanedligNorgesprisKompensasjonSensor(*args).native_value if data["har_norgespris"] else None,
+        data["monthly_consumption_total_kwh"],
+        {**kvalitet, "kwh_uten_pris": data["kwh_uten_pris"]},
+        byttet=result["byttet_i_maaneden"],
+        sen_start=result["opprettet_i_maaneden"],
     )
     if result["fastledd"] is None:
         for field_name in ("nettleie", "kostnad", "estimat", "daily_cost_kr"):
@@ -195,15 +218,23 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
             if not quality:
                 quality = archived
             history.pop(previous_start.strftime("%Y-%m"))
+        previous_agreement = norgespris_start_ved(entry.data, previous_start)
+        sen_start = known and previous_start < created < month
+        belop, status = fakturakompensasjon(
+            sensor.ForrigeMaanedNorgesprisKompensasjonSensor(*args).native_value
+            if data.get("previous_month_har_norgespris")
+            else None,
+            data["previous_month_consumption_total_kwh"],
+            quality,
+            byttet=bool(previous_agreement and previous_start < previous_agreement < month),
+            sen_start=sen_start,
+        )
         result.update(
-            opprettet_forrige_maaned=known and previous_start < created < month,
+            opprettet_forrige_maaned=sen_start,
             forrige_nettleie=previous.native_value,
             forrige_ledd=previous.extra_state_attributes,
-            forrige_kompensasjon=(
-                sensor.ForrigeMaanedNorgesprisKompensasjonSensor(*args).native_value
-                if data.get("previous_month_har_norgespris")
-                else None
-            ),
+            forrige_kompensasjon=belop,
+            forrige_kompensasjon_status=status,
             forrige_dekning={
                 k: quality.get(k)
                 for k in (

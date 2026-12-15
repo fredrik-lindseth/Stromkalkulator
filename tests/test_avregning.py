@@ -1041,3 +1041,30 @@ def test_modulen_importerer_ikke_home_assistant() -> None:
         Path(__file__).parent.parent / "custom_components" / "stromkalkulator" / "avregning.py"
     ).read_text(encoding="utf-8")
     assert "homeassistant" not in kilde
+
+
+def test_forsinket_teller_bevarer_pabegynt_time_uten_dobbeltforing() -> None:
+    bok = _bok()
+    bok.bokfor(_les(100, TIME))
+    bok.bokfor(_les(100.5, TIME + timedelta(minutes=30)))
+    for n in range(24):
+        bok.registrer_prisprove(TIME + timedelta(minutes=15 * n + 2), 1.0)
+    naa = TIME + timedelta(hours=6)
+    for _ in range(2):
+        bok = Avregningsbok.fra_lagring(bok.til_lagring(naa), dso_id="bkk")
+    bok.bokfor(_les(106, naa))
+    assert bok.intervall(TIME).kwh == pytest.approx(1)
+    assert bok.maanedssum().kwh_total == pytest.approx(6)
+    assert bok.maanedssum().intervaller == 6
+    assert bok.maanedssum().kwh_uten_pris == pytest.approx(0)
+    assert len(bok.til_lagring(naa)["pris"]["ruter"]) == 12
+
+
+def test_manglende_teller_begrenser_lagring_til_forrige_lokale_maaned() -> None:
+    bok = _bok()
+    grense = datetime(2026, 12, 1, tzinfo=OSLO)
+    bok.bokfor(_les(100, grense - timedelta(days=5)))
+    bok.registrer_prisprove(grense - timedelta(minutes=2), 1.0)
+    bok.registrer_prisprove(grense + timedelta(minutes=2), 2.0)
+    lagret = bok.til_lagring(datetime(2027, 1, 5, tzinfo=OSLO))
+    assert [r["verdi"] for r in lagret["pris"]["ruter"]] == [2.0]

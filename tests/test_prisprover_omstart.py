@@ -166,3 +166,64 @@ def test_lagring_utenfor_pollen_venter_til_boken_er_lest(coord_module):
         assert replay.disk["stromkalkulator_test_entry"] == {"lagret": "fra før"}
     finally:
         replay.lukk()
+
+
+def test_omstart_rett_foer_timeskifte_uten_ny_pris_foer_neste_time(coord_module):
+    """Etter oppstart er prissensoren borte til neste time. Alle fire priser skal ligge på disk."""
+    replay = Replay(coord_module, _logg(), entry_kwargs={"har_norgespris": True})
+    replay.start(START)
+    try:
+        stopp = TIME_12 + timedelta(minutes=59)
+        ny_time = TIME_12 + timedelta(hours=1)
+        replay.kjor(pollplan(START, stopp))
+        replay.omstart_uten_lagring(stopp)
+        replay.pris_hull(TIME_12 + timedelta(minutes=45))
+        replay.poll(stopp + timedelta(seconds=41))
+        replay.kjor(pollplan(ny_time, SLUTT))
+        time = replay.coord._bok.intervall(TIME_12)
+        assert time.pris.pris_prover == 4
+        assert time.nok_per_kwh_eks_mva == pytest.approx(SNITT_12)
+        assert replay.data["kwh_uten_pris"] == pytest.approx(0)
+    finally:
+        replay.lukk()
+
+
+def test_omstart_mens_energimaaleren_er_forsinket(coord_module):
+    """Spotprisen oppdateres normalt mens vi venter seks timer på neste tellerstand."""
+    from tests.replay.harness import Hendelseslogg
+
+    logg = Hendelseslogg()
+    logg.mal(START, 1000)
+    slutt = START + timedelta(hours=6)
+    logg.mal(slutt, 1006)
+    for n in range(24):
+        logg.pris(START + timedelta(minutes=15 * n), 1.0 + n / 100)
+    logg.sorter()
+    replay = Replay(coord_module, logg, entry_kwargs={"har_norgespris": True})
+    replay.start(START)
+    try:
+        stopp = slutt - timedelta(minutes=1)
+        replay.kjor(pollplan(START, stopp))
+        replay.omstart_uten_lagring(slutt)
+        replay.poll(slutt)
+        assert replay.data["monthly_consumption_total_kwh"] == pytest.approx(6)
+        assert replay.data["kwh_uten_pris"] == pytest.approx(0)
+        assert replay.data["kwh_delvis_pris"] == pytest.approx(0)
+        assert replay.coord._bok.intervall(START).nok_per_kwh_eks_mva == pytest.approx(1.015)
+    finally:
+        replay.lukk()
+
+
+def test_forrige_pris_kan_vises_men_fyller_ikke_en_time_uten_pris(coord_module):
+    replay = Replay(coord_module, _logg(), entry_kwargs={"har_norgespris": True})
+    replay.start(START)
+    try:
+        replay.pris_hull(*(TIME_12 + timedelta(minutes=n) for n in (0, 15, 30, 45)))
+        ny_time = TIME_12 + timedelta(hours=1)
+        replay.kjor(pollplan(START, ny_time))
+        assert replay.data["spot_price_valid"]
+        replay.kjor(pollplan(ny_time, SLUTT))
+        assert replay.coord._bok.intervall(TIME_12).nok_per_kwh_eks_mva is None
+        assert replay.data["kwh_uten_pris"] == pytest.approx(4)
+    finally:
+        replay.lukk()

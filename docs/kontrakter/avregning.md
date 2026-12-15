@@ -483,8 +483,11 @@ Ved omstart gjenopptas avregningen fra den persisterte boken, ikke fra null:
   passerer `slutt_utc`, ikke ved første poll. Det er de åpne og de nærmeste
   timene bak dem som lagres, ikke hele måneden: lagringen kan skje så ofte som
   hvert minutt, og en måned med prisruter er et par hundre kilobyte å skrive
-  hver gang. Vinduet er tre timer (`LAGRINGSVINDU`). Det som faller utenfor er
-  ferdig avregnet, og summen av det ligger i månedsfeltene coordinatoren bærer.
+  hver gang. Vinduet er normalt tre timer (`LAGRINGSVINDU`). Når en energimåler
+  er forsinket, beholder boken også prisene og delvis bokførte timer fra timen
+  med siste tellerstand. Det gjelder tidligst fra starten av forrige fakturamåned.
+  Etter neste avlesning krymper vinduet igjen. Tidligere bokført forbruk utenfor
+  vinduet ligger i månedssummene.
 - En poll lagrer når boken har fått noe den ikke kan regne ut igjen, som
   bokført eller avvist energi, en ny døgnmaks, en eksportpris, en rullering, eller en
   prisrute som får sin første godkjente prøve. En ny prøve i en rute som alt

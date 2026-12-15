@@ -69,10 +69,8 @@ PRIS_SETTLE_SEKUNDER: Final[int] = 60
 #: Store-skjemaet denne serien skriver (D).
 SKJEMA_VERSJON: Final[int] = 3
 
-#: Hvor langt bakover `til_lagring` tar med intervaller og prisruter når den
-#: får vite hva klokken er. Det åpne intervallet pluss tre timer: nok til at en
-#: omstart med et kort gap foran seg gjenopptar med prisene sine, og lite nok
-#: til at lagringen er noen kilobyte og ikke noen hundre.
+#: Normalt lagres den åpne timen og de tre foregående. Ved forsinket
+#: tellerstand må også prisrutene som venter på forbruk overleve omstart.
 LAGRINGSVINDU: Final[timedelta] = timedelta(hours=3)
 
 #: Flyttallsslakken i bevaringsinvarianten (C2.1).
@@ -1212,12 +1210,26 @@ class Avregningsbok:
 
     # -- persistens --------------------------------------------------------
 
+    def _lagre_fra(self, naa: datetime) -> datetime:
+        """Behold prisene som neste målerdelta kan trenge, også etter en omstart."""
+        grense = intervallstart(naa) - LAGRINGSVINDU
+        siste = self._sist_observert
+        if siste is None or siste.er_estimert or siste.observed_at >= grense:
+            return grense
+        # En del av den første timen kan allerede være bokført. Behold også
+        # posten, så neste avlesning bare legger til resten av timen.
+        # Begrens lagringen ved en måler som aldri kommer tilbake. Bare
+        # inneværende og forrige fakturamåned kan fortsatt få nye beløp.
+        maanedsstart = _maanedsstart_utc(lokal_maned(naa))
+        forrige_start = _maanedsstart_utc(lokal_maned(maanedsstart - timedelta(seconds=1)))
+        return max(forrige_start, intervallstart(siste.observed_at))
+
     def til_lagring(self, naa: datetime | None = None) -> dict[str, Any]:
         """Bokens del av Store-filen, skjema 3 (D).
 
         D krever de åpne intervallene og prisrutene deres. `naa` er klokken
         lagringen skjer på, og med den skrives bare vinduet som fortsatt kan
-        endre seg: det åpne intervallet og timene rett før det.
+        endre seg, inkludert timene som venter på neste målerstand.
 
         Uten `naa` skrives hele den aktive måneden. Det er riktigere på papiret
         og umulig i drift: lagringen skjer ved hver poll, og en måned med
@@ -1225,7 +1237,7 @@ class Avregningsbok:
         SD-kort. Det som faller utenfor vinduet er ferdig avregnet, og summen
         av det ligger i månedsfeltene coordinatoren bærer.
         """
-        beholde = intervallstart(naa) - LAGRINGSVINDU if naa is not None else None
+        beholde = self._lagre_fra(naa) if naa is not None else None
         starter = self._starter()
         beholdte = starter if beholde is None else starter[bisect_left(starter, beholde) :]
         sum_ = self.maanedssum()

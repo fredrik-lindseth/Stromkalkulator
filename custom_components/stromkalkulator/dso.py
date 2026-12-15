@@ -1553,7 +1553,8 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "tariffversjoner": [
             {
                 "gyldig_fra": "2027-01-01",
-                "kilde": "",
+                "kilde": "https://ke-nett.no/kunde-og-nettleie/priser-og-vilkar/nettleiepriser/",
+                "kontrollert": "2026-12-15",
                 "forslag_fra": "fri-nettleie:kenett@c794b712818139d8592a4ab8687f966fd77acc03",
                 "energiledd_dag_eks_mva": 0.26,
                 "energiledd_natt_eks_mva": 0.15,

@@ -490,6 +490,28 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 4105),
             (float("inf"), 7190),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:glitre@c794b712818139d8592a4ab8687f966fd77acc03",
+                "energiledd_dag_eks_mva": 0.3008,
+                "energiledd_natt_eks_mva": 0.1808,
+                "helg_som_natt": False,
+                "kapasitetstrinn": [
+                    (2, 185),
+                    (5, 312.5),
+                    (10, 525),
+                    (15, 890),
+                    (20, 1190),
+                    (25, 1475),
+                    (50, 2380),
+                    (75, 3550),
+                    (100, 4730),
+                    (float("inf"), 8290),
+                ],
+            },
+        ],
     },
     "norgesnett": {
         "name": "Norgesnett (Glitre Nett)",

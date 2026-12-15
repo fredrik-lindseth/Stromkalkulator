@@ -880,21 +880,22 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "tariffversjoner": [
             {
                 "gyldig_fra": "2027-01-01",
-                "kilde": "",
+                "kilde": "https://nettselskapet.as/strompris",
+                "kontrollert": "2026-12-15",
                 "forslag_fra": "fri-nettleie:nettselskapet@c794b712818139d8592a4ab8687f966fd77acc03",
                 "kjent_fastledd_maks_kw": 75,
                 "kjent_fastledd_maks_kw_inkludert": False,
-                "energiledd_dag_eks_mva": 0.127,
-                "energiledd_natt_eks_mva": 0.027,
+                "energiledd_dag_eks_mva": 0.145,
+                "energiledd_natt_eks_mva": 0.045,
                 "energiledd_perioder": [
                     {"fra": "11-01", "til": "04-30", "dag_eks_mva": 0.145, "natt_eks_mva": 0.045},
-                    {"fra": "05-01", "til": "10-31", "dag_eks_mva": 0.116, "natt_eks_mva": 0.016},
+                    {"fra": "05-01", "til": "10-31", "dag_eks_mva": 0.12, "natt_eks_mva": 0.02},
                 ],
                 "helg_som_natt": False,
                 "kapasitetstrinn": [
                     (2, 212.5),
                     (5, 375),
-                    (10, 637.5),
+                    (10, 637.50),
                     (15, 937.5),
                     (20, 1225),
                     (25, 1550),

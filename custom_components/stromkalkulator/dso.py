@@ -615,6 +615,27 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 4150),  # 75-100 kW: 4150 kr/mnd inkl. mva
             (float("inf"), 7000),  # 100+ kW: 7000 kr/mnd inkl. mva
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:lnett@c794b712818139d8592a4ab8687f966fd77acc03",
+                "energiledd_dag_eks_mva": 0.276,
+                "energiledd_natt_eks_mva": 0.156,
+                "kapasitetstrinn": [
+                    (2, 165),
+                    (5, 275),
+                    (10, 440),
+                    (15, 715),
+                    (20, 990),
+                    (25, 1265),
+                    (50, 2365),
+                    (75, 3465),
+                    (100, 4565),
+                    (float("inf"), 7865),
+                ],
+            },
+        ],
     },
     "arva": {
         "name": "Arva",

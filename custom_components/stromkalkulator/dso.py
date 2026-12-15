@@ -660,6 +660,27 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 3938),  # 75-100 kW: 3938 kr/mnd
             (float("inf"), 5945),  # 100 kW og større: 5945 kr/mnd
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:arva@c794b712818139d8592a4ab8687f966fd77acc03",
+                "energiledd_dag_eks_mva": 0.24024,
+                "energiledd_natt_eks_mva": 0.12064,
+                "kapasitetstrinn": [
+                    (2, 88),
+                    (5, 209),
+                    (10, 414),
+                    (15, 619),
+                    (20, 824),
+                    (25, 1029),
+                    (50, 2051),
+                    (75, 3073),
+                    (100, 4096),
+                    (float("inf"), 6183),
+                ],
+            },
+        ],
     },
     "fagne": {
         "name": "Fagne",

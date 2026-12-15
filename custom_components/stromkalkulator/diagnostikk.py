@@ -488,6 +488,7 @@ NESTEDE_NOKLER: frozenset[str] = frozenset(
     }
     | {
         "timer_i_maaneden",
+        "sluttmaaling",
         "bokforte_intervaller",
         "kwh_uten_pris",
         "kwh_delvis_pris",

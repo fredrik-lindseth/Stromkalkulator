@@ -539,6 +539,15 @@ def test_maaned_uten_maalinger_viser_ikke_null_kroner(coord_module, metode):
     )
 
 
+def test_rapport_merker_foreloepige_beloep_naar_sluttmaaling_mangler(coord_module):
+    coord, data = _maaned(coord_module)
+    kvalitet = data["previous_month_datakvalitet"]
+    assert kvalitet["sluttmaaling"] is True
+    assert "Foreløpige beløp" not in _rapport(coord, data)
+    kvalitet["sluttmaaling"] = False
+    assert "Foreløpige beløp" in _rapport(coord, data)
+
+
 def test_maaned_med_null_forbruk_er_ikke_uten_maalinger(coord_module):
     """En hytte med strømmen av har bokførte timer og 0 kWh. Det er et ekte beløp på null."""
     coord, states = _oppsett(coord_module)

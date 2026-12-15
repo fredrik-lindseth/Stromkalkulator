@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -17,12 +18,13 @@ from homeassistant.core import callback
 from . import sensor
 from .const import DOMAIN, get_norgespris_max_kwh
 from .norgespris_avtale import OSLO, norgespris_start_ved
-from .panelgrunnlag import fakturakompensasjon, full_dekning, lukkede_prishull
+from .panelgrunnlag import byttet_etter_oppsett, fakturakompensasjon, full_dekning, lukkede_prishull
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
+_LOGGER = logging.getLogger(__name__)
 _KEY = f"{DOMAIN}_panel"
 _URL = f"/{DOMAIN}/panel.js"
 
@@ -77,14 +79,17 @@ def _oversikt(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     if not (user.is_admin or user.permissions.access_all_entities(POLICY_READ)):
         connection.send_error(msg["id"], "unauthorized", "Panelet krever lesetilgang til alle entiteter")
         return
-    connection.send_result(
-        msg["id"],
-        [
-            _anlegg(entry)
-            for entry in hass.config_entries.async_entries(DOMAIN)
-            if entry.state is ConfigEntryState.LOADED
-        ],
-    )
+    anlegg = []
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is not ConfigEntryState.LOADED:
+            continue
+        try:
+            anlegg.append(_anlegg(entry))
+        except Exception:
+            # Hold valget stabilt og de andre anleggene tilgjengelige.
+            _LOGGER.exception("Kunne ikke bygge panelet for anlegg %s", entry.entry_id)
+            anlegg.append({"id": entry.entry_id, "title": entry.title})
+    connection.send_result(msg["id"], anlegg)
 
 
 def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
@@ -155,7 +160,8 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
         fra_energimaaler=report["siste_energistand_kwh"] is not None
         if data["avregning_sist_observert"]
         else None,
-        byttet_i_maaneden=bool(data["har_norgespris"] and start and start > month),
+        byttet_i_maaneden=data["har_norgespris"]
+        and byttet_etter_oppsett(start, month, created if known and month < created else None),
         kraftkostnad=(cost.extra_state_attributes or {}).get("strompris_kr"),
         pris=sensor.StromprisPerKwhEtterStotteSensor(*args).native_value,
         spotpris=data["spot_price"] if data["spot_price_valid"] else None,
@@ -179,17 +185,30 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
     )
     uten, delvis = lukkede_prishull(data)
     kvalitet = {
+        "paagaaende": True,
         "timer_i_maaneden": result["avsluttede_timer"],
+        "forbruk_i_aapen_time": data["monthly_consumption_total_kwh"] > 0,
         "bokforte_intervaller": result["bokforte_timer"],
         "avvist_kwh": data["avregning_avvist_kwh"],
         "avregning_ufullstendig": data["avregning_ufullstendig"],
         "kwh_uten_pris": uten,
         "kwh_delvis_pris": delvis,
     }
+    # En åpen time kan fremdeles få pris, men beløpene er ikke ferdige.
+    mangler_kraftpris = data["kwh_uten_pris"] > 1e-9 and (
+        not data["har_norgespris"] or result["byttet_i_maaneden"] or data["norgespris_over_tak"]
+    )
+    if mangler_kraftpris:
+        result["estimat"] = None
+        if data["monthly_consumption_total_kwh"] - data["kwh_uten_pris"] < 0.0005:
+            result["kraftkostnad"] = result["kostnad"] = result["daily_cost_kr"] = None
     result.update(
         lukket_uten_pris=uten,
         lukket_delvis_pris=delvis,
-        komplett=not result["opprettet_i_maaneden"] and full_dekning(kvalitet),
+        komplett=not mangler_kraftpris
+        and data["monthly_stromstotte_kr"] is not None
+        and not result["opprettet_i_maaneden"]
+        and full_dekning(kvalitet),
     )
     # En åpen time uten noen pris kan ikke inngå som et nullbeløp.
     result["kompensasjon"], result["kompensasjon_status"] = fakturakompensasjon(
@@ -202,7 +221,8 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
     if result["fastledd"] is None:
         for field_name in ("nettleie", "kostnad", "estimat", "daily_cost_kr"):
             result[field_name] = None
-        result["ledd"]["kapasitetsledd_kr"] = None
+        if result["ledd"] is not None:
+            result["ledd"]["kapasitetsledd_kr"] = None
     history = coordinator.arkivert_datakvalitet()
     if data["previous_month_name"]:
         previous_start = (month - timedelta(days=1)).replace(day=1)
@@ -226,7 +246,11 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
             else None,
             data["previous_month_consumption_total_kwh"],
             quality,
-            byttet=bool(previous_agreement and previous_start < previous_agreement < month),
+            byttet=bool(
+                previous_agreement
+                and previous_agreement < month
+                and byttet_etter_oppsett(previous_agreement, previous_start, created if sen_start else None)
+            ),
             sen_start=sen_start,
         )
         result.update(
@@ -239,6 +263,7 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
                 k: quality.get(k)
                 for k in (
                     "timer_i_maaneden",
+                    "sluttmaaling",
                     "bokforte_intervaller",
                     "kwh_uten_pris",
                     "kwh_delvis_pris",

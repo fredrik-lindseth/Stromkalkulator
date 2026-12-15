@@ -56,3 +56,27 @@ test("Åpen time gir ingen advarsel om prishull", () => {
   assert.match(panel.issues({ ...d, lukket_delvis_pris: 0.45 })[0], /0,450 kWh/);
   assert.match(panel.priceNow({ ...d, spotpris_alder_minutter: 47 }), /47 min gammel/);
 });
+
+test("Prisalder følger spotprisen på alle prisvisninger", () => {
+  const d = {
+    spotpris_alder_minutter: 47,
+    spotpris: 1.5,
+    spot_etter_stotte: 1.02,
+    har_norgespris: true,
+    norgespris: 0.5,
+    energiledd: 0.23,
+    pris: 0.73,
+    monthly_consumption_total_kwh: 5,
+    tak: 5000,
+    topper: [],
+  };
+  for (const view of [panel.priceNow, panel.grid, panel.norgespris]) assert.match(view(d), /47 min gammel/);
+});
+
+test("Alle timer kan ha data mens sluttmålingen mangler", () => {
+  const d = {
+    forrige_ledd: { bokforte_kroner: true },
+    forrige_dekning: { bokforte_intervaller: 720, timer_i_maaneden: 720, sluttmaaling: false },
+  };
+  assert.match(panel.invoiceWarning(d), /venter på en målerstand/);
+});

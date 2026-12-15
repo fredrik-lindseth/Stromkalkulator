@@ -591,9 +591,10 @@ class Prisadapter:
             self._ruter[start] = _Ruteprove(polltid, verdi)
         return start
 
-    def har_prove(self, rutestart: datetime) -> bool:
-        """Om prisruten som starter her alt har en godkjent prøve."""
-        return krev_aware(rutestart, "rutestart") in self._ruter
+    def rutepris(self, rutestart: datetime) -> float | None:
+        """Godkjent pris for ruten, også når prisen er null."""
+        prove = self._ruter.get(krev_aware(rutestart, "rutestart"))
+        return prove.verdi if prove is not None else None
 
     def ruter_i(self, start_utc: datetime) -> dict[datetime, float]:
         """Rutene med godkjent prøve i avregningsintervallet som starter her.
@@ -815,21 +816,19 @@ class Avregningsbok:
     def registrer_prisprove(self, avlest_kl: datetime, verdi: float) -> bool:
         """Send en prisprøve videre til adapteren (A2.1).
 
-        Svarer True når prøven ga en prisrute sin første godkjente prøve. Det
-        er da boken har fått noe nytt som må overleve en omstart. En senere
-        prøve i samme rute bytter bare verdien, og adapteren gjør det ved hver
-        poll, så å svare True da ville betydd en skriving i minuttet.
+        Svar True når den godkjente prisen er ny eller endret. Adapteren
+        oppdaterer også polltid ved lik pris, uten at beløpene endres.
         """
         rute = prisrutestart(krev_aware(avlest_kl, "avlest_kl"), self.pris.opplosning_minutter)
-        ny_rute = not self.pris.har_prove(rute)
+        forrige = self.pris.rutepris(rute)
         rutestart = self.pris.registrer(avlest_kl, verdi)
-        if rutestart is None:
+        if rutestart is None or self.pris.rutepris(rutestart) == forrige:
             return False
         berort = intervallstart(rutestart)
         self._bygget.pop(berort, None)
         if berort in self._poster:
             self._skitne.add(berort)
-        return ny_rute
+        return True
 
     # -- energi ------------------------------------------------------------
 

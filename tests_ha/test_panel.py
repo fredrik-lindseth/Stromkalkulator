@@ -165,8 +165,17 @@ async def test_timer_med_data_utelater_aapen_time_og_foelger_sommertid(
     assert data["bokforte_timer"] == 1
 
 
-async def test_bytte_midt_i_maaneden_merkes_i_sammenligningen(hass, med_frontend):
+async def test_bytte_midt_i_maaneden_merkes_i_sammenligningen(hass, med_frontend, freezer):
+    # Anlegget må ha vært i drift før overgangen til Norgespris.
+    freezer.move_to("2026-05-12T06:00:00+00:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
     entry = await _last(hass, "bolig", 100)
+    for minute in (2, 17, 32, 47):
+        freezer.move_to(f"2026-05-12T06:{minute:02d}:00+00:00")
+        await entry.runtime_data.async_refresh()
+    freezer.move_to("2026-05-12T07:00:00+00:00")
+    _energi(hass, "bolig", 101)
+    await entry.runtime_data.async_refresh()
     assert not panel._anlegg(entry)["byttet_i_maaneden"]
     hass.config_entries.async_update_entry(
         entry, data={**entry.data, "norgespris_avtaler": {"2026": "2026-05-12T09:00:00+02:00"}}
@@ -354,3 +363,16 @@ async def test_uten_spotpris_er_kompensasjon_ukjent_ogsaa_etter_maanedsskifte(ha
     assert data["previous_month_har_norgespris"]
     assert data["forrige_kompensasjon"] is None
     assert data["forrige_kompensasjon_status"] == "ukjent"
+
+
+async def test_feil_i_ett_anlegg_bevarer_valget_og_viser_de_andre(hass, med_frontend):
+    bolig, hytte = await gather(_last(hass, "bolig", 100), _last(hass, "hytte", 400))
+    hytte.runtime_data.async_set_updated_data({**hytte.runtime_data.data, "current_month": "ugyldig"})
+    conn = MagicMock()
+    conn.user.is_admin = True
+    panel._oversikt(hass, conn, {"id": 1})
+    anlegg = {rad["id"]: rad for rad in conn.send_result.call_args.args[1]}
+    assert anlegg[hytte.entry_id] == {"id": hytte.entry_id, "title": hytte.title}
+    assert anlegg[bolig.entry_id]["pris"] is not None
+    assert await hass.config_entries.async_unload(hytte.entry_id)
+    assert await hass.config_entries.async_unload(bolig.entry_id)

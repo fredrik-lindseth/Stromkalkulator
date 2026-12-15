@@ -14,7 +14,7 @@ from stromkalkulator.avregning import (
     lokal_time,
 )
 from stromkalkulator.kostnad import Satser
-from stromkalkulator.norgespris_etterberegning import Januargrunnlag, Kraftpost, med_avtale
+from stromkalkulator.norgespris_etterberegning import Avtalegrunnlag, Januargrunnlag, Kraftpost, med_avtale
 
 PRIS = 0.5  # Syntetisk sats for test.
 SATSER = Satser(
@@ -109,3 +109,29 @@ def test_januararkiv_taaler_omstart_gjentakelse_og_avbestilling():
     assert avbestilling[tidlig].stromstotte_kr == pytest.approx(0.72)
     assert avbestilling[senere].strom_kr == pytest.approx(-1.0)
     assert gjenopprettet.poster == bok.poster
+
+
+def test_avtalebytte_taaler_omstart_og_angring_i_begge_vintertimene():
+    foerste = datetime(2026, 10, 25, 0, tzinfo=UTC)
+    andre = foerste + timedelta(hours=1)
+    grunnlag = Avtalegrunnlag("2026-10", None)
+    for tid in (andre, foerste):
+        intervall = _intervall(tid, 3.0, 1.2, prover=4)
+        post = Kraftpost.fra_intervall(intervall, SATSER, med_avtale(intervall, SATSER, 0.0, None))
+        grunnlag.registrer(post, PRIS)
+    endringer = dict(grunnlag.korriger(andre, 6.0))
+    # 3 kWh før start teller mot taket på 5 kWh. Bare 2 kWh får Norgespris.
+    assert endringer[foerste].norgespris_kompensasjon_kr == pytest.approx(2.1)
+    assert endringer[andre].stromstotte_kr == pytest.approx(-0.72)
+    lest = Avtalegrunnlag.fra_lagring(json.loads(json.dumps(grunnlag.til_lagring())), "2026-10")
+    assert lest.korriger(andre, 6.0) == []
+    for tid, diff in lest.korriger(None, 6.0):
+        assert diff + endringer[tid] == type(diff)()
+
+
+def test_avtalebytte_uten_fullt_timegrunnlag_forblir_ukjent_etter_omstart():
+    grunnlag = Avtalegrunnlag("2026-06", None)
+    assert grunnlag.korriger(datetime(2026, 6, 1, tzinfo=UTC), 1.0) == []
+    lest = Avtalegrunnlag.fra_lagring(json.loads(json.dumps(grunnlag.til_lagring())), "2026-06")
+    assert lest.ukjent
+    assert lest.korriger(None, 1.0) == []

@@ -135,6 +135,8 @@ function incomplete(d) {
 function comparison(d) {
   if (!d.monthly_consumption_total_kwh)
     return { answer: "Vi kan sammenligne så snart vi har målt forbruk denne måneden." };
+  if (d.kwh_uten_pris > 0 && d.monthly_consumption_total_kwh - d.kwh_uten_pris < 0.0005)
+    return { answer: "Vi mangler spotpris for hele det registrerte forbruket." };
   if (d.byttet_i_maaneden)
     return {
       answer:
@@ -156,7 +158,6 @@ function comparison(d) {
     // Differansen utelater timer uten pris. Kraftkostnaden kan inkludere
     // Norgespris for disse timene, så ikke utled to månedsbeløp fra den.
     const covered = d.monthly_consumption_total_kwh - d.kwh_uten_pris;
-    if (covered < 0.0005) return { answer: "Vi mangler spotpris for hele det registrerte forbruket." };
     const result =
       difference === 0
         ? "Ordningene kostet like mye"
@@ -242,6 +243,7 @@ function priceParts(d) {
       ? "Fastleddet er ukjent."
       : `Foreløpig fastledd er ${kr(d.fastledd)} for hele måneden.`;
   return `${heading("flash-outline", "Pris per kWh nå", tariff === "dag" ? "Dagtariff" : "Natt- og helgetariff")}
+    ${cachedPrice(d) ? `<p>${cachedPrice(d)}</p>` : ""}
     <div class="parts">
       <div class="list">${row("Strøm", ore(power.rate))}${powerRows(d, power)}</div>
       <div class="list">${row("Variabel nettleie", ore(d.energiledd))}${gridRows}</div>
@@ -259,6 +261,8 @@ function rentSummary(d) {
   if (d.fastledd == null) return "Vi mangler fastleddet og kan ikke beregne hele nettleien ennå.";
   if (d.nettleie == null) return "Vi mangler beløp for denne måneden.";
   const current = `Nettleien er <b>${kr(d.nettleie)}</b> hittil i måneden.`;
+  if (d.kwh_uten_pris > 0 && !d.lukket_uten_pris && !d.komplett)
+    return "Vi venter på spotpris for denne timen. Beløpene er foreløpige.";
   if (d.opprettet_i_maaneden || missingHours(d))
     return `Vi har beregnet <b>${kr(d.nettleie)}</b> så langt. Vi mangler grunnlag for å anslå hele måneden.`;
   if (incomplete(d))
@@ -330,6 +334,7 @@ function norgespris(d) {
   return `<div class="details"><ha-card class="box">${heading("scale-balance", question(d))}
  <div class="answer">${result.answer}</div>${costs}${partial}</ha-card>
  <ha-card class="box">${heading("flash-outline", "Kraftpris nå", "Uten nettleie")}
+ ${cachedPrice(d) ? `<p>${cachedPrice(d)}</p>` : ""}
  <div class="list">${row("Med Norgespris", fmt(d.norgespris) + " kr/kWh")}${row("Spotpris etter eventuell støtte", fmt(d.spot_etter_stotte) + " kr/kWh")}</div></ha-card>
  <ha-card class="box">${heading("meter-electric-outline", "Forbrukstak for Norgespris", "Denne måneden")}${amount(d.monthly_consumption_total_kwh, "av " + fmt(d.tak, 0) + " kWh")}
  <progress aria-label="Forbruk mot taket for Norgespris" value="${d.monthly_consumption_total_kwh}" max="${d.tak}"></progress><p>${cap(d)}</p></ha-card>
@@ -634,6 +639,8 @@ function invoiceSummary(d) {
 }
 function invoiceWarning(d) {
   const q = d.forrige_dekning;
+  if (q?.sluttmaaling === false)
+    return "Beløpene er foreløpige. Vi venter på en målerstand som dekker hele måneden.";
   if (!d.forrige_ledd?.bokforte_kroner) return "Mangler bokførte beløp eller bekreftet fastledd.";
   if (d.opprettet_forrige_maaned)
     return `Anlegget ble satt opp ${localTime(d.opprettet)}. Sjekk hvilken periode fakturaen dekker.`;
@@ -645,6 +652,7 @@ function invoiceWarning(d) {
     return "Vi mangler historikk om hvor mange timer som har data.";
   if (q.bokforte_intervaller < q.timer_i_maaneden)
     return `Vi har data for ${hoursLabel(q.bokforte_intervaller, q.timer_i_maaneden)}. Sjekk forbruket mot fakturaen.`;
+  if (q.sluttmaaling !== true) return "Vi kan ikke bekrefte at siste målerstand dekker hele måneden.";
   if ([q.kwh_uten_pris, q.kwh_delvis_pris, q.avvist_kwh, q.avregning_ufullstendig].some((x) => x == null))
     return "Måle- eller prisdekningen for denne måneden er ukjent.";
   if (q.avregning_ufullstendig || q.avvist_kwh > 0)
@@ -798,6 +806,12 @@ class StromPanel extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${css}</style><main aria-label="Strøm"></main>`;
     this.main = this.shadowRoot.querySelector("main");
     this.main.addEventListener("click", (event) => {
+      // La nettleseren håndtere lokale ankere. HAs globale ruting bruker
+      // pushState, som kan krasje eldre WebKit ved tilbake, frem og omlasting.
+      if (event.target.closest('a[href^="#"]')) {
+        event.stopPropagation();
+        return;
+      }
       const button = event.target.closest("button, ha-button");
       if (button?.id === "menu")
         this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));

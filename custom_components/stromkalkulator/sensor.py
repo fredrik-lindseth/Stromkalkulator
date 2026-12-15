@@ -1483,7 +1483,7 @@ class MaanedligStromstotteSensor(MaanedligBaseSensor):
     @property
     def native_value(self) -> float | None:
         """Støtten bokføringen har ført så langt i måneden."""
-        if self.coordinator.data:
+        if self.coordinator.data and self.coordinator.data.get("monthly_stromstotte_kr", 0) is not None:
             return round(_tall(self.coordinator.data, "monthly_stromstotte_kr"), 2)
         return None
 
@@ -1525,7 +1525,11 @@ class MaanedligTotalSensor(MaanedligBaseSensor):
         systematisk for lav, og et tall som ser ut som en total skal ikke mangle
         en av de to store postene.
         """
-        if self.coordinator.data and not self._fastledd_ukjent():
+        if (
+            self.coordinator.data
+            and not self._fastledd_ukjent()
+            and self.coordinator.data.get("monthly_stromstotte_kr", 0) is not None
+        ):
             return round(
                 _bokfort_nettleie(self.coordinator.data)
                 - _tall(self.coordinator.data, "monthly_stromstotte_kr"),
@@ -1537,7 +1541,7 @@ class MaanedligTotalSensor(MaanedligBaseSensor):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Return cost breakdown."""
         data = self.coordinator.data
-        if not data:
+        if not data or data.get("monthly_stromstotte_kr", 0) is None:
             return None
         dag_kwh = _tall(data, "monthly_consumption_dag_kwh")
         natt_kwh = _tall(data, "monthly_consumption_natt_kwh")
@@ -1717,7 +1721,7 @@ class EstimertMaanedskostnadSensor(MaanedligBaseSensor):
 
 def estimert_maanedskostnad(data: dict[str, Any]) -> float | None:
     """Bruk tidspunktet beløpene ble bokført på, også over et månedsskifte."""
-    if data.get("fastledd_ukjent"):
+    if data.get("fastledd_ukjent") or data.get("monthly_stromstotte_kr", 0) is None:
         return None
     now = data.get("avregning_grunnlag", {}).get("oppdatert") or dt_util.now()
     if now.tzinfo is None:

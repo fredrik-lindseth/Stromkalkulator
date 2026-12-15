@@ -38,7 +38,7 @@ Under **Datakvalitet** ser du hvilke måneder som har lagrede måledata, hvor ma
 
 Panelet varsler om prishull i avsluttede timer. Mens timen pågår, kan det fortsatt komme nye kvarterpriser. Brukes siste kjente spotpris, viser panelet hvor gammel den er.
 
-Ved manglende spotpriser viser panelet et foreløpig delbeløp for Norgespris eller «Ukjent» hvis grunnlaget mangler helt. Byttet du til Norgespris midt i en måned, skjules kompensasjonen for den måneden. Eldre beregninger kan inkludere timer før avtalen startet.
+Ved manglende spotpriser viser panelet et foreløpig delbeløp for Norgespris eller «Ukjent» hvis grunnlaget mangler helt. Byttet du til Norgespris midt i en måned, skjules kompensasjonen for den måneden. [Etterregistrerer du avtalen](docs/beregninger.md), regnes kostnadene om for denne og forrige måned når timegrunnlaget finnes. Fakturakontrollen viser foreløpige beløp fram til måleren har dekket hele måneden.
 
 Panelet krever lesetilgang til alle entiteter. Du trenger ikke aktivere ekstra sensorer eller redigere et dashbord.
 

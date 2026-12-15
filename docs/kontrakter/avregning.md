@@ -405,8 +405,9 @@ Randtilfeller:
    sitt (A2.1); en rute uten poll er en merket mangel (`delvis_pris`), ikke en
    pris som flytter seg. For en bruker uten energisensor gjelder invarianten
    ikke for energien heller, se B1.
-7. **Restartlikhet.** Samme hendelsesrekke, med eller uten omstart midt i, gir
-   samme avregning. Se C5.
+7. **Restartlikhet.** Samme hendelsesrekke gir samme avregning med og uten
+   omstart så lenge prisrutene som venter på målerstand ligger innenfor
+   lagringsvinduet i C5.
 8. **Fastledd er utenfor.** Kapasitetsleddet akkumuleres tidsbasert og summerer
    ikke over energiintervaller.
 
@@ -492,11 +493,8 @@ Ved omstart gjenopptas avregningen fra den persisterte boken, ikke fra null:
   vinduet ligger i månedssummene.
 - En poll lagrer når boken har fått noe den ikke kan regne ut igjen, som
   bokført eller avvist energi, en ny døgnmaks, en eksportpris, en rullering, eller en
-  prisrute som får sin første godkjente prøve. En ny prøve i en rute som alt
-  har en, lagres ikke av pollen, for adapteren bytter prøve ved hver poll og
-  det ville gitt en skriving i minuttet. Den lagres ved neste lagring, og
-  senest når entryet lastes ut eller Home Assistant stopper. Etter et
-  strømbrudd kan ruten derfor ha en eldre prøve fra samme rute, aldri ingen.
+  prisrute som får sin første godkjente prøve eller en korrigert pris.
+  Gjentatte prøver med uendret pris i samme rute utløser ingen ekstra skriving.
 - Prisrutene som alt er godkjent i et åpent intervall ligger i boken og leses
   tilbake med det. Uten det ville en omstart midt i timen gjort et `komplett`
   intervall til `delvis_pris`, og C2.7 ville brutt. Det gjelder også med en
@@ -671,6 +669,12 @@ Migreringen leser hele Store-filen, ikke bare bokens egne nøkler. Felt boken
 ikke kjenner igjen, altså alt v1 og v2 la der, følger med uendret under
 `ovrige`, slik at den som eier filen kan skrive dem tilbake. Det er slik
 løftet over om at v2-feltene overlever i v3-filen blir innfridd.
+
+### Omregning ved avtaleendring
+
+For inneværende og forrige måned lagres bokført avtalestart sammen med beløpene i anleggets Store-fil. Hver bokførte time har et forbruk, en eventuell gjennomsnittspris, satsene som gjaldt og eventuell slutt på en delvis målt time. Grunnlaget følger UTC slik at begge timene ved overgang til vintertid kan regnes om. Dette utvider ikke lagringstiden for kvarterpriser som venter på måledata.
+
+Ved endret avtale regnes bidragene med gammel og ny avtalestart i tidsrekkefølge. Bare differansen føres. Hvis summen av lagrede kWh avviker fra månedens bokførte forbruk, vises berørte beløp som ukjente. En fakturamåned kan ha data i alle timer før siste måling er mottatt. Full dekning krever også en avlesning ved eller etter månedsskiftet.
 
 ### Omregning av januar ved avtaleendring
 

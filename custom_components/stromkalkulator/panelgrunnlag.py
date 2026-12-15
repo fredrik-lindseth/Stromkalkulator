@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+
+def byttet_etter_oppsett(avtale: datetime | None, maaned: datetime, opprettet: datetime | None) -> bool:
+    """En avtale som gjaldt ved oppsettet gir ingen blanding av ordninger."""
+    if avtale is None or avtale <= maaned:
+        return False
+    return opprettet is None or avtale.timestamp() > opprettet.timestamp()
 
 
 def lukkede_prishull(data: dict[str, Any]) -> tuple[float, float]:
@@ -24,8 +34,10 @@ def lukkede_prishull(data: dict[str, Any]) -> tuple[float, float]:
 def full_dekning(kvalitet: dict[str, Any]) -> bool:
     """Alle avsluttede timer må være bokført med kjent måle- og prisdekning."""
     return (
-        kvalitet.get("timer_i_maaneden") is not None
+        (kvalitet.get("paagaaende") is True or kvalitet.get("sluttmaaling") is True)
+        and kvalitet.get("timer_i_maaneden") is not None
         and kvalitet.get("bokforte_intervaller") == kvalitet["timer_i_maaneden"]
+        and (kvalitet["timer_i_maaneden"] > 0 or kvalitet.get("forbruk_i_aapen_time", False))
         and kvalitet.get("avregning_ufullstendig") is False
         and kvalitet.get("avvist_kwh") == 0
         and kvalitet.get("kwh_uten_pris") == 0

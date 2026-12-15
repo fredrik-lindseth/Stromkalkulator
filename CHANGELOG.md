@@ -6,15 +6,32 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ### Lagt til
 
-- Åpne **Strøm** i sidemenyen for å se hva en kWh koster, sammenligne Norgespris med spotpris etter strømstøtte og kontrollere nettleiefakturaen. Panelet vises automatisk etter oppsett. <!--kort-->
-- Under **Datakvalitet** ser du hvor mange timer som har måledata og hvor mye forbruk som mangler spotpris. Panelet viser også tidligere måneder når måledata er lagret. <!--kort-->
-- Panelet krever lesetilgang til alle entiteter. [Eksemplene på kort](docs/dashboard-eksempler.md) viser hvordan du kan legge pris, kostnader og trinnvarsel på egne dashbord.
+- Åpne **Strøm** i sidemenyen. Se hva én kWh koster nå og hva strøm og nettleie har kostet i dag. <!--kort-->
+- **Norgespris eller spotpris med strømstøtte?** Se hva som var billigst for deg og hvor mange kroner det skilte. <!--kort-->
+- Sjekk forrige måneds nettleiefaktura post for post under **Fakturakontroll**. <!--kort-->
+- Panelet vises automatisk etter oppsett og viser også kostnadene hittil i måneden. Trykk på **Pris nå** for å se strømpris, nettleie og avgifter per kWh. Fastleddet vises separat.
+- **Datakvalitet** viser hvor mange timer som har måledata og hvor mange kWh som mangler spotpris, også for tidligere måneder med lagret historikk.
+- Har du flere anlegg, velger du anlegg øverst i [Strøm-panelet](README.md#bruk). Panelet krever lesetilgang til alle entiteter. Påslag og abonnement hos strømleverandøren kommer i tillegg til beløpene som vises.
+- Hvis panelet bruker siste kjente spotpris, ser du hvor gammel den er. Panelet varsler om hull i prishistorikken først når timen er avsluttet.
+- Mangler det spotpriser, viser panelet Norgespris-kompensasjonen som et foreløpig delbeløp eller «Ukjent». Byttet du til Norgespris midt i måneden, skjules kompensasjonen for den måneden fordi eldre summer kan inneholde timer før avtalestart.
+- Sensoren **Norgespris besparelse** viser forbruk uten pris og med delvis prisdekning i attributtene `kwh_uten_pris` og `kwh_delvis_pris`. [Se eksempler på kort til eget dashbord](docs/dashboard-eksempler.md#strøm-i-hverdagen).
+
+### Endret
+
+- Nye nettleiesatser for 11 nettselskaper fra 1. januar 2027 og for Everket fra 1. november 2026. <!--kort-->
+- Januarendringene gjelder Arva, Elvia, Etna Nett, Glitre Nett, KE Nett, Lnett, Nettselskapet, Noranett Hadsel, Norgesnett (Glitre Nett), Rakkestad Energi og Straumnett.
 
 ### Fikset
 
-- Ved omstart mens energimåleren er forsinket, beholder Strømkalkulator prisene som venter på neste målerstand, tilbake til starten av forrige måned. <!--kort-->
-- Ved tariffbytte sammenligner kapasitetsvarselet dagens trinnpriser. Du ser hva neste trinn koster ekstra per måned. <!--kort-->
-- Testpakkens «Test: Forrige måned nettleie beregning» tar med avgiftene i summen. Før viste den FEIL selv om nettleien stemte. Kopier pakken til Home Assistant på nytt. <!--kort-->
+- Hvis energimåleren er forsinket når Home Assistant starter på nytt, beholder Strømkalkulator opptil ett døgn med innleste priser før den pågående timen.
+- Hvis spotprisen korrigeres i løpet av et kvarter, blir den nye prisen nå lagret med én gang.
+- En delvis bokført time ved siste målerstand beholdes også med prisene sine. Ved lengre utfall kan en omstart gi hull i [prisgrunnlaget](docs/input-sensorer.md).
+- Månedsanslaget kunne bli svært høyt rett etter midnatt den første i måneden. Nå beregnes anslaget med samme tidspunkt som kostnadene.
+- Registrerer du Norgespris i etterkant, regnes strømstøtte, kraftkostnad og kompensasjon om fra avtalestart for denne og forrige måned. Mangler timegrunnlaget for omregningen, vises berørte beløp som ukjente.
+- Fakturakontrollen viser foreløpige beløp mens den venter på siste målerstand, selv om alle timene har måledata.
+- Ved månedsskiftet føres manglende priser og avvist forbruk på riktig måned selv om energimåleren ennå ikke har meldt ny stand.
+- [Kapasitetsvarselet](docs/sensorer.md#kapasitet) viser hva neste trinn koster ekstra per måned. Ved tariffbytte sammenlignes begge trinnene med dagens satser.
+- «Test: Forrige måned nettleie beregning» tar nå med avgiftene. Før kunne testen vise FEIL selv om nettleien stemte. Bruker du [testpakken](packages/stromkalkulator_test.yaml), kopier den til Home Assistant på nytt for å få rettingen.
 
 ## [1.20.0]
 

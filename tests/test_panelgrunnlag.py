@@ -4,6 +4,7 @@ import pytest
 from stromkalkulator.panelgrunnlag import fakturakompensasjon, full_dekning, lukkede_prishull
 
 KVALITET = {
+    "sluttmaaling": True,
     "timer_i_maaneden": 720,
     "bokforte_intervaller": 720,
     "avvist_kwh": 0,
@@ -23,6 +24,8 @@ KVALITET = {
         ({"kwh_uten_pris": 0.833}, -15, (-15, "delvis")),
         ({"kwh_delvis_pris": 1}, 0, (0, "delvis")),
         ({"bokforte_intervaller": 719}, 12, (12, "delvis")),
+        ({"sluttmaaling": False}, 12, (12, "delvis")),
+        ({"sluttmaaling": None}, 12, (12, "delvis")),
         ({"avvist_kwh": 3}, 1, (1, "delvis")),
         ({"avregning_ufullstendig": True}, 1, (1, "delvis")),
         ({"kwh_uten_pris": None}, -1, (None, "ukjent")),
@@ -51,4 +54,5 @@ def test_aapen_time_skjuler_ikke_tidligere_hull():
     time["pris"] = None
     assert lukkede_prishull(data) == (1, 1.45)
     assert full_dekning(KVALITET)
+    assert not full_dekning({k: v for k, v in KVALITET.items() if k != "sluttmaaling"})
     assert not full_dekning({})

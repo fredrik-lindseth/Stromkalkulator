@@ -685,6 +685,8 @@ class _Rapport:
                 f"| Avvist kWh (sprang, målerbytte, duplikat) | {_tall(float(kvalitet['avvist_kwh']), 3)} |",
                 f"| Ufullstendig avregning | {ufullstendig} |",
             ]
+            if not self.ingen_maalinger and kvalitet.get("sluttmaaling") is False:
+                rader.append("| Sluttmåling | Foreløpige beløp. Måleren har ennå ikke dekket hele måneden. |")
         uten_sats = self.data.get("previous_month_kwh_uten_norgespris_sats")
         if self.har_norgespris and isinstance(uten_sats, int | float) and uten_sats > 0:
             rader.append(f"| kWh uten vedtatt Norgespris-sats | {_tall(float(uten_sats), 3)} |")

@@ -991,6 +991,7 @@ class TestSaveDataStructure:
             "monthly_uten_norgespris_sats",
             "previous_month_uten_norgespris_sats",
             "norgespris_januargrunnlag",
+            "avtalegrunnlag",
             "monthly_stromstotte",
             "monthly_energiledd_dag",
             "monthly_energiledd_natt",

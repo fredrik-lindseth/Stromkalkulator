@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from tests.replay.fasit import OSLO
-from tests.replay.harness import Replay, logg_fra_timesenergi, pollplan
+from tests.replay.harness import Hendelseslogg, Replay, logg_fra_timesenergi, pollplan
 
 START = datetime(2026, 6, 15, 10, tzinfo=OSLO)
 TIME_12 = datetime(2026, 6, 15, 12, tzinfo=OSLO)
@@ -123,8 +123,8 @@ def _tell_lagringer(replay: Replay) -> list[datetime]:
     return lagringer
 
 
-def test_ny_prove_i_en_rute_med_prove_skriver_ikke_til_store(coord_module):
-    """Bare første godkjente prøve i en rute lagres, ikke hver poll etter.
+def test_samme_pris_i_samme_rute_skriver_ikke_til_store(coord_module):
+    """Gjentatte prøver med samme pris i en rute gir bare én lagring.
 
     Mellom 12:02 og 12:15 kommer det ingen energi og ingen ny rute, bare en ny
     prøve i ruten 12:00 hvert minutt. Første poll i ruten 12:15 som er godkjent
@@ -226,5 +226,97 @@ def test_forrige_pris_kan_vises_men_fyller_ikke_en_time_uten_pris(coord_module):
         replay.kjor(pollplan(ny_time, SLUTT))
         assert replay.coord._bok.intervall(TIME_12).nok_per_kwh_eks_mva is None
         assert replay.data["kwh_uten_pris"] == pytest.approx(4)
+    finally:
+        replay.lukk()
+
+
+@pytest.mark.parametrize("timer", [24, 25, 26, 36])
+@pytest.mark.parametrize("delvis", [False, True])
+@pytest.mark.parametrize("omstart", [False, True])
+def test_priser_i_forrige_maaned(coord_module, timer, delvis, omstart):
+    start = datetime(2026, 6, 30, 12, tzinfo=OSLO)
+    slutt = start + timedelta(hours=timer)
+    logg = Hendelseslogg()
+    logg.mal(start, 1000)
+    if delvis:
+        logg.mal(start + timedelta(minutes=30), 1000.5)
+    logg.mal(slutt, 1000 + timer)
+    for n in range(timer * 4):
+        logg.pris(start + timedelta(minutes=n * 15), 1.2)
+    logg.sorter()
+    replay = Replay(coord_module, logg, entry_kwargs={"har_norgespris": True})
+    replay.start(start)
+    try:
+        replay.kjor(pollplan(start, slutt - timedelta(minutes=1), intervall_sekunder=300))
+        if omstart:
+            replay.omstart_uten_lagring(slutt)
+        replay.poll(slutt)
+        data = replay.data
+        juni = data["previous_month_datakvalitet"]
+        assert data["previous_month_consumption_total_kwh"] == 12
+        assert juni["bokforte_intervaller"] == 12
+        assert data["monthly_consumption_total_kwh"] == timer - 12
+        assert data["monthly_norgespris_compensation_kr"] == -(timer - 12)
+        assert data["kwh_uten_pris"] == 0
+        # Siste lagring er i timen før avlesningen. I tillegg til den
+        # bevares 24 timer bakover og alltid en delvis bokført første time.
+        uten = max(0, timer - 25 - int(delvis)) if omstart else 0
+        assert juni["kwh_uten_pris"] == uten
+        assert data["previous_month_norgespris_compensation_kr"] == -(12 - uten)
+    finally:
+        replay.lukk()
+
+
+@pytest.mark.parametrize("omstart", [False, True])
+def test_korrigert_siste_kvarter_overlever_stroembrudd(coord_module, omstart):
+    slutt = START + timedelta(hours=1)
+    logg = Hendelseslogg()
+    logg.mal(START, 1000)
+    logg.mal(slutt, 1004)
+    logg.pris(START, 1.0)
+    rettet = START + timedelta(minutes=54)
+    logg.pris(rettet, 5.0)
+    logg.sorter()
+    replay = Replay(coord_module, logg, entry_kwargs={"har_norgespris": True})
+    replay.start(START)
+    try:
+        replay.kjor(pollplan(START, rettet))
+        lagringer = _tell_lagringer(replay)
+        replay.kjor(pollplan(rettet, slutt))
+        if omstart:
+            replay.omstart_uten_lagring(slutt)
+        replay.poll(slutt)
+        assert replay.data["kwh_uten_pris"] == 0
+        assert replay.data["monthly_norgespris_compensation_kr"] == -8
+        assert [tid for tid in lagringer if tid < slutt] == [rettet]
+    finally:
+        replay.lukk()
+
+
+@pytest.mark.parametrize("eldre_fil", [False, True])
+def test_manglende_timegrunnlag_ved_avtalebytte_gir_ukjente_belop(coord_module, eldre_fil):
+    replay = Replay(coord_module, _logg(), entry_kwargs={"har_norgespris": False})
+    replay.start(START)
+    try:
+        replay.kjor(pollplan(START, OMSTART))
+        (lagret,) = replay.disk.values()
+        assert replay.data["monthly_stromstotte_kr"] > 0
+        if eldre_fil:
+            del lagret["avtalegrunnlag"]
+        else:
+            lagret["avtalegrunnlag"]["2026-06"]["timer"] = []
+            lagret["avtalegrunnlag"]["2026-06"]["avvik"] = {}
+        replay.entry_kwargs["har_norgespris"] = True
+        replay.omstart_uten_lagring(OMSTART)
+        replay.poll(OMSTART)
+        for felt in (
+            "monthly_stromstotte_kr",
+            "monthly_norgespris_compensation_kr",
+            "monthly_norgespris_diff_kr",
+            "monthly_accumulated_cost_strom_kr",
+            "monthly_cost_kr",
+        ):
+            assert replay.data[felt] is None
+        assert replay.data["monthly_consumption_total_kwh"] > 0
     finally:
         replay.lukk()

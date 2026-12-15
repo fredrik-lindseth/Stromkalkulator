@@ -1550,6 +1550,26 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 3512.50),
             (float("inf"), 6750),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:kenett@c794b712818139d8592a4ab8687f966fd77acc03",
+                "energiledd_dag_eks_mva": 0.26,
+                "energiledd_natt_eks_mva": 0.15,
+                "kapasitetstrinn": [
+                    (5, 268.75),
+                    (10, 437.5),
+                    (15, 650),
+                    (20, 962.5),
+                    (25, 1162.5),
+                    (50, 2325),
+                    (75, 2962.5),
+                    (100, 3937.5),
+                    (float("inf"), 7487.5),
+                ],
+            },
+        ],
     },
     "klive": {
         "name": "Klive",

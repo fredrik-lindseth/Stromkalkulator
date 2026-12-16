@@ -38,14 +38,16 @@ When the grid company has a tariff that applies from a date, the Energiledd sens
 | Kapasitetstrinn                          | kr/mnd | Fixed monthly cost based on the average of the top-3 power days   |
 | Snitt toppforbruk                        | kW       | Average of the top-3, determines the tier                         |
 | Toppforbruk #1, #2, #3                   | kW       | The three highest power days this month                           |
-| Margin til neste trinn                   | kW       | How much more you can use before the next (more expensive) tier   |
+| Margin til neste trinn                   | kW       | Distance from the billing demand to the next tier threshold   |
 | Kapasitetsvarsel (binary_sensor)         | on/off   | On when the margin is below the threshold, for alerts/automations |
 | _(optional)_ Kapasitetstrinn (nummer)    | -        | The tier you're on (1, 2, 3, ...)                                 |
 | _(optional)_ Kapasitetstrinn (intervall) | -        | The kW range for your tier (e.g. "2-5 kW")                        |
 
 Toppforbruk #1-3 have the attributes `dato` (YYYY-MM-DD) and `time` (0-23).
 
-**Margin til neste trinn** is the distance from the average of the month's three highest daily peaks to the next tier limit, not how much more the current hour can take.
+**Margin til neste trinn** measures the distance from billing demand to the next tier. It does not measure spare capacity in the current hour. Both `naavarende_trinn_pris` and `neste_trinn_pris` use today's tariff, even if the tariff changed during the month.
+
+**Kapasitetsvarsel** exposes `margin_kw`, `fastledd_metode` and `trinnforskjell_kr_mnd`. The last attribute is the next tier's monthly rate minus the current rate in NOK. It is null when no next tier is known.
 
 ### Electricity price
 
@@ -119,6 +121,8 @@ Attributes on "Månedlig forbruk totalt": `dag_kwh`, `natt_kwh`, `dag_pct`, `nat
 | _(optional)_ Månedlig avgifter       | NOK  | Booked consumption tax + Enova levy incl. VAT                      |
 | _(optional)_ Månedlig strømstøtte    | NOK  | Booked subsidy this month                                          |
 | _(optional)_ Akkumulert strømkostnad | NOK  | For the Energy Dashboard with correct monthly totals               |
+
+**Norgespris besparelse** is positive when your chosen scheme cost less. The attributes `kwh_uten_pris` and `kwh_delvis_pris` show consumption in intervals with missing and partial spot price coverage respectively.
 
 Attributes on "Akkumulert strømkostnad": `strompris_kr`, `energiledd_kr`, `kapasitetsledd_kr`, `total_kwh`.
 

@@ -515,7 +515,7 @@ class MarginNesteTrinnSensor(NettleieBaseSensor):
         """Return extra attributes."""
         if self.coordinator.data:
             return {
-                "naavarende_trinn_pris": self.coordinator.data.get("kapasitetsledd"),
+                "naavarende_trinn_pris": self.coordinator.data.get("naavarende_trinn_pris"),
                 "neste_trinn_pris": self.coordinator.data.get("neste_trinn_pris"),
             }
         return None
@@ -1483,7 +1483,7 @@ class MaanedligStromstotteSensor(MaanedligBaseSensor):
     @property
     def native_value(self) -> float | None:
         """Støtten bokføringen har ført så langt i måneden."""
-        if self.coordinator.data:
+        if self.coordinator.data and self.coordinator.data.get("monthly_stromstotte_kr", 0) is not None:
             return round(_tall(self.coordinator.data, "monthly_stromstotte_kr"), 2)
         return None
 
@@ -1525,7 +1525,11 @@ class MaanedligTotalSensor(MaanedligBaseSensor):
         systematisk for lav, og et tall som ser ut som en total skal ikke mangle
         en av de to store postene.
         """
-        if self.coordinator.data and not self._fastledd_ukjent():
+        if (
+            self.coordinator.data
+            and not self._fastledd_ukjent()
+            and self.coordinator.data.get("monthly_stromstotte_kr", 0) is not None
+        ):
             return round(
                 _bokfort_nettleie(self.coordinator.data)
                 - _tall(self.coordinator.data, "monthly_stromstotte_kr"),
@@ -1537,7 +1541,7 @@ class MaanedligTotalSensor(MaanedligBaseSensor):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Return cost breakdown."""
         data = self.coordinator.data
-        if not data:
+        if not data or data.get("monthly_stromstotte_kr", 0) is None:
             return None
         dag_kwh = _tall(data, "monthly_consumption_dag_kwh")
         natt_kwh = _tall(data, "monthly_consumption_natt_kwh")
@@ -1584,6 +1588,8 @@ class MaanedligNorgesprisDifferanseSensor(MaanedligBaseSensor):
             return {
                 "sammenligner_med": "alternativet i hvert avregnet tidsintervall",
                 "positiv_betyr": "du sparte med avtalen som gjaldt for forbruket",
+                "kwh_uten_pris": self.coordinator.data.get("kwh_uten_pris"),
+                "kwh_delvis_pris": self.coordinator.data.get("kwh_delvis_pris"),
                 **self._norgespris_datadekning(),
             }
         return None
@@ -1710,16 +1716,23 @@ class EstimertMaanedskostnadSensor(MaanedligBaseSensor):
         if not data or self._fastledd_ukjent():
             return None
 
-        now = dt_util.now()
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=OSLO)
+        return estimert_maanedskostnad(data)
 
-        # Energileddet i bokføringen inkluderer allerede forbruksavgift + enova.
-        variabel_kr = _tall(data, "monthly_accumulated_cost_energiledd_kr") - _tall(
-            data, "monthly_stromstotte_kr"
-        )
-        estimert_variabel = variabel_kr / andel_for_maanedsestimat(now)
-        return round(estimert_variabel + _tall(data, "kapasitetsledd"), 0)
+
+def estimert_maanedskostnad(data: dict[str, Any]) -> float | None:
+    """Bruk tidspunktet beløpene ble bokført på, også over et månedsskifte."""
+    if data.get("fastledd_ukjent") or data.get("monthly_stromstotte_kr", 0) is None:
+        return None
+    now = data.get("avregning_grunnlag", {}).get("oppdatert") or dt_util.now()
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=OSLO)
+
+    # Energileddet i bokføringen inkluderer allerede forbruksavgift + enova.
+    variabel_kr = _tall(data, "monthly_accumulated_cost_energiledd_kr") - _tall(
+        data, "monthly_stromstotte_kr"
+    )
+    estimert_variabel = variabel_kr / andel_for_maanedsestimat(now)
+    return round(estimert_variabel + _tall(data, "kapasitetsledd"), 0)
 
 
 # =============================================================================
@@ -1863,6 +1876,8 @@ class ForrigeMaanedNettleieSensor(ForrigeMaanedBaseSensor):
         # kapasitetsleddet eller å gjette med sats * kWh.
         if data.get("previous_month_name") and not data.get("previous_month_bokforte_kroner", False):
             return None
+        if data.get("previous_month_stromstotte_kr") is None:
+            return None
         return round(
             _tall(data, "previous_month_energiledd_dag_kr")
             + _tall(data, "previous_month_energiledd_natt_kr")
@@ -1885,12 +1900,13 @@ class ForrigeMaanedNettleieSensor(ForrigeMaanedBaseSensor):
             }
         if data.get("previous_month_name") and not data.get("previous_month_bokforte_kroner", False):
             return {"maaned": data.get("previous_month_name"), "bokforte_kroner": False}
+        stotte = data.get("previous_month_stromstotte_kr")
         return {
             "maaned": data.get("previous_month_name"),
             "energiledd_dag_kr": round(_tall(data, "previous_month_energiledd_dag_kr"), 2),
             "energiledd_natt_kr": round(_tall(data, "previous_month_energiledd_natt_kr"), 2),
             "avgifter_kr": round(_tall(data, "previous_month_avgifter_kr"), 2),
-            "stromstotte_kr": round(_tall(data, "previous_month_stromstotte_kr"), 2),
+            "stromstotte_kr": round(stotte, 2) if stotte is not None else None,
             "kapasitetsledd_kr": data.get("previous_month_kapasitetsledd", 0),
             "kapasitetstrinn": data.get("previous_month_kapasitetstrinn", ""),
             "snitt_topp_3_kw": data.get("previous_month_avg_top_3_kw", 0.0),

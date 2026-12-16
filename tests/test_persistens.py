@@ -975,6 +975,7 @@ class TestSaveDataStructure:
             "previous_month_satser",
             "previous_month_datakvalitet",
             "daily_cost",
+            "daily_avtale_ukjent",
             "current_date",
             "current_hour_energy",
             "current_hour",
@@ -991,6 +992,7 @@ class TestSaveDataStructure:
             "monthly_uten_norgespris_sats",
             "previous_month_uten_norgespris_sats",
             "norgespris_januargrunnlag",
+            "avtalegrunnlag",
             "monthly_stromstotte",
             "monthly_energiledd_dag",
             "monthly_energiledd_natt",
@@ -1009,6 +1011,7 @@ class TestSaveDataStructure:
             # løfter den til 3.
             "aktiv_maned",
             "ufullstendig",
+            "sluttmaaling",
             "avvist_kwh",
             "sist_observert",
             "pris",

@@ -619,9 +619,11 @@ class _Rapport:
                 tekst = INGEN_MAALINGER_KR
             elif self.data.get("previous_month_bokforte_kroner", False) is not True:
                 tekst = UKJENTE_KRONER
-            else:
+            elif isinstance(stotte, int | float):
                 # Fakturaen trekker støtten fra, så den står med minus.
-                tekst = _tall(-float(stotte) if isinstance(stotte, int | float) else 0.0, 2)
+                tekst = _tall(-float(stotte), 2)
+            else:
+                tekst = "ukjent: avtalegrunnlaget kan ikke bekreftes"
             rader.append(f"| Strømstøtte{self._prisforbehold()} | {tekst} | | |")
         if self.har_norgespris:
             komp = self.data.get("previous_month_norgespris_compensation_kr")
@@ -672,9 +674,7 @@ class _Rapport:
         rader: list[str] = []
         if kvalitet:
             ufullstendig = (
-                "ja, måneden krysset en oppgradering og mangler timehistorikk"
-                if kvalitet["avregning_ufullstendig"]
-                else "nei"
+                "ja, det mangler sammenhengende måledata" if kvalitet["avregning_ufullstendig"] else "nei"
             )
             rader = [
                 "| Kontroll | Verdi |",
@@ -685,6 +685,8 @@ class _Rapport:
                 f"| Avvist kWh (sprang, målerbytte, duplikat) | {_tall(float(kvalitet['avvist_kwh']), 3)} |",
                 f"| Ufullstendig avregning | {ufullstendig} |",
             ]
+            if not self.ingen_maalinger and kvalitet.get("sluttmaaling") is False:
+                rader.append("| Sluttmåling | Foreløpige beløp. Måleren har ennå ikke dekket hele måneden. |")
         uten_sats = self.data.get("previous_month_kwh_uten_norgespris_sats")
         if self.har_norgespris and isinstance(uten_sats, int | float) and uten_sats > 0:
             rader.append(f"| kWh uten vedtatt Norgespris-sats | {_tall(float(uten_sats), 3)} |")

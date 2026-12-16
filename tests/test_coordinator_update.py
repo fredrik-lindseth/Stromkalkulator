@@ -937,6 +937,7 @@ class TestKapasitetVarselHighestTier:
         assert result["kapasitetstrinn_nummer"] == 10
         assert result["kapasitet_varsel"] is False
         assert result["margin_neste_trinn_kw"] == 0.0
+        assert result["trinnforskjell_kr_mnd"] is None
 
 
 class TestHelgSomNatt:

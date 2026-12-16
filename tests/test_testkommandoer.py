@@ -505,10 +505,35 @@ def test_delene_og_sammenslaaingen_bruker_samme_pinnede_verktoy() -> None:
         assert just["with"]["just-version"] == "${{ env.JUST_VERSION }}", jobb
 
 
+def test_codecov_faar_samlet_dekning_fra_unit_og_begge_ha_maal() -> None:
+    jobber = yaml.safe_load(_les(CI))["jobs"]
+    ha = jobber["test-ha"]
+    steg = _just_steg(ha, "test-ha")
+    assert "--cov=custom_components/stromkalkulator" in steg["run"]
+    assert not steg.get("continue-on-error")
+    assert ha["env"]["COVERAGE_FILE"] == "dist/coverage-parts/coverage.ha-${{ matrix.target }}"
+    (arkiv,) = [s for s in ha["steps"] if "upload-artifact@" in s.get("uses", "")]
+    assert arkiv["with"]["path"] == "${{ env.COVERAGE_FILE }}"
+    assert arkiv["with"]["name"] == "coverage-part-ha-${{ matrix.target }}-${{ github.sha }}"
+    assert arkiv["continue-on-error"]
+
+    samle = jobber["test-unit"]
+    (hent,) = [s for s in samle["steps"] if s.get("with", {}).get("pattern", "").startswith("coverage-")]
+    assert hent["with"]["pattern"] == "coverage-part-*-${{ github.sha }}"
+    assert hent["with"]["merge-multiple"] is True
+    flett = _just_steg(samle, "test-coverage-merge")
+    for mal in HA_TARGETS:
+        assert f"ha-{mal}" in flett["run"]
+    (send,) = [s for s in samle["steps"] if "codecov/codecov-action@" in s.get("uses", "")]
+    assert send["if"] == f"steps.{flett['id']}.outcome == 'success'"
+    assert send["with"]["files"] == "./coverage.xml"
+    assert all(s["continue-on-error"] for s in (hent, flett, send))
+
+
 def test_ci_setter_delene_sammen_til_ett_bevis_for_kandidaten() -> None:
     ci = yaml.safe_load(_les(CI))
     samle = ci["jobs"]["test-unit"]
-    assert set(samle["needs"]) == {"unit-plan", "unit-del"}
+    assert set(samle["needs"]) == {"unit-plan", "unit-del", "test-ha"}
     (hent,) = [
         step
         for step in samle["steps"]

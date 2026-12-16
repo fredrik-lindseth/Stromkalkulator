@@ -69,11 +69,10 @@ PRIS_SETTLE_SEKUNDER: Final[int] = 60
 #: Store-skjemaet denne serien skriver (D).
 SKJEMA_VERSJON: Final[int] = 3
 
-#: Hvor langt bakover `til_lagring` tar med intervaller og prisruter når den
-#: får vite hva klokken er. Det åpne intervallet pluss tre timer: nok til at en
-#: omstart med et kort gap foran seg gjenopptar med prisene sine, og lite nok
-#: til at lagringen er noen kilobyte og ikke noen hundre.
+#: Normalt lagres den åpne timen og de tre foregående. Ved forsinket
+#: tellerstand må også prisrutene som venter på forbruk overleve omstart.
 LAGRINGSVINDU: Final[timedelta] = timedelta(hours=3)
+MAKS_PRISVINDU: Final[timedelta] = timedelta(days=1)
 
 #: Flyttallsslakken i bevaringsinvarianten (C2.1).
 BEVARING_SLAKK_KWH: Final[float] = 1e-9
@@ -467,6 +466,8 @@ class AvregnetIntervall:
     kvalitet: Intervallkvalitet
     apen: bool
     energikvalitet: Energikvalitet = Energikvalitet.MALT
+    observert_fra: datetime | None = None
+    observert_til: datetime | None = None
 
     @property
     def nok_per_kwh_eks_mva(self) -> float | None:
@@ -504,6 +505,7 @@ class Manedssum:
     #: fjerner flagget i det den arkiverer, og da er summen det eneste som
     #: fortsatt vet at måneden manglet intervallhistorikk.
     ufullstendig: bool = False
+    sluttmaaling: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -521,6 +523,7 @@ class Bokforing:
     arkiverte_maneder: tuple[str, ...] = ()
     #: Hvor langt telleren falt da en målerreset ble bekreftet (C1). 0 ellers.
     tellerfall_kwh: float = 0.0
+    vindu_fra: datetime | None = None
 
     @property
     def ble_bokfort(self) -> bool:
@@ -592,9 +595,10 @@ class Prisadapter:
             self._ruter[start] = _Ruteprove(polltid, verdi)
         return start
 
-    def har_prove(self, rutestart: datetime) -> bool:
-        """Om prisruten som starter her alt har en godkjent prøve."""
-        return krev_aware(rutestart, "rutestart") in self._ruter
+    def rutepris(self, rutestart: datetime) -> float | None:
+        """Godkjent pris for ruten, også når prisen er null."""
+        prove = self._ruter.get(krev_aware(rutestart, "rutestart"))
+        return prove.verdi if prove is not None else None
 
     def ruter_i(self, start_utc: datetime) -> dict[datetime, float]:
         """Rutene med godkjent prøve i avregningsintervallet som starter her.
@@ -647,7 +651,9 @@ class Prisadapter:
         skille = krev_aware(grense, "grense")
         self._ruter = {start: prove for start, prove in self._ruter.items() if start >= skille}
 
-    def til_lagring(self, fra: datetime | None = None) -> dict[str, Any]:
+    def til_lagring(
+        self, fra: datetime | None = None, *, ekstra_time: datetime | None = None
+    ) -> dict[str, Any]:
         """Adapteren på Store-form, eventuelt bare rutene fra `fra` og utover.
 
         Prisen på et lukket intervall står fast (C6), så rutene bak vinduet
@@ -661,7 +667,13 @@ class Prisadapter:
             "revisjon": str(self.revisjon),
             "ruter": [
                 {"rutestart": start.isoformat(), "polltid": prove.polltid.isoformat(), "verdi": prove.verdi}
-                for start, prove in sorted(par for par in self._ruter.items() if fra is None or par[0] >= fra)
+                for start, prove in sorted(
+                    (tid, verdi)
+                    for tid, verdi in self._ruter.items()
+                    if fra is None
+                    or tid >= fra
+                    or (ekstra_time is not None and ekstra_time <= tid < ekstra_time + AVREGNINGSINTERVALL)
+                )
             ],
         }
 
@@ -697,6 +709,8 @@ class _Post:
 
     kwh: float = 0.0
     energikvalitet: Energikvalitet = Energikvalitet.MALT
+    observert_fra: datetime | None = None
+    observert_til: datetime | None = None
 
 
 class Avregningsbok:
@@ -736,8 +750,8 @@ class Avregningsbok:
         # Ferdig bygde intervaller, alltid med `apen = False`. Coordinatoren
         # spør om månedens status ved hver poll, og uten denne ville hver poll
         # bygget hele måneden på nytt. Oppføringen kastes når intervallet får
-        # mer energi eller en ny prisprøve, altså av de to tingene som kan
-        # endre den.
+        # mer energi eller en ny prisprøve. Et målehull endrer kvaliteten
+        # for hele måneden og tømmer derfor hele cachen.
         self._bygget: dict[datetime, AvregnetIntervall] = {}
         #: Startene i `_poster`, sortert. Kastes når et nytt intervall kommer
         #: til, ikke når et kjent får mer energi.
@@ -755,8 +769,7 @@ class Avregningsbok:
         self._ferdige_intervaller = 0
         self._sist_observert: Avlesning | None = None
         #: En tellerstand under baselinen som venter på bekreftelse (C1).
-        #: Lagres ikke: baselinen står urørt mens fallet venter, så en omstart
-        #: ser bare det samme fallet én gang til.
+        #: Lagres ved siden av baselinen så neste økning kan bekrefte fallet.
         self._fall: Avlesning | None = None
         #: Sist telleren faktisk økte. Spranggrensen måler snitteffekten herfra,
         #: ikke fra forrige observasjon: en gjenopprettet tilstand etter omstart
@@ -766,6 +779,7 @@ class Avregningsbok:
         self._aktiv_maned: str | None = None
         self._arkiv: dict[str, Manedssum] = {}
         self._avvist_kwh: float = 0.0
+        self._sluttmaaling = False
 
     # -- tilstand ----------------------------------------------------------
 
@@ -773,6 +787,11 @@ class Avregningsbok:
     def sist_observert(self) -> Avlesning | None:
         """Siste behandlede avlesning. Baseline for neste delta (C5)."""
         return self._sist_observert
+
+    @property
+    def ventende_fall(self) -> Avlesning | None:
+        """En lav stand som fortsatt kan vise seg å være et sensorhikk."""
+        return self._fall
 
     @property
     def aktiv_maned(self) -> str | None:
@@ -803,26 +822,30 @@ class Avregningsbok:
         self._fall = None
         self._sist_okning = None
 
+    def _merk_ufullstendig(self) -> None:
+        """Også tidligere bygde intervaller viser månedens målekvalitet."""
+        if not self.ufullstendig:
+            self.ufullstendig = True
+            self._bygget.clear()
+
     # -- pris --------------------------------------------------------------
 
     def registrer_prisprove(self, avlest_kl: datetime, verdi: float) -> bool:
         """Send en prisprøve videre til adapteren (A2.1).
 
-        Svarer True når prøven ga en prisrute sin første godkjente prøve. Det
-        er da boken har fått noe nytt som må overleve en omstart. En senere
-        prøve i samme rute bytter bare verdien, og adapteren gjør det ved hver
-        poll, så å svare True da ville betydd en skriving i minuttet.
+        Svar True når den godkjente prisen er ny eller endret. Adapteren
+        oppdaterer også polltid ved lik pris, uten at beløpene endres.
         """
         rute = prisrutestart(krev_aware(avlest_kl, "avlest_kl"), self.pris.opplosning_minutter)
-        ny_rute = not self.pris.har_prove(rute)
+        forrige = self.pris.rutepris(rute)
         rutestart = self.pris.registrer(avlest_kl, verdi)
-        if rutestart is None:
+        if rutestart is None or self.pris.rutepris(rutestart) == forrige:
             return False
         berort = intervallstart(rutestart)
         self._bygget.pop(berort, None)
         if berort in self._poster:
             self._skitne.add(berort)
-        return ny_rute
+        return True
 
     # -- energi ------------------------------------------------------------
 
@@ -842,6 +865,14 @@ class Avregningsbok:
         forrige = self._sist_observert
         if forrige is None or forrige.source_identity != avlesning.source_identity:
             # Ny bok eller ny kilde: deltaet er 0 og baselinen flyttes (C5, K1).
+            # En startstand fra ny kilde dekker ikke gapet mellom målerne.
+            if (
+                forrige is not None
+                and forrige.observed_at < avlesning.observed_at
+                and self._aktiv_maned
+                and not self._sluttmaaling
+            ):
+                self._merk_ufullstendig()
             self._flytt_baseline(avlesning)
             return Bokforing(Utfall.BASELINE)
 
@@ -873,6 +904,10 @@ class Avregningsbok:
         if forrige is None or forrige.source_identity != avlesning.source_identity:
             return None
         if avlesning.er_estimert:
+            # Ikke del et ugyldig vindu i to kortere ved midnatt. Hele
+            # måleoppholdet må vurderes samlet, også ved månedsskifte.
+            if self._for_langt_vindu(forrige, avlesning):
+                return None
             return (forrige, avlesning.value_kwh) if avlesning.value_kwh >= 0 else None
         vindu_fra = self._sist_okning or forrige.observed_at
         if self._er_fall(forrige, avlesning):
@@ -927,6 +962,10 @@ class Avregningsbok:
             fall = self._fall
             assert fall is not None
             falt = forrige.value_kwh - fall.value_kwh
+            # Vi kjenner forbruket etter fallet, men mangler måling
+            # fra den gamle baselinen fram til den lave standen.
+            if self._aktiv_maned and not self._sluttmaaling:
+                self._merk_ufullstendig()
             self._flytt_baseline(fall)
             return replace(self._bokfor_teller(fall, avlesning, sprangsjekket), tellerfall_kwh=falt)
 
@@ -939,10 +978,33 @@ class Avregningsbok:
             # Baselinen flyttes her også. Uten det ville hver senere avlesning
             # også ligget over grensen, og boken stått stille for godt (C1).
             self._flytt_baseline(avlesning)
+            if self._aktiv_maned is None:
+                self._aktiv_maned = lokal_maned(forrige.observed_at)
             self._avvist_kwh += delta
             return Bokforing(Utfall.AVVIST_SPRANG, avvist_kwh=delta)
         self._sist_okning = avlesning.observed_at if delta > 0 else vindu_fra
         return self._fordel(forrige.observed_at, avlesning, delta)
+
+    def _for_langt_vindu(self, forrige: Avlesning, avlesning: Avlesning) -> bool:
+        timer = varighet_sekunder(forrige.observed_at, avlesning.observed_at) / 3600
+        return timer > self.maks_estimert_vindu_timer
+
+    def _merk_maalehull(self, fra: datetime, til: datetime) -> tuple[str, ...]:
+        """Merk hver berørt fakturamåned uten å opprette tomme forbrukstimer."""
+        arkivert = []
+        # Akkurat ved midnatt er det bare måneden før som mangler måling.
+        siste = lokal_maned(til - timedelta(microseconds=1))
+        maned = lokal_maned(fra)
+        while True:
+            if self._aktiv_maned is None:
+                self._aktiv_maned = maned
+            elif maned > self._aktiv_maned:
+                arkivert.append(self._arkiver(naa_maned=maned))
+            self._merk_ufullstendig()
+            if maned == siste:
+                return tuple(arkivert)
+            aar, mnd = map(int, maned.split("-"))
+            maned = f"{aar + 1:04d}-01" if mnd == 12 else f"{aar:04d}-{mnd + 1:02d}"
 
     def _bokfor_estimert(self, forrige: Avlesning, avlesning: Avlesning) -> Bokforing:
         """Den syntetiske stien: `value_kwh` er energien i vinduet, ikke en stand (B1).
@@ -950,13 +1012,13 @@ class Avregningsbok:
         Spranggrensen gjelder ikke her. Energien er effekt ganger vindu, og
         både effekten og vinduet er alt begrenset før de kommer hit.
         """
-        timer = varighet_sekunder(forrige.observed_at, avlesning.observed_at) / 3600
-        if timer > self.maks_estimert_vindu_timer:
+        if self._for_langt_vindu(forrige, avlesning):
             # Antakelsen om konstant effekt gjennom vinduet holder ikke. Energien
             # forkastes framfor å gjettes, og intervallene i gapet får ingen
             # energi: de er «uten data», ikke null forbruk (B1, C4).
+            arkivert = self._merk_maalehull(forrige.observed_at, avlesning.observed_at)
             self._flytt_baseline(avlesning)
-            return Bokforing(Utfall.AVVIST_FOR_LANGT_VINDU)
+            return Bokforing(Utfall.AVVIST_FOR_LANGT_VINDU, arkiverte_maneder=arkivert)
         delta = avlesning.value_kwh
         if delta < 0:
             self._flytt_baseline(avlesning)
@@ -984,12 +1046,22 @@ class Avregningsbok:
                 avvist += kwh
                 continue
             if start not in self._poster:
-                self._poster[start] = _Post()
+                # En del av første time teller som en time med data, men
+                # kan ikke dokumentere forbruket fra månedens start.
+                if fra > start and start == _maanedsstart_utc(maned):
+                    self._merk_ufullstendig()
+                self._poster[start] = _Post(observert_fra=fra if fra > start else None)
                 self._sorterte = None
             post = self._poster[start]
             self._bygget.pop(start, None)
             self._skitne.add(start)
             post.kwh += kwh
+            slutt = start + AVREGNINGSINTERVALL
+            post.observert_til = avlesning.observed_at if avlesning.observed_at < slutt else None
+            # Bare en fordelt avlesning kan avslutte måneden. En ny
+            # startstand ved midnatt sier ingenting om forrige måler.
+            if post.observert_til is None and lokal_maned(slutt) != maned:
+                self._sluttmaaling = True
             if avlesning.er_estimert:
                 post.energikvalitet = Energikvalitet.ESTIMERT
             bokfort += kwh
@@ -1004,6 +1076,7 @@ class Avregningsbok:
             bokfort_kwh=bokfort,
             avvist_kwh=avvist,
             fordeling=landet,
+            vindu_fra=fra,
             arkiverte_maneder=tuple(arkivert),
         )
 
@@ -1021,6 +1094,7 @@ class Avregningsbok:
         self._sum_uten = self._sum_delvis = 0.0
         self._ferdige_intervaller = 0
         self._avvist_kwh = 0.0
+        self._sluttmaaling = False
         self._aktiv_maned = naa_maned
         self.ufullstendig = False  # flagget fjernes ved første månedsskifte (D)
         self.pris.glem_for(_maanedsstart_utc(naa_maned))
@@ -1044,6 +1118,17 @@ class Avregningsbok:
         grense = krev_aware(naa, "naa") if naa is not None else None
         return [self._bygg(start, self._poster[start], grense) for start in self._starter()]
 
+    def avgrens_oppsettstime(self, opprettet: datetime, siste: datetime) -> None:
+        """Gjenopprett det kjente målevinduet i en eldre, påbegynt oppsettstime."""
+        start = intervallstart(opprettet)
+        if not start <= opprettet < siste <= start + AVREGNINGSINTERVALL:
+            raise ValueError("Ugyldig oppsettstime")
+        post = self._poster[start]
+        post.observert_fra = opprettet
+        post.observert_til = siste if siste < start + AVREGNINGSINTERVALL else None
+        self._bygget.pop(start, None)
+        self._skitne.add(start)
+
     def intervall(self, start_utc: datetime, naa: datetime | None = None) -> AvregnetIntervall | None:
         """Ett intervall, eller `None` om det ikke finnes energi i det.
 
@@ -1059,8 +1144,7 @@ class Avregningsbok:
         """Bygg intervallet, eller hent det ferdige fra cachen.
 
         `apen` er det eneste som avhenger av klokken, og det avgjøres til
-        slutt. Alt annet er avgjort av intervallets egen start, energien og
-        prisrutene, og de tre kastes cachen på.
+        slutt. Cachen følger energi, prisruter og månedens målekvalitet.
         """
         lukket = self._bygget.get(start)
         if lukket is None:
@@ -1079,6 +1163,8 @@ class Avregningsbok:
                 kvalitet=kvalitet,
                 apen=False,
                 energikvalitet=post.energikvalitet,
+                observert_fra=post.observert_fra,
+                observert_til=post.observert_til,
             )
             self._bygget[start] = lukket
         if naa is not None and naa < lukket.slutt_utc:
@@ -1146,6 +1232,7 @@ class Avregningsbok:
             avvist_kwh=self._avvist_kwh,
             intervaller=self._ferdige_intervaller + len(self._poster),
             ufullstendig=self.ufullstendig,
+            sluttmaaling=self._sluttmaaling,
         )
 
     def _trekk_bidrag(self, start: datetime) -> None:
@@ -1212,12 +1299,22 @@ class Avregningsbok:
 
     # -- persistens --------------------------------------------------------
 
+    def _lagre_fra(self, naa: datetime) -> datetime:
+        """Behold prisene som neste målerdelta kan trenge, også etter en omstart."""
+        grense = intervallstart(naa) - LAGRINGSVINDU
+        siste = self._sist_observert
+        if siste is None or siste.er_estimert or siste.observed_at >= grense:
+            return grense
+        # En del av den første timen kan allerede være bokført. Behold også
+        # posten, så neste avlesning bare legger til resten av timen.
+        return max(intervallstart(naa) - MAKS_PRISVINDU, intervallstart(siste.observed_at))
+
     def til_lagring(self, naa: datetime | None = None) -> dict[str, Any]:
         """Bokens del av Store-filen, skjema 3 (D).
 
         D krever de åpne intervallene og prisrutene deres. `naa` er klokken
         lagringen skjer på, og med den skrives bare vinduet som fortsatt kan
-        endre seg: det åpne intervallet og timene rett før det.
+        endre seg, inkludert timene som venter på neste målerstand.
 
         Uten `naa` skrives hele den aktive måneden. Det er riktigere på papiret
         og umulig i drift: lagringen skjer ved hver poll, og en måned med
@@ -1225,9 +1322,18 @@ class Avregningsbok:
         SD-kort. Det som faller utenfor vinduet er ferdig avregnet, og summen
         av det ligger i månedsfeltene coordinatoren bærer.
         """
-        beholde = intervallstart(naa) - LAGRINGSVINDU if naa is not None else None
+        beholde = self._lagre_fra(naa) if naa is not None else None
         starter = self._starter()
         beholdte = starter if beholde is None else starter[bisect_left(starter, beholde) :]
+        # Ved langvarig stillstand beholdes i tillegg bare en eventuell
+        # påbegynt måletime. Prisene må følge posten for at omstart ikke
+        # skal endre den delen av timen som allerede er bokført.
+        ekstra = None
+        if beholde is not None and self._sist_observert and not self._sist_observert.er_estimert:
+            start = intervallstart(self._sist_observert.observed_at)
+            if start < beholde and start in self._poster:
+                ekstra = start
+                beholdte = [start, *beholdte]
         sum_ = self.maanedssum()
         ferdige: dict[str, float | int] = {
             "kwh_total": sum_.kwh_total,
@@ -1252,14 +1358,19 @@ class Avregningsbok:
             "aktiv_maned": self._aktiv_maned,
             "ufullstendig": self.ufullstendig,
             "avvist_kwh": self._avvist_kwh,
+            "sluttmaaling": self._sluttmaaling,
             "ferdige_sum": ferdige,
+            **({"ventende_fall": self._fall.til_lagring()} if self._fall else {}),
             "sist_observert": self._sist_observert.til_lagring() if self._sist_observert else None,
-            "pris": self.pris.til_lagring(fra=beholde),
+            **({"sist_okning": self._sist_okning.isoformat()} if self._sist_okning else {}),
+            "pris": self.pris.til_lagring(fra=beholde, ekstra_time=ekstra),
             "intervaller": [
                 {
                     "start_utc": start.isoformat(),
                     "kwh": self._poster[start].kwh,
                     "energikvalitet": str(self._poster[start].energikvalitet),
+                    **({"fra": fra.isoformat()} if (fra := self._poster[start].observert_fra) else {}),
+                    **({"til": til.isoformat()} if (til := self._poster[start].observert_til) else {}),
                 }
                 for start in beholdte
             ],
@@ -1273,6 +1384,7 @@ class Avregningsbok:
                     "avvist_kwh": sum_.avvist_kwh,
                     "intervaller": sum_.intervaller,
                     "ufullstendig": sum_.ufullstendig,
+                    "sluttmaaling": sum_.sluttmaaling,
                 }
                 for maned, sum_ in sorted(self._arkiv.items())
             },
@@ -1290,6 +1402,7 @@ class Avregningsbok:
         migrert = migrer_lagring(raa)
         bok = cls(**kwargs)
         bok.ufullstendig = bool(migrert["ufullstendig"])
+        bok._sluttmaaling = migrert["sluttmaaling"]
         bok._aktiv_maned = migrert["aktiv_maned"]
         bok._avvist_kwh = float(migrert["avvist_kwh"])
         ferdige = migrert["ferdige_sum"]
@@ -1300,11 +1413,45 @@ class Avregningsbok:
         bok._sum_delvis = float(ferdige.get("kwh_delvis_pris", 0.0))
         bok._ferdige_intervaller = int(ferdige.get("intervaller", 0))
         if migrert["sist_observert"]:
-            bok._sist_observert = Avlesning.fra_lagring(migrert["sist_observert"])
+            siste = bok._sist_observert = Avlesning.fra_lagring(migrert["sist_observert"])
+            if (tid := migrert.get("sist_okning")) is not None and not siste.er_estimert:
+                try:
+                    okning = krev_aware(datetime.fromisoformat(tid))
+                    if okning > siste.observed_at:
+                        raise ValueError("Økning etter siste avlesning")
+                    bok._sist_okning = okning
+                except (ValueError, TypeError, OverflowError):
+                    bok.ufullstendig = True
+            if migrert.get("ventende_fall") is not None:
+                try:
+                    fall = Avlesning.fra_lagring(migrert["ventende_fall"])
+                    if (
+                        fall.source_identity != siste.source_identity
+                        or fall.observed_at <= siste.observed_at
+                        or fall.kvalitet != Energikvalitet.MALT
+                        or fall.value_kwh < 0
+                        or not bok._er_fall(siste, fall)
+                    ):
+                        raise ValueError("Ugyldig tellerfall")
+                    bok._fall = fall
+                except (ValueError, KeyError, TypeError, OverflowError, AttributeError):
+                    bok.ufullstendig = True
         if migrert["pris"] and kwargs.get("prisadapter") is None:
             bok.pris = Prisadapter.fra_lagring(migrert["pris"])
         for rad in migrert["intervaller"]:
-            bok._poster[datetime.fromisoformat(str(rad["start_utc"]))] = _Post(
+            start = datetime.fromisoformat(str(rad["start_utc"]))
+            fra = datetime.fromisoformat(rad["fra"]) if rad.get("fra") else None
+            til = datetime.fromisoformat(rad["til"]) if rad.get("til") else None
+            if (
+                not start
+                <= (fra or start)
+                < (til or start + AVREGNINGSINTERVALL)
+                <= start + AVREGNINGSINTERVALL
+            ):
+                raise ValueError("Ugyldig målevindu")
+            bok._poster[start] = _Post(
+                observert_fra=fra,
+                observert_til=til,
                 kwh=float(rad["kwh"]),
                 energikvalitet=Energikvalitet(rad.get("energikvalitet", Energikvalitet.MALT)),
             )
@@ -1321,6 +1468,7 @@ class Avregningsbok:
                 intervaller=int(sum_["intervaller"]),
                 # Additivt felt: et arkiv fra før det fantes, var ikke merket.
                 ufullstendig=sum_.get("ufullstendig") is True,
+                sluttmaaling=sum_.get("sluttmaaling") is True,
             )
         return bok
 
@@ -1338,9 +1486,12 @@ def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
         "skjema_versjon",
         "aktiv_maned",
         "ufullstendig",
+        "sluttmaaling",
         "avvist_kwh",
         "ferdige_sum",
         "sist_observert",
+        "sist_okning",
+        "ventende_fall",
         "pris",
         "intervaller",
         "arkiv",
@@ -1350,6 +1501,7 @@ def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
         "skjema_versjon": SKJEMA_VERSJON,
         "aktiv_maned": None,
         "ufullstendig": True,
+        "sluttmaaling": False,
         "avvist_kwh": 0.0,
         "ferdige_sum": {},
         "sist_observert": None,
@@ -1373,9 +1525,12 @@ def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
         "skjema_versjon": versjon,
         "aktiv_maned": raa.get("aktiv_maned"),
         "ufullstendig": bool(raa.get("ufullstendig", False)),
+        "sluttmaaling": raa.get("sluttmaaling") is True,
         "avvist_kwh": float(raa.get("avvist_kwh", 0.0)),
         "ferdige_sum": dict(raa.get("ferdige_sum", {})),
         "sist_observert": raa.get("sist_observert"),
+        "sist_okning": raa.get("sist_okning"),
+        "ventende_fall": raa.get("ventende_fall"),
         "pris": raa.get("pris"),
         "intervaller": list(raa.get("intervaller", [])),
         "arkiv": dict(raa.get("arkiv", {})),

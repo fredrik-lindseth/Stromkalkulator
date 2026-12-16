@@ -125,6 +125,8 @@ class KapasitetVarselBinarySensor(StromkalkulatorBinarySensor):
         if self.coordinator.data:
             return {
                 "margin_kw": self.coordinator.data.get("margin_neste_trinn_kw"),
+                "fastledd_metode": self.coordinator.data.get("fastledd_metode"),
+                "trinnforskjell_kr_mnd": self.coordinator.data.get("trinnforskjell_kr_mnd"),
             }
         return None
 

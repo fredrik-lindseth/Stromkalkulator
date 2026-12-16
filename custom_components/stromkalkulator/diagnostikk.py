@@ -268,6 +268,8 @@ BEREGNING_UTELATT: dict[str, str] = {
     # katalogdata for visning og sier ingenting om denne oppdateringen.
     "tariff_gjelder_fra": "står som gyldig_fra i tarifforigin",
     "neste_tariff": "katalogdata for visning, ikke en del av beregningen",
+    "naavarende_trinn_pris": "dagens trinnsats for visning, månedens beløp står i kapasitetsledd",
+    "trinnforskjell_kr_mnd": "prisforskjell for kapasitetsvarselet, inngår ikke i fakturabeløpet",
     # Segmentene forklarer et fastledd som ble delt på to tariffer i måneden.
     # Beløpet står som previous_month_kapasitetsledd, og delingen vises i
     # fakturarapporten.
@@ -284,6 +286,8 @@ BEREGNING_UTELATT: dict[str, str] = {
     "avregning_kilde": "aliaseres i avregningsseksjonen, som baselinen",
     "avregning_siste_intervall": "står i avregningsseksjonen",
     "avregning_apne_intervaller": "står i avregningsseksjonen",
+    "spotpris_alder_minutter": "alder på siste kjente visningspris i panelet",
+    "bokforte_timer": "antall avsluttede timer med data i panelet, inngår ikke i fakturabeløpet",
     "avregning_avvist_kwh": "står i avregningsseksjonen",
     "kwh_uten_pris": "står i avregningsseksjonen",
     "kwh_delvis_pris": "står i avregningsseksjonen",
@@ -484,6 +488,7 @@ NESTEDE_NOKLER: frozenset[str] = frozenset(
     }
     | {
         "timer_i_maaneden",
+        "sluttmaaling",
         "bokforte_intervaller",
         "kwh_uten_pris",
         "kwh_delvis_pris",

@@ -4,6 +4,8 @@ Docker-delen av E2E-testingen: offisielt HA-image med frontend,
 egen pålogging, templates og helpers som mates av eksisterende BKK-timeverdier.
 Hver kjøring får eget Compose-prosjekt, ledig loopback-port og midlertidig config.
 
+[Kom i gang med panelet og ferdige målinger](../docs/testlab.md).
+
 ## Kjør
 
 Krever Python 3.12+ og Docker med Compose. Docker må være startet på forhånd.
@@ -43,6 +45,8 @@ releasekandidat. Current-E2E er dermed obligatorisk i `release.yml` sin
 SHA-bundne port. Den kan også kjøres ved manuell dispatch. Jobben sjekker ut
 `github.sha`, og redigert evidens lastes opp som `ha-e2e-current-<SHA>`.
 Feil, kansellering, manglende eller hoppet over jobb stopper release.
+CI kjører også `node --test tests_e2e/panel.test.cjs` og setter `E2E_PANEL=1` for å prøve panelet i Chromium etter avspilling. Nettlesertesten krever Playwright med Chromium og oppretter et ekstra anlegg i den lokale laben. Den kontrollerer blant annet faner, anleggsbytte og fakturavisningen.
+
 Docker inngår ikke i pre-push eller vanlig lokal `just test`.
 `upgrade` og `vakthold` må kjøres særskilt. Bevar kandidat-SHA,
 exit-kode og scenario-trace som dokumentasjon på en fullført kjøring; et
@@ -114,9 +118,10 @@ HA-poll; dette er ikke verifisering av historisk spotavregning.
 ```bash
 python3 tests_e2e/run.py upgrade            # rundt 15 minutter
 python3 tests_e2e/run.py upgrade --fra v1.15.0
+python3 tests_e2e/run.py upgrade --fra v1.20.0
 ```
 
-Installerer den sluppet utgaven først, setter opp to anlegg gjennom dens egen
+Installerer den valgte utgaven først, setter opp to anlegg gjennom dens egen
 config-flow, kjører opp akkumulatorene, bytter integrasjonen mens containeren
 står stille, og starter igjen. Alt før byttet skjer i den gamle kodens hender,
 så lagringsfilen og config-entryene har formen den faktisk skrev. Det er
@@ -131,7 +136,7 @@ håndbygget etterligning av samme fil.
 | `test_baselinen_forkastes_en_gang` | Den kildeløse baselinen gjenopptas ikke og gir ikke falskt forbruk |
 | `test_fastleddet_er_et_periodebelop` | `monthly_cost_kr` er samme tall som akkumulert kostnad, og 8 kWh rører ikke fastleddet |
 | `test_statistikken_folger_skiftet` | Recorderens sum følger differansen, så skiftet blir ikke lest som en nullstilling |
-| `test_egendefinert_uten_fastledd` | Sju kapasitetsavhengige sensorer er Ukjent, resten har tall, og varselet forklarer |
+| `test_egendefinert_uten_fastledd` | Sju kapasitetsavhengige sensorer er Ukjent, resten har tall, og varselet forklarer hvorfor. Fra v1.17 skal kapasitetstallene også mangle før oppgraderingen. |
 | `test_satsvarsel_kun_ved_avvik` | Katalogsats og egendefinert får ikke satsvarselet |
 | `test_satsvarsel_etter_avvik` | En lagret sats som spriker får det, med begge satsene i teksten |
 

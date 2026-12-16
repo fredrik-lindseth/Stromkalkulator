@@ -246,6 +246,7 @@ class TestOvTrefase:
         coord._daily_max_power = {"2026-06-01": coord_module.DailyMaxEntry(kw=9.9, hour=8)}
         data = _run_update(coord_module, coord)
         assert data["kapasitet_varsel"] is False
+        assert data["trinnforskjell_kr_mnd"] is None
         assert data["margin_neste_trinn_kw"] == 0.0
 
 
@@ -362,6 +363,7 @@ class TestFemVektetAr:
         coord = self._coord(coord_module)
         data = _run_update(coord_module, coord)
         assert data["kapasitet_varsel"] is False
+        assert data["trinnforskjell_kr_mnd"] is None
         assert data["kapasitetstrinn_nummer"] is None
 
 

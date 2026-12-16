@@ -14,6 +14,10 @@ Eventuelle beregninger av kommende priser følger samme ansvarsområde: kostnads
 
 Offentlig dokumentasjon skal beskrive gjeldende oppførsel uten personlige arbeidsnotater eller intern oppgavesporing. Bevar kilder, kreditering, ekte URL-er og bokstavelig UI-tekst, og oppdater lenker ved flytting. Publisert CHANGELOG-historikk bevares. Dokumentasjonsvakten kjøres i hurtigtesten og CI. Private arbeidsnotater og intern oppgavesporing skal ikke inn i offentlige filer, tester eller commit-meldinger.
 
+## Ved kodegjennomgang og reproduksjon
+
+Start med [hurtigveiledningen for testlaben](docs/testlab.md). Bruk Docker-laben, de anonymiserte målingene og ferdige scenarioer før du lager egne testdata. For avtalebytte, midnatt og fakturakontroll finnes tester med styrt klokke. Docker spiller av forbruk med dagens klokke.
+
 ## Hovedfiler
 
 - `custom_components/stromkalkulator/`: integrasjonskode

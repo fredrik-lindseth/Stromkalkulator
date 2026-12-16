@@ -5,73 +5,109 @@
   </picture>
 </p>
 
-<p align="center">
-  <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS"></a>
-  <a href="https://github.com/fredrik-lindseth/Stromkalkulator/releases"><img src="https://img.shields.io/github/release/fredrik-lindseth/Stromkalkulator.svg" alt="GitHub release"></a>
-  <img src="https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=Installs&cacheSeconds=15600&url=https://analytics.home-assistant.io/custom_integrations.json&query=$.stromkalkulator.total" alt="Installs">
-  <a href="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/ci.yml"><img src="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml"><img src="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml/badge.svg" alt="HACS Validation"></a>
-  <a href="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml"><img src="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml/badge.svg" alt="Hassfest"></a>
-  <a href="https://codecov.io/gh/fredrik-lindseth/Stromkalkulator"><img src="https://codecov.io/gh/fredrik-lindseth/Stromkalkulator/graph/badge.svg" alt="codecov"></a>
-  <a href="SECURITY.md"><img src="https://slsa.dev/images/gh-badge-level1.svg" alt="SLSA 1"></a>
-</p>
+[![Home Assistant Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
+[![GitHub release](https://img.shields.io/github/release/fredrik-lindseth/Stromkalkulator.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/releases)
+![Installs](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=Installs&cacheSeconds=15600&url=https://analytics.home-assistant.io/custom_integrations.json&query=$.stromkalkulator.total)
+[![CI](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/ci.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/ci.yml)
+[![Package validation](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml)
+[![Hassfest](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml)
+[![codecov](https://codecov.io/gh/fredrik-lindseth/Stromkalkulator/graph/badge.svg)](https://codecov.io/gh/fredrik-lindseth/Stromkalkulator)
+[![SLSA 1](https://slsa.dev/images/gh-badge-level1.svg)](SECURITY.md)
 
 [English](README.en.md)
 
-Strømkalkulator viser hva nettleien koster i Home Assistant. Følg månedens forbruk og kostnader, sammenlign spotpris med strømstøtte mot Norgespris, og sjekk forrige måned mot nettleiefakturaen. Integrasjonen er laget for husholdninger med egen strømmåler. Strømleverandørens påslag og abonnement kommer i tillegg.
+**Hva koster én kWh akkurat nå, med nettleie og avgifter?**
+
+Spotprisen får du fra for eksempel Nord Pool. Strømkalkulator bruker tariffen til nettselskapet ditt og viser hva én kWh koster akkurat nå med nettleie, avgifter og eventuell strømstøtte eller Norgespris. Fastleddet vises separat. Påslag og abonnement hos strømleverandøren kommer i tillegg.
+
+Etter oppsett finner du **Strøm** i sidemenyen i Home Assistant. Se hva nettleien ligger an til å bli, hvilke timer som bestemmer fastleddet, og om nettleiefakturaen stemmer.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/strom/oversikt-dark.png">
+  <img src="images/strom/oversikt-light.png" alt="Strøm i Home Assistant med pris nå, dagens kostnad, sammenligning av strømstøtte og Norgespris, anslått nettleie og forrige måneds faktura">
+</picture>
+
+*I dette eksemplet utgjør nettleie og avgifter nesten en tredel av prisen per kWh. Tallene bygger på anonymiserte målinger fra juli 2026.*
 
 ## Kom i gang
 
-[![Åpne Strømkalkulator i HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fredrik-lindseth&repository=Stromkalkulator&category=integration)
+[![Åpne Strømkalkulator i Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fredrik-lindseth&repository=Stromkalkulator&category=integration)
 
-1. Åpne integrasjonen i HACS, velg **Download** og start Home Assistant på nytt. Ved manuell installasjon kopierer du `custom_components/stromkalkulator` til `/config/custom_components/` før omstart.
-2. Gå til **Settings > Devices & Services > Add Integration > Strømkalkulator**. Velg nettselskap og boligtype. Velg når eventuell Norgespris skal gjelde i beregningen. [Se valgene for Norgespris.](docs/beregninger.md#norgespris-fra-2027)
+1. Åpne Strømkalkulator i **Settings > Marketplace**. Velg **Install** og bekreft. Start Home Assistant på nytt hvis du blir bedt om det. Ved manuell installasjon kopierer du `custom_components/stromkalkulator` til `/config/custom_components/` før omstart.
+2. Gå til **Settings > Devices & Services > Add Integration > Strømkalkulator**. Velg nettselskap og boligtype. Har du strømstøtte, velger du **Av** under **Norgespris**. Har du Norgespris, velger du når avtalen startet. [Se valgene for Norgespris.](docs/beregninger.md#norgespris-fra-2027)
 3. Velg en **effektmåler** (W) fra strømmåleren og en **spotpris-sensor** (NOK/kWh), for eksempel **Current price** fra [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Legg gjerne til en **energimåler** (kWh) for bedre fakturakontroll. [Slik velger du sensorer.](docs/input-sensorer.md)
+4. Åpne **Strøm** i sidemenyen. Har du flere anlegg, velger du anlegg øverst på siden.
 
 ## Bruk
 
+Trykk på **Vis prisledd** under **Pris nå med nettleie** for å se hvor mye du betaler for strøm, energiledd, forbruksavgift og Enova-avgift per kWh.
+
+Velg et spørsmål for å se den tilhørende fanen.
+
+<details>
+<summary>Nettleie · Hva koster neste kapasitetstrinn?</summary>
+
+Se hvilke timer som bestemmer fastleddet, og hvor mye mer neste trinn vil koste. Avstanden til neste trinn gjelder beregningen for måneden. Den sier ikke hvor mye du kan slå på akkurat nå.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/strom/nettleie-dark.png">
+  <img src="images/strom/nettleie-light.png" alt="Nettleie hos BKK fordelt på dag, natt og helg, avgifter og fastledd, med de tre timetoppene som bestemmer trinnet">
+</picture>
+
+</details>
+
+<details>
+<summary>Fakturakontroll · Stemmer nettleiefakturaen?</summary>
+
+Etter første månedsskifte kan du [sjekke fakturaen post for post](docs/fakturaer/verifiser-din-faktura.md). Start med å sammenligne antall kWh. Beløpene er foreløpige til måleren har dekket hele måneden.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/strom/faktura-dark.png">
+  <img src="images/strom/faktura-light.png" alt="Forbruk og beregnet nettleie for juni 2026 med Norgespris som egen fakturapost">
+</picture>
+
+</details>
+
+<details>
+<summary>Strømstøtte eller Norgespris · Hva lønte seg?</summary>
+
+På oversikten ser du beregnet strømstøtte eller hvor mye du har spart eller betalt ekstra med Norgespris. Under **Sammenlign** ser du hva det samme forbruket ville kostet med begge ordningene.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/strom/norgespris-dark.png">
+  <img src="images/strom/norgespris-light.png" alt="Samme forbruk med Norgespris og spotpris etter strømstøtte, med forbrukstak og fradrag på nettleiefakturaen">
+</picture>
+
+</details>
+
+<details>
+<summary>Datakvalitet · Dekker målingene og prisene hele måneden?</summary>
+
+Se hvilke sensorer som gir forbruk og spotpris. En delvis målt time teller som en time med data. Etter hver avsluttet time ser du hvor mye forbruk som mangler hele eller deler av spotprisen. Gjelder det høyst 0,5 % av månedens forbruk og høyst 5 kWh, vises det bare under Datakvalitet og ved berørte beløp. Mangler spotprisen nå, får du fortsatt et varsel.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/strom/datakvalitet-dark.png">
+  <img src="images/strom/datakvalitet-light.png" alt="Måledekning og forbruk uten spotpris for juli og juni, med status for årets satser">
+</picture>
+
+</details>
+
+<details>
+<summary>Når er beløpene foreløpige eller ukjente?</summary>
+
+- Starter du midt i måneden eller mangler det data, kan månedsanslaget være skjult.
+- Ved manglende spotpris viser panelet et foreløpig delbeløp for Norgespris eller «Ukjent» hvis grunnlaget mangler helt.
+- Bytter du til Norgespris midt i en måned, skjules kompensasjonen for den måneden. [Etterregistrerer du avtalen](docs/beregninger.md), regnes kostnadene om for denne og forrige måned når timegrunnlaget finnes.
+
+</details>
+
+Strømkalkulator er laget for husholdninger med egen strømmåler. Panelet krever lesetilgang til alle entiteter i Home Assistant.
+
+## Vil du bruke ditt eget dashbord?
+
+- [Vis pris, kostnader og sammenligningen på ett kort](docs/dashboard-eksempler.md#strøm-i-hverdagen).
 - [Sett opp Energy Dashboard](docs/sensorer.md#energy-dashboard) med strømmålerens kWh-sensor og **Akkumulert strømkostnad**.
-- [Kontroller nettleiefakturaen](docs/fakturaer/verifiser-din-faktura.md) med enheten **Forrige måned**.
 - [Se alle sensorer og veiledninger](docs/README.md), inkludert beregninger, begrensninger og utvikling.
-
-## Skjermbilder
-
-Bildene fra Strømkalkulator 1.8.0 viser enhetssidene i Home Assistant med BKK som nettselskap. Prisene og forbruket er eksempler fra dette oppsettet. Vil du vise sensorene på ditt eget dashbord, se [eksempler på kort](docs/dashboard-eksempler.md).
-
-<details>
-<summary>Nettleie – energiledd, kapasitetstrinn og margin til neste trinn</summary>
-
-![Nettleie hos BKK med dagtariff og 2,9 kW igjen til neste kapasitetstrinn](images/nettleie.png)
-
-</details>
-
-<details>
-<summary>Strømstøtte – støtte per kWh og spotpris etter støtte</summary>
-
-![Strømstøtte per kWh, spotpris etter støtte og antall kWh igjen før månedens forbrukstak](images/strømstøtte.png)
-
-</details>
-
-<details>
-<summary>Norgespris – prisforskjellen mot spotpris med strømstøtte</summary>
-
-![Prisforskjell per kWh, total strømpris med Norgespris og om ordningen er aktiv](images/norgespris.png)
-
-</details>
-
-<details>
-<summary>Månedlig forbruk – forbruk på dag og natt/helg og kostnader hittil i måneden</summary>
-
-![Forbruk fordelt på tariffperioder, månedlig nettleie og strømstøtte](images/månedlig_forbruk.png)
-
-</details>
-
-<details>
-<summary>Forrige måned – forbruk, nettleie og toppforbruk til fakturakontroll</summary>
-
-![Forrige måneds beregnede forbruk, nettleie og Norgespris-kompensasjon](images/forrige_måned.png)
-
-</details>
 
 ## Kilder og lisens
 

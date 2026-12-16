@@ -551,6 +551,8 @@ class Driver:
     async def checkpoint_oppgradering(self) -> None:
         await self._oppdater_alle()
         await asyncio.sleep(11)
+        manifest = Path("/config/custom_components/stromkalkulator/manifest.json")
+        self.data["fra_versjon"] = json.loads(manifest.read_text())["version"]
         self.data["for_oppgradering"] = await self._snapshot()
         self.data["bkk_entry"] = self.data["entry_id"]
         self.save()
@@ -736,14 +738,18 @@ class Driver:
             if state["state"] != "unknown":
                 tall.append(f"{suffix}={state['state']}")
         assert not tall, f"Kapasitetsavhengige sensorer har tall uten trinntabell: {tall}"
-        # Motstykket: den gamle utgaven viste tall her. Uten dette leddet kunne
-        # testen bestått på et anlegg som aldri hadde noe å miste.
+        # Fra og med 1.17 skal også utgaven vi oppgraderer fra mangle
+        # kapasitetstall når brukeren ikke har fylt ut noen trinn.
         var_tall = {
             suffix: rad["state"]
             for suffix, rad in self.data["for_oppgradering"][entry_id].items()
             if suffix in self.KAPASITETSAVHENGIGE and rad["state"] not in ("unknown", "unavailable")
         }
-        assert var_tall, "Egendefinert viste ingen kapasitetstall før oppgraderingen heller"
+        fra = tuple(int(del_) for del_ in self.data["fra_versjon"].split(".")[:2])
+        if fra <= (1, 16):
+            assert var_tall, "Egendefinert viste ingen kapasitetstall før oppgraderingen heller"
+        else:
+            assert not var_tall, f"Egendefinert hadde uventede kapasitetstall før oppgradering: {var_tall}"
         for suffix in self.UBEROERT_AV_FASTLEDDET:
             state = await self.state(self.utgang(suffix, entry_id))
             if state["state"] in ("unknown", "unavailable"):

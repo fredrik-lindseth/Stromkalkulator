@@ -34,10 +34,13 @@ SLUPPET = "v1.16.0"
 # Døgnmaks i formen v1.16.0 selv skrev den. Datoene er i inneværende måned, for
 # en toppdag fra forrige måned hører til `previous_month_top_3` og skal ikke
 # telle i den nye måneden.
+# seed_akkumulatorer legger inn 7 kWh. Alle tre referansetoppene må
+# være høyere, ellers kan en time som avsluttes mens recorderen jobber
+# endre topplisten helt uavhengig av oppgraderingen.
 TOPPDAGER = {
-    "{maaned}-02": {"kw": 6.4, "hour": 17},
-    "{maaned}-05": {"kw": 5.1, "hour": 8},
-    "{maaned}-09": {"kw": 4.75, "hour": 19},
+    "{maaned}-02": {"kw": 8.4, "hour": 17},
+    "{maaned}-05": {"kw": 8.1, "hour": 8},
+    "{maaned}-09": {"kw": 7.75, "hour": 19},
 }
 TOPPDAGER_FORRIGE = {
     "{maaned}-04": {"kw": 9.2, "hour": 18},
@@ -330,6 +333,14 @@ def lifecycle(lab: Lab, args: argparse.Namespace) -> None:
     ):
         lab.driver(scenario)
     lab.driver("replay", "--tick", str(args.tick), timeout=1200)
+    if os.environ.get("E2E_PANEL") == "1":
+        lab.driver("test_onboarding_egendefinert")
+        address = lab.compose("port", "ha", "8123").strip()
+        host, port = address.rsplit(":", 1)
+        if host != "127.0.0.1":
+            raise ValueError("Nettlesertesten krever en lokal HA-port")
+        auth = lab.directory / "config/e2e-auth.json"
+        print(command(["node", str(HERE / "panel.cjs"), port, "chromium", str(auth)], timeout=120))
 
 
 def oppgraderingsveien(lab: Lab, args: argparse.Namespace) -> None:
@@ -523,6 +534,7 @@ def main() -> int:
                 lab.driver("test_onboarding")
                 address = lab.compose("port", "ha", "8123").strip()
                 print(f"Åpne http://{address}. Lokal pålogging: {lab.directory}/config/e2e-auth.json")
+                print(f"Strøm: http://{address}/stromkalkulator · Testscenarioer: docs/testlab.md")
                 print(f"Spill av: python3 tests_e2e/run.py replay --run-dir {lab.directory}")
                 print(f"Stopp: python3 tests_e2e/run.py down --run-dir {lab.directory}")
                 keep = True

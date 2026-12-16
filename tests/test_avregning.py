@@ -11,6 +11,7 @@ Egenskapene som ikke lar seg uttømme med eksempler ligger i
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -480,6 +481,22 @@ def test_fall_i_tellerstanden_venter_og_baselinen_staar() -> None:
     assert bok.intervaller() == []
     assert bok.sist_observert is not None
     assert bok.sist_observert.value_kwh == 100.0
+
+
+@pytest.mark.parametrize("feil", [None, {"source_identity": "annen"}, {"value_kwh": 101}, {}])
+def test_ventende_fall_etter_omstart_bevarer_baselinen(feil):
+    bok = _bok()
+    bok.bokfor(_les(100, TIME))
+    bok.bokfor(_les(10, TIME + timedelta(minutes=1)))
+    lagret = bok.til_lagring()
+    if feil is not None:
+        lagret["ventende_fall"] = {**lagret["ventende_fall"], **feil} if feil else {}
+    lest = Avregningsbok.fra_lagring(lagret, dso_id="bkk")
+    assert (lest.ventende_fall is None) == (feil is not None)
+    assert lest.ufullstendig == (feil is not None)
+    # Den gamle standen kom tilbake. Den lave verdien var et sensorhikk.
+    assert lest.bokfor(_les(101, TIME + timedelta(minutes=2))).bokfort_kwh == 1
+    assert "ventende_fall" not in lest.til_lagring()
 
 
 @pytest.mark.parametrize(
@@ -1041,3 +1058,43 @@ def test_modulen_importerer_ikke_home_assistant() -> None:
         Path(__file__).parent.parent / "custom_components" / "stromkalkulator" / "avregning.py"
     ).read_text(encoding="utf-8")
     assert "homeassistant" not in kilde
+
+
+def test_forsinket_teller_bevarer_pabegynt_time_uten_dobbeltforing() -> None:
+    bok = _bok()
+    bok.bokfor(_les(100, TIME))
+    bok.bokfor(_les(100.5, TIME + timedelta(minutes=30)))
+    for n in range(24):
+        bok.registrer_prisprove(TIME + timedelta(minutes=15 * n + 2), 1.0)
+    naa = TIME + timedelta(hours=6)
+    for _ in range(2):
+        bok = Avregningsbok.fra_lagring(bok.til_lagring(naa), dso_id="bkk")
+    bok.bokfor(_les(106, naa))
+    assert bok.intervall(TIME).kwh == pytest.approx(1)
+    assert bok.maanedssum().kwh_total == pytest.approx(6)
+    assert bok.maanedssum().intervaller == 6
+    assert bok.maanedssum().kwh_uten_pris == pytest.approx(0)
+    assert len(bok.til_lagring(naa)["pris"]["ruter"]) == 12
+
+
+@pytest.mark.parametrize("dager", [1, 7, 61])
+def test_stillestaaende_teller_begrenser_prislagring(dager: int) -> None:
+    bok = _bok()
+    bok.bokfor(_les(100, TIME))
+    bok.bokfor(_les(100.5, TIME + timedelta(minutes=30)))
+    skrivinger = 0
+    for n in range(96 * dager):
+        tid = TIME + timedelta(minutes=15 * n + 2)
+        skrivinger += bok.registrer_prisprove(tid, 1.234567)
+        skrivinger += bok.registrer_prisprove(tid + timedelta(minutes=1), 1.234567)
+    naa = TIME + timedelta(days=dager)
+    lagret = bok.til_lagring(naa)
+    assert skrivinger == 96 * dager
+    assert len(lagret["pris"]["ruter"]) == (96 if dager == 1 else 100)
+    assert len(json.dumps(lagret).encode()) < 14_000
+    ny = Avregningsbok.fra_lagring(lagret, dso_id="bkk")
+    assert ny.intervall(TIME).nok_per_kwh_eks_mva == pytest.approx(1.234567)
+    if dager <= 7:
+        ny.bokfor(_les(100 + dager * 24, naa))
+        assert ny.maanedssum().intervaller == dager * 24
+        assert ny.maanedssum().kwh_uten_pris == pytest.approx(max(0, dager * 24 - 25))

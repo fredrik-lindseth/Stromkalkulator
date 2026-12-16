@@ -14,6 +14,10 @@
 
 <!-- Lukk issues med "Closes #123" -->
 
+## Slik kan endringen testes
+
+<!-- Se docs/testlab.md for Docker, ferdige målinger og scenarioer. Oppgi hva testeren bør se. -->
+
 ## Sjekkliste
 
 - [ ] Koden følger prosjektets stil

@@ -176,7 +176,8 @@ jobs:
     # Resultatet avgjøres av sammenslåingen selv: uten alle delene skrives det
     # ikke noe bevis, og jobben feiler.
     if: ${{ !cancelled() }}
-    needs: [unit-plan, unit-del]
+    # HA-jobbene leverer dekning til samme rapport som unit-delene.
+    needs: [unit-plan, unit-del, test-ha]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -227,10 +228,19 @@ jobs:
           merge-multiple: true
 
       - name: Samlet dekning
+        id: dekning
         continue-on-error: true
-        run: just test-coverage-merge dist/coverage-parts
+        env:
+          SHARDS: ${{ needs.unit-plan.outputs.shards }}
+        run: |
+          # Ikke publiser en delrapport som om den gjaldt hele testkjøringen.
+          for del in $(jq -r '.[]' <<< "$SHARDS") ha-minimum ha-current; do
+            test -s "dist/coverage-parts/coverage.$del" || { echo "::warning::Mangler dekning for $del"; exit 1; }
+          done
+          just test-coverage-merge dist/coverage-parts
 
       - name: Upload coverage to Codecov
+        if: steps.dekning.outcome == 'success'
         continue-on-error: true
         uses: codecov/codecov-action@v6
         with:
@@ -302,6 +312,8 @@ jobs:
   test-ha:
     name: Ekte HA (${{ matrix.target }})
     runs-on: ubuntu-24.04
+    env:
+      COVERAGE_FILE: dist/coverage-parts/coverage.ha-${{ matrix.target }}
     strategy:
       fail-fast: false
       matrix:
@@ -322,7 +334,16 @@ jobs:
         uses: extractions/setup-just@v4
 
       - name: Run real-HA tests
-        run: just test-ha ${{ matrix.target }}
+        run: just test-ha ${{ matrix.target }} --cov=custom_components/stromkalkulator --cov-report=
+
+      - name: Arkiver dekning fra ekte HA
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-part-ha-${{ matrix.target }}-${{ github.sha }}
+          path: ${{ env.COVERAGE_FILE }}
+          if-no-files-found: error
+          overwrite: true
 
   # De to validatorene kjører mot `@main` og `@master` hos andre, og de snakker
   # med GitHubs API. Er de trege eller ustabile, blokkerer de releasen framfor å

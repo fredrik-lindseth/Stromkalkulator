@@ -111,6 +111,10 @@ Kilde: [Regjeringens strømtiltak](https://www.regjeringen.no/no/tema/energi/str
 
 I 2027 gir bestilling 5.–14. januar virkning fra 1. januar. En avtale som gjaldt ut 2026, går over til vanlig strømstøtte fra januar der vilkårene er oppfylt, fram til en ny avtale registreres. [Energidepartementets overgangsregel](https://www.regjeringen.no/no/aktuelt/norgespris-for-2027-kan-bestilles-fra-5.-januar/id3186516/) · [Elhub om virkningsdato](https://elhub.no/artikler/status-norgespris-2027)
 
+Hvis du endrer starttidspunktet for Norgespris, regner Strømkalkulator om denne og forrige måned fra lagret timeforbruk og timepris. Du får strømstøtte for kvalifisert forbruk før avtalen starter og Norgespris fra avtalestart. Ved avtalebytte midt i en time fordeles forbruket jevnt over den delen av timen som måleren har dekket. En forsinket måling kan derfor endre fordelingen.
+
+Mangler det timegrunnlag ved en endring, kan berørte beløp bli ukjente. Det kan for eksempel skje når du retter en avtale etter en oppgradering.
+
 Strømkalkulator bruker vedtatt sats for forbruksdatoen. Hvis satsen mangler, vises berørte Norgespris-beløp som ukjente. Januar regnes om fra lagrede målinger ved sen bekreftelse. [Se hva omregningen dekker.](begrensninger.md#omregning-av-januar)
 
 ## Totalpris

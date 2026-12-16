@@ -186,7 +186,10 @@ SAMPLE_DATA = {
     "stromstotte_tak_naadd": False,
     "stromstotte_gjenstaaende_kwh": 4599.2,
     "margin_neste_trinn_kw": 1.67,
+    "naavarende_trinn_pris": 475,
     "neste_trinn_pris": 600,
+    "kwh_uten_pris": 1.5,
+    "kwh_delvis_pris": 0.25,
     "kapasitet_varsel": True,
     "monthly_norgespris_diff_kr": 12.50,
 }
@@ -339,7 +342,7 @@ class TestSensorAttributes:
     def test_margin_neste_trinn_attributes(self, mock_coordinator, mock_entry):
         sensor = MarginNesteTrinnSensor(mock_coordinator, mock_entry)
         attrs = sensor.extra_state_attributes
-        assert "naavarende_trinn_pris" in attrs
+        assert attrs["naavarende_trinn_pris"] == 475
         assert "neste_trinn_pris" in attrs
 
     def test_stromstotte_attributes(self, mock_coordinator, mock_entry):
@@ -389,6 +392,8 @@ class TestSensorAttributes:
         sensor = MaanedligNorgesprisDifferanseSensor(mock_coordinator, mock_entry)
         attrs = sensor.extra_state_attributes
         assert "sammenligner_med" in attrs
+        assert attrs["kwh_uten_pris"] == 1.5
+        assert attrs["kwh_delvis_pris"] == 0.25
 
     def test_attributes_none_when_no_data(self, mock_entry):
         coordinator = MagicMock()

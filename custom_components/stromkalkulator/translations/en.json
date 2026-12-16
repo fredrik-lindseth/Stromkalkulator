@@ -396,9 +396,33 @@
         }
       }
     },
-    "satser_utdatert": {
-      "title": "Grid tariff and tax rates may be outdated",
-      "description": "The rates in Strømkalkulator are verified for {aar}. The calendar has rolled over and the integration is still using {aar} rates. Check Marketplace for an updated version, otherwise grid tariffs, taxes and subsidy may be wrong for the current year."
+    "mangler_avgifter": {
+      "title": "Missing rates for {aar}",
+      "description": "Taxes and levies use the last known rates. Check Marketplace for an update to Strømkalkulator."
+    },
+    "mangler_stromstotte": {
+      "title": "Missing rates for {aar}",
+      "description": "The electricity subsidy uses the last known threshold. Check Marketplace for an update to Strømkalkulator."
+    },
+    "mangler_norgespris": {
+      "title": "Missing rates for {aar}",
+      "description": "The Norgespris rate is missing. Amounts that depend on it are shown as unknown. Check Marketplace for an update to Strømkalkulator."
+    },
+    "mangler_avgifter_stromstotte": {
+      "title": "Missing rates for {aar}",
+      "description": "Taxes and levies use the last known rates. The electricity subsidy uses the last known threshold. Check Marketplace for an update to Strømkalkulator."
+    },
+    "mangler_avgifter_norgespris": {
+      "title": "Missing rates for {aar}",
+      "description": "Taxes and levies use the last known rates. The Norgespris rate is missing. Amounts that depend on it are shown as unknown. Check Marketplace for an update to Strømkalkulator."
+    },
+    "mangler_stromstotte_norgespris": {
+      "title": "Missing rates for {aar}",
+      "description": "The electricity subsidy uses the last known threshold. The Norgespris rate is missing. Amounts that depend on it are shown as unknown. Check Marketplace for an update to Strømkalkulator."
+    },
+    "mangler_avgifter_stromstotte_norgespris": {
+      "title": "Missing rates for {aar}",
+      "description": "Taxes and levies use the last known rates. The electricity subsidy uses the last known threshold. The Norgespris rate is missing. Amounts that depend on it are shown as unknown. Check Marketplace for an update to Strømkalkulator."
     },
     "norgespris_utlopt": {
       "title": "Norgespris for {aar} has ended",

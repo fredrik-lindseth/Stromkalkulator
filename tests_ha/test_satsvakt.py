@@ -22,6 +22,7 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import pytest
 from freezegun import freeze_time
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -33,6 +34,7 @@ from custom_components.stromkalkulator import (
     NORGESPRIS_ISSUE_PREFIX,
     SATSER_ISSUE_ID,
     _sjekk_satsvakt,
+    const,
 )
 from custom_components.stromkalkulator.const import (
     CONF_AVGIFTSSONE,
@@ -45,7 +47,6 @@ from custom_components.stromkalkulator.const import (
     CONF_SPOT_PRICE_SENSOR,
     CONF_SPOTPRIS_INKL_MVA,
     DOMAIN,
-    SATSER_GJELDER_AAR,
 )
 from custom_components.stromkalkulator.dso import DSO_LIST
 
@@ -53,11 +54,16 @@ OSLO = ZoneInfo("Europe/Oslo")
 POWER_SENSOR = "sensor.satsvakt_power"
 SPOT_SENSOR = "sensor.satsvakt_spot_price"
 
-# Året varselet handler om. Ett år etter satsene er verifisert for, altså det
-# første året vakten skal si fra.
-UTDATERT = datetime(SATSER_GJELDER_AAR + 1, 1, 1, 0, 5, tzinfo=OSLO)
-SENERE_SAMME_AAR = datetime(SATSER_GJELDER_AAR + 1, 6, 1, 0, 5, tzinfo=OSLO)
-NESTE_AAR = datetime(SATSER_GJELDER_AAR + 2, 1, 2, 0, 5, tzinfo=OSLO)
+UTDATERT = datetime(2027, 1, 1, 0, 5, tzinfo=OSLO)
+SENERE_SAMME_AAR = datetime(2027, 6, 1, 0, 5, tzinfo=OSLO)
+NESTE_AAR = datetime(2028, 1, 2, 0, 5, tzinfo=OSLO)
+
+
+@pytest.fixture(autouse=True)
+def _uten_terskel(monkeypatch):
+    """Prøv årsskiftet uavhengig av hvilke år som siden får satser."""
+    for aar in (UTDATERT.year, NESTE_AAR.year):
+        monkeypatch.delitem(const._STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR, aar, raising=False)
 
 
 def _entry_data(*, norgespris: bool = False) -> dict:
@@ -147,6 +153,33 @@ def _lastet_fra_lager(hass: HomeAssistant, issue_id: str) -> ir.IssueEntry:
 # ---------------------------------------------------------------------------
 # Premisset: hva HA faktisk tar vare på
 # ---------------------------------------------------------------------------
+
+
+async def test_oppdatering_fjerner_kun_manglene_som_er_rettet(hass: HomeAssistant, monkeypatch) -> None:
+    """Satsene kan komme i ulike oppdateringer i løpet av samme år."""
+    await hass.config.async_set_time_zone("Europe/Oslo")
+    _legg_til(hass)
+    hytte = _legg_til(hass)
+    hass.config_entries.async_update_entry(
+        hytte, data={**hytte.data, "norgespris_avtaler": {"2027": "2027-01-01T00:00:00+01:00"}}
+    )
+    monkeypatch.delitem(const._NORGESPRIS_EKS_MVA_PER_AAR, 2027, raising=False)
+    with freeze_time(UTDATERT):
+        _sjekk_satsvakt(hass, UTDATERT)
+        issue = _issue(hass, SATSER_ISSUE_ID)
+        assert issue is not None
+        assert issue.translation_key == "mangler_stromstotte_norgespris"
+        assert issue.translation_placeholders == {"aar": "2027"}
+
+        monkeypatch.setitem(const._STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR, 2027, 0.77)
+        _sjekk_satsvakt(hass, UTDATERT)
+        issue = _issue(hass, SATSER_ISSUE_ID)
+        assert issue is not None
+        assert issue.translation_key == "mangler_norgespris"
+
+        monkeypatch.setitem(const._NORGESPRIS_EKS_MVA_PER_AAR, 2027, 0.4)
+        _sjekk_satsvakt(hass, UTDATERT)
+        assert _issue(hass, SATSER_ISSUE_ID) is None
 
 
 async def test_data_forsvinner_over_omstart_men_created_staar(hass: HomeAssistant) -> None:

@@ -1,10 +1,7 @@
 """Tester for satsvakten: kalendervarsler, årsskifte uten omstart og demping.
 
-Satsene i const.py og dso.py er verifisert for ett år om gangen. Forbruksavgiften
-settes i statsbudsjettet og skifter 1. januar, og mange nettselskap bytter tariff
-samtidig, så årsskiftet er der satsene faktisk blir gale. Vakten skal derfor se på
-kalenderen hver dag, ikke bare når Home Assistant startes, og varselet om utløpt
-Norgespris skal gjelde det anlegget som har Norgespris, ikke alle.
+Vakten sjekker årets satser ved oppstart og hver dag. Varsel om utløpt
+Norgespris skal gjelde det anlegget som har Norgespris.
 
 Hvert varsel prøves i begge retninger: at det kommer når det skal, og at det ikke
 kommer når det ikke skal.
@@ -14,7 +11,9 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import json
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 from zoneinfo import ZoneInfo
 
@@ -41,6 +40,10 @@ def init_module(monkeypatch):
     import stromkalkulator.__init__ as init_mod
 
     importlib.reload(init_mod)
+    # Test et år uten terskel også når neste års satser er lagt inn.
+    from stromkalkulator import const
+
+    monkeypatch.delitem(const._STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR, 2027, raising=False)
     init_mod.ir.async_create_issue.reset_mock()
     init_mod.ir.async_delete_issue.reset_mock()
     init_mod.ir.async_get.reset_mock()
@@ -101,6 +104,63 @@ def _tilstand(init_mod, navn: str):
 # ---------------------------------------------------------------------------
 # Satsvarselet: hele integrasjonen, ett varsel
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "mangler",
+    [
+        "",
+        "avgifter",
+        "stromstotte",
+        "norgespris",
+        "avgifter_stromstotte",
+        "avgifter_norgespris",
+        "stromstotte_norgespris",
+        "avgifter_stromstotte_norgespris",
+    ],
+)
+def test_varselet_folger_hver_sats_og_har_oversettelser(init_module, monkeypatch, mangler):
+    """Sjekk også når bare én av satsene kommer på plass i en oppdatering."""
+    monkeypatch.setattr(init_module, "nasjonale_avgifter_kjent", lambda dato: "avgifter" not in mangler)
+    monkeypatch.setattr(init_module, "stromstotte_terskel_kjent", lambda dato: "stromstotte" not in mangler)
+    monkeypatch.setattr(
+        init_module, "get_norgespris_eks_mva_ved", lambda dato: None if "norgespris" in mangler else 0.4
+    )
+    avtale = {"norgespris_avtaler": {"2027": "2027-01-01T00:00:00+01:00"}}
+    anlegg = [_make_entry(entry_id=ENTRY_A), _make_entry(entry_id=ENTRY_B, extra_data=avtale)]
+    init_module._sjekk_satsvakt(_make_hass(anlegg), datetime(2026, 12, 31, 23, 5, tzinfo=UTC))
+    varsler = [
+        kall.kwargs
+        for kall in init_module.ir.async_create_issue.call_args_list
+        if kall.args[2] == init_module.SATSER_ISSUE_ID
+    ]
+    if not mangler:
+        assert not varsler
+        assert init_module.SATSER_ISSUE_ID in _deleted_issue_ids(init_module)
+        return
+    (varsel,) = varsler
+    assert varsel["translation_placeholders"] == {"aar": "2027"}
+    assert varsel["translation_key"] == f"mangler_{mangler}"
+    for fil in ("strings.json", "translations/nb.json", "translations/en.json"):
+        tekst = json.loads((Path(init_module.__file__).parent / fil).read_text())["issues"][
+            varsel["translation_key"]
+        ]
+        assert "2027" in tekst["title"].format(**varsel["translation_placeholders"])
+        assert ("Norgespris" in tekst["description"]) == ("norgespris" in mangler)
+
+
+@pytest.mark.parametrize("start", [None, "ugyldig", "2026-01-01T00:00:00+01:00"])
+def test_manglende_norgespris_krever_avtale_for_aaret_paa_aktivt_anlegg(init_module, monkeypatch, start):
+    monkeypatch.setattr(init_module, "stromstotte_terskel_kjent", lambda dato: True)
+    monkeypatch.setattr(init_module, "get_norgespris_eks_mva_ved", lambda dato: None)
+    paa = _make_entry(entry_id=ENTRY_A, extra_data={"norgespris_avtaler": {"2027": start}})
+    av = _make_entry(
+        entry_id=ENTRY_B,
+        disabled_by="user",
+        extra_data={"norgespris_avtaler": {"2027": "2027-01-01T00:00:00+01:00"}},
+    )
+    init_module._sjekk_satsvakt(_make_hass([paa, av]), datetime(2027, 1, 2, tzinfo=OSLO))
+    assert init_module.SATSER_ISSUE_ID not in _created_issue_ids(init_module)
 
 
 def test_satser_utdatert_varsel_etter_aarsskifte(init_module):

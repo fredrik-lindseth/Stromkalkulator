@@ -36,7 +36,7 @@ Avgiftene følger forbruksdatoen. For strøm brukt i desember 2026 gjelder forts
 
 1. Les satsen i kilden. Den føres inn når den er fastsatt der, ikke når den er foreslått.
 2. Legg til én linje for året i hver tabell, med kilde-URL og virkningsdato i kommentaren ved siden av.
-3. Hev `SATSER_GJELDER_AAR` når satsene i `const.py` og nettselskapenes tariffer i `dso.py` er kontrollert for året. Konstanten styrer reparasjonsvarselet.
+3. Hev `SATSER_GJELDER_AAR` når satsene i `const.py` og nettselskapenes tariffer i `dso.py` er kontrollert for året. Konstanten brukes bare til udaterte katalogoppslag. Reparasjonsvarselet følger de daterte satsene.
 4. Fjern året fra `VENTER_PAA_VEDTAK` i `scripts/sjekk_aarssatser.py` hvis det står der. Kalendervakten lister oppføringer som ikke trengs lenger.
 5. Kjør kontrollene under og skriv et punkt i endringsloggen etter [utgivelsesrutinene](release-notes.md).
 
@@ -44,6 +44,7 @@ Avgiftene følger forbruksdatoen. For strøm brukt i desember 2026 gjelder forts
 
 ```bash
 python3 scripts/sjekk_aarssatser.py
+python3 scripts/sjekk_aarssatser.py --dato 2027-01-02
 just oppdater-testpakke-aar
 just test
 ```
@@ -89,6 +90,9 @@ Workflowen `.github/workflows/aarssatser-sjekk.yml` kjører vakten hver mandag. 
 
 Med neste års satser installert før nyttår endres ingenting. Desember regnes med årets satser.
 
-Etter nyttår uten det nye årets satser regnes strømstøtte og avgifter videre med siste kjente år, og attributtene `stromstotte_sats_kjent` og `avgifter_sats_kjent` er `false`. Norgespris har ingen slik reserve: beløpene er ukjente, og `norgespris_sats_kjent` er `false`. Se [strømstøtte](sensorer.md#strømstøtte) og [Norgespris](sensorer.md#norgespris) i sensoroversikten. Står `SATSER_GJELDER_AAR` på fjoråret, viser Home Assistant i tillegg reparasjonsvarselet «Nettleie- og avgiftssatsene kan være utdaterte».
+Ved oppstart og daglig klokken 00.05 sjekker Strømkalkulator årets satser. Hvis noe mangler, viser **Reparasjoner** i Home Assistant hvilke satser som mangler og hva det betyr for beregningene.
 
-Etter en oppdatering med satsene blir flaggene `true`. Varselet forsvinner når `SATSER_GJELDER_AAR` er hevet til det nye året.
+- Mangler avgiftssatsene eller terskelen for strømstøtte, brukes siste kjente verdi for det som mangler. Det tilhørende attributtet `avgifter_sats_kjent` eller `stromstotte_sats_kjent` er `false`.
+- Mangler satsen for Norgespris, vises berørte beløp som ukjente og `norgespris_sats_kjent` er `false`. Varselet nevner bare Norgespris hvis et påslått anlegg har registrert en avtale for året.
+
+Når du installerer en oppdatering med nye satser, endres varselet til å vise det som fortsatt mangler. Det forsvinner automatisk når alle relevante satser er på plass. Se [strømstøtte](sensorer.md#strømstøtte) og [Norgespris](sensorer.md#norgespris) i sensoroversikten.

@@ -185,3 +185,36 @@ test("Ukjent eller foreløpig strømstøtte skilles fra bekreftet null", () => {
   assert.match(panel.supportSummary({ ...d, monthly_stromstotte_kr: null }), /mangler grunnlag/);
   assert.match(panel.supportSummary({ ...d, komplett: false, monthly_stromstotte_kr: 0.4 }, true), /Foreløpig.*under 1 kr/);
 });
+
+test("Foreløpig pris kan endre både null og besparelse før timen er over", () => {
+  const d = {
+    monthly_consumption_total_kwh: 1,
+    kraftkostnad: 0.5,
+    har_norgespris: true,
+    norgespris_sats_kjent: true,
+    stromstotte_sats_kjent: true,
+    kwh_delvis_pris: 1,
+    lukket_delvis_pris: 0,
+    besparelse: 0,
+    topper: [],
+  };
+  for (const view of [panel.overview, panel.norgespris]) {
+    assert.match(view(d), /Foreløpig beregning.*like mye/);
+    assert.match(view({ ...d, besparelse: 0.47 }), /Foreløpig beregning.*spart/);
+    assert.doesNotMatch(view({ ...d, kwh_delvis_pris: 0, besparelse: 0.49 }), /Foreløpig beregning/);
+  }
+});
+
+test("Kjente nettleieposter vises selv om netto etter strømstøtte er ukjent", () => {
+  const d = {
+    previous_month_name: "juni 2026",
+    forrige_nettleie: null,
+    forrige_nettleie_for_stotte: 250.94,
+    forrige_ledd: {
+      bokforte_kroner: true, energiledd_dag_kr: 0, energiledd_natt_kr: 0.53,
+      avgifter_kr: 0.41, kapasitetsledd_kr: 250, stromstotte_kr: null,
+    },
+  };
+  assert.match(panel.invoice(d), /Nettleie før strømstøtte.*250,94.*0,53.*0,41/s);
+  assert.match(panel.invoice(d), /Nettleie etter strømstøtte.*Ukjent.*Avtalegrunnlaget mangler/s);
+});

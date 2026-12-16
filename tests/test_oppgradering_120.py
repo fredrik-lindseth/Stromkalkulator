@@ -9,6 +9,85 @@ import pytest
 from tests.replay.harness import OSLO, Hendelseslogg, Replay
 
 
+def _lagre_som_120(r):
+    """Spotbeløpene var de samme. Timegrunnlag og målevinduer manglet."""
+    r.unload()
+    (lagret,) = r.disk.values()
+    del lagret["avtalegrunnlag"]
+    for rad in lagret["intervaller"]:
+        rad.pop("fra", None)
+        rad.pop("til", None)
+
+
+@pytest.mark.parametrize(
+    "pris,kraft,stotte",
+    [(0.2, 1, 0), (0.4, 2, 0), (0.6, 3, 0), (1.2, 4.065, 1.935)],
+)
+def test_uendret_spotavtale(coord_module, pris, kraft, stotte):
+    start = datetime(2026, 6, 1, tzinfo=OSLO)
+    slutt = start + timedelta(hours=1)
+    logg = Hendelseslogg()
+    logg.pris(start, pris)
+    logg.mal(start, 100)
+    logg.mal(slutt, 104)
+    r = Replay(coord_module, logg, entry_kwargs={"har_norgespris": False})
+    r.start(start)
+    try:
+        for minutt in (0, 2, 17, 32, 47, 60):
+            foer = r.poll(start + timedelta(minutes=minutt))
+        assert foer["monthly_accumulated_cost_strom_kr"] == kraft
+        assert foer["monthly_stromstotte_kr"] == stotte
+        _lagre_som_120(r)
+        # Samme tidspunkt holder det tidsvektede fastleddet uendret.
+        r.omstart_uten_lagring(slutt)
+        etter = r.poll(slutt)
+        for felt in (
+            "monthly_accumulated_cost_strom_kr",
+            "monthly_stromstotte_kr",
+            "monthly_norgespris_compensation_kr",
+            "monthly_norgespris_diff_kr",
+            "daily_cost_kr",
+        ):
+            assert etter[felt] == foer[felt]
+    finally:
+        r.lukk()
+
+
+def test_etterregistrering_i_gammel_time_uten_maalevindu(coord_module):
+    start = datetime(2026, 6, 4, tzinfo=OSLO)
+
+    def tid(minutt):
+        return start + timedelta(minutes=minutt)
+
+    logg = Hendelseslogg()
+    logg.pris(start, 1.2)
+    logg.mal(tid(12), 100)
+    logg.mal(tid(45), 102)
+    logg.mal(tid(60), 104)
+    r = Replay(coord_module, logg, entry_kwargs={"har_norgespris": False})
+    r.start(tid(12))
+    try:
+        for minutt in (12, 17, 32, 45):
+            r.poll(tid(minutt))
+        _lagre_som_120(r)
+        r.omstart_uten_lagring(tid(46))
+        assert r.poll(tid(46))["monthly_accumulated_cost_strom_kr"] == 2.0325
+        r.entry_kwargs = {"extra_data": {"norgespris_avtaler": {"2026": tid(10).isoformat()}}}
+        r.restart(tid(48))
+        r.poll(tid(48))
+        for minutt in (60, 61):
+            if minutt == 61:
+                r.restart(tid(minutt))
+            d = r.poll(tid(minutt))
+            assert d["monthly_consumption_total_kwh"] == 4
+            assert d["monthly_stromstotte_kr"] is None
+            assert d["monthly_accumulated_cost_strom_kr"] is None
+            assert d["monthly_norgespris_compensation_kr"] is None
+            assert d["monthly_norgespris_diff_kr"] is None
+    finally:
+        r.lukk()
+
+
 def test_forsinket_november(coord_module):
     fil = Path("tests/fixtures/lagring_foer_fastleddsegmenter.json")
     lagret = json.loads(fil.read_text())

@@ -349,3 +349,55 @@ async def test_etterregistrert_hytteavtale_fra_120(hass, freezer, med_frontend):
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(("avtale", "oppsett"), [(10, 12), (30, 35)])
+@pytest.mark.parametrize("eldre_stand", [False, True])
+async def test_avtale_folger_maaletid_ikke_oppsett(hass, freezer, med_frontend, avtale, oppsett, eldre_stand):
+    """Første tellerstand kan være fra før eller etter avtalestart i samme time."""
+    start = START + timedelta(days=29, hours=22)
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    freezer.move_to(start if eldre_stand else start + timedelta(minutes=oppsett))
+    _energi(hass, "hus", 100)
+    freezer.move_to(start + timedelta(minutes=oppsett))
+    hass.states.async_set("sensor.hus_effekt", "1500", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.hus_spot", "1.20", {"unit_of_measurement": "NOK/kWh"})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=6,
+        title="hus",
+        data={
+            "tso": "bkk",
+            "boligtype": "bolig",
+            "avgiftssone": "standard",
+            "tariffmodus": "catalog",
+            "power_sensor": "sensor.hus_effekt",
+            "energy_sensor": "sensor.hus_energi",
+            "spot_price_sensor": "sensor.hus_spot",
+            "spotpris_inkl_mva": False,
+            "norgespris_avtaler": {"2026": (start + timedelta(minutes=avtale)).isoformat()},
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    try:
+        for minute in (47, 60):
+            freezer.move_to(start + timedelta(minutes=minute))
+            if minute == 60:
+                _energi(hass, "hus", 104)
+            await entry.runtime_data.async_refresh()
+        aktiv = panel._anlegg(entry)
+        assert aktiv["monthly_consumption_total_kwh"] == 4
+        assert (aktiv["monthly_stromstotte_kr"] > 0) is eldre_stand
+        assert aktiv["byttet_i_maaneden"] is eldre_stand
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        freezer.move_to(start + timedelta(hours=2))
+        _energi(hass, "hus", 105)
+        await entry.runtime_data.async_refresh()
+        arkiv = panel._anlegg(entry)
+        assert not arkiv["byttet_i_maaneden"]
+        assert (arkiv["forrige_kompensasjon_status"] == "avtalebytte") is eldre_stand
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()

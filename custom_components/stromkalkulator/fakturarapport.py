@@ -619,9 +619,11 @@ class _Rapport:
                 tekst = INGEN_MAALINGER_KR
             elif self.data.get("previous_month_bokforte_kroner", False) is not True:
                 tekst = UKJENTE_KRONER
-            else:
+            elif isinstance(stotte, int | float):
                 # Fakturaen trekker støtten fra, så den står med minus.
-                tekst = _tall(-float(stotte) if isinstance(stotte, int | float) else 0.0, 2)
+                tekst = _tall(-float(stotte), 2)
+            else:
+                tekst = "ukjent: avtalegrunnlaget kan ikke bekreftes"
             rader.append(f"| Strømstøtte{self._prisforbehold()} | {tekst} | | |")
         if self.har_norgespris:
             komp = self.data.get("previous_month_norgespris_compensation_kr")

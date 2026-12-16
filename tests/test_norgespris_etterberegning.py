@@ -145,15 +145,15 @@ def test_avtalebytte_uten_fullt_timegrunnlag_forblir_ukjent_etter_omstart():
     "stotte,komp,diff,spot,norgespris",
     [
         (0, None, 1, False, False),
-        (0, 0, 0, False, False),
-        (0, -1, -1, False, False),
+        (0, 0, 0, True, True),
+        (0, -1, -1, True, True),
         (0, 1, 1, True, False),
         (2, -5, -3, True, False),
         (0, -5, 3, False, True),
         (0, 1, -1, False, True),
     ],
 )
-def test_eldre_maaned_krever_entydige_belop(stotte, komp, diff, spot, norgespris):
+def test_eldre_maaned_krever_samsvar_med_kraftkostnad(stotte, komp, diff, spot, norgespris):
     start = datetime(2026, 6, 1, tzinfo=OSLO)
     for tid, kjent in ((None, spot), (start, norgespris), (start + timedelta(hours=1), False)):
         grunnlag = Avtalegrunnlag("2026-06", tid)

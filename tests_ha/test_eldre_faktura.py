@@ -1,13 +1,55 @@
-"""Eldre fakturaer med og uten et historisk bytte av avtale."""
+"""Fakturaer med og uten et bekreftet avtalegrunnlag."""
+
+from datetime import timedelta
 
 import pytest
 from homeassistant.helpers.storage import Store
 
 from custom_components.stromkalkulator import panel
 from custom_components.stromkalkulator.const import DOMAIN
+from custom_components.stromkalkulator.fakturarapport import lag_fakturarapport, sum_nettleie
 from tests_ha.test_panel import med_frontend as med_frontend
 from tests_ha.test_panel_faktura import START, registrer
-from tests_ha.test_to_entries import _last
+from tests_ha.test_to_entries import _energi, _last
+
+
+async def test_nettleie_foer_stotte_beholdes_uten_avtalegrunnlag(hass, freezer, med_frontend):
+    """Tap av avtalehistorikk ved omstart påvirker bare avtaleavhengige beløp."""
+    freezer.move_to(START)
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 100)
+    for minutt in (2, 17, 32, 47, 60):
+        freezer.move_to(START + timedelta(minutes=minutt))
+        if minutt == 60:
+            _energi(hass, "bolig", 104)
+        await entry.runtime_data.async_refresh()
+    freezer.move_to(START + timedelta(days=30))
+    await entry.runtime_data.async_refresh()
+    foer = panel._anlegg(entry)
+    brutto = sum_nettleie(entry.runtime_data.data)
+    assert brutto is not None
+    assert foer["forrige_ledd"]["stromstotte_kr"] > 0
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
+    lagret = await store.async_load()
+    del lagret["avtalegrunnlag"]["2026-06"]
+    await store.async_save(lagret)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    try:
+        data = entry.runtime_data.data
+        etter = panel._anlegg(entry)
+        assert sum_nettleie(data) == etter["forrige_nettleie_for_stotte"] == brutto
+        for felt in ("energiledd_dag_kr", "energiledd_natt_kr", "avgifter_kr", "kapasitetsledd_kr"):
+            assert etter["forrige_ledd"][felt] == foer["forrige_ledd"][felt]
+        assert etter["forrige_ledd"]["stromstotte_kr"] is None
+        assert etter["forrige_nettleie"] is None
+        assert data["previous_month_cost_kr"] is None
+        rapport = lag_fakturarapport(data, entry.data, "1.2.3")
+        assert "uten bokførte kroner" not in rapport
+        assert "| Strømstøtte | ukjent" in rapport
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 @pytest.mark.parametrize("bytte", [False, True])

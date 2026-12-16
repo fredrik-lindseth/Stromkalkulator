@@ -231,6 +231,10 @@ stå her, for uten dem lander to utførere ulikt:
   effektbruker døgnet. Det er prisen for ikke å ha en teller, og den skal stå
   her framfor å oppdages i en faktura.
 
+  Et forkastet vindu merker hver berørt måned som ufullstendig, også når
+  andre målinger gir data i samme time. Hele vinduet kontrolleres før
+  eventuell deling ved midnatt.
+
   Med seks minutters grense og ett minutts pollintervall forkastes vinduer der
   pollen har glidd mer enn fem minutter. En teller dekker derimot gapet med
   deltaet.
@@ -374,6 +378,10 @@ Randtilfeller:
   tiden siden telleren sist økte, ikke siden forrige observasjon: en avlesning
   med uendret stand forkorter ikke vinduet. Et delta som er delt ved et
   månedsskifte, måles som helhet og ikke del for del.
+
+  Første tellerstand og hver nye observasjon lagres, også når standen er
+  uendret. Tidspunktet for siste økning lagres separat slik at omstart
+  bevarer både fordelingsvinduet og tidsgrunnlaget for sprangkontrollen.
 
   Begge grensene må være brutt. En hytte som har stått tom i tre uker og
   kommer tilbake med 150 kWh på telleren, har brukt 0,3 kW i snitt og får de
@@ -679,7 +687,9 @@ For inneværende og forrige måned lagres bokført avtalestart og kraftbidrag pe
 
 Ved avtaleendring regnes timene om i tidsrekkefølge med felles forbrukstak. Korreksjonen er forskjellen mellom nytt beløp og faktisk bokført bidrag. Det nye bidraget lagres sammen med de korrigerte summene. Ved forsinket måling over midnatt fordeles hele den berørte timens forbruk jevnt over det utvidede målevinduet ved avtalebytte. Bare nye kWh legges til nettleiens energiledd.
 
-Ved manglende timegrunnlag for en rettelse vises berørte beløp som ukjente. Eldre månedsbeløp beholdes på disk selv om avtalen ikke kan bekreftes. Ved forsinket sluttmåling uten bokført kraftbidrag for den påbegynte timen føres bare økningen. Første nye døgn med eget beregningsgrunnlag får en selvstendig dagskostnad.
+Panelet sjekker de bokførte målevinduene for å avgjøre om det er ført forbruk før avtalen startet. Første målerstand kan være eldre enn oppsettet i Home Assistant.
+
+Ved manglende timegrunnlag for en rettelse vises berørte beløp som ukjente. Bokførte energiledd, avgifter og fastledd kan fremdeles brukes til å kontrollere nettleien før støtte. Eldre månedsbeløp beholdes på disk selv om avtalen ikke kan bekreftes. Ved forsinket sluttmåling uten bokført kraftbidrag for den påbegynte timen føres bare økningen. Første nye døgn med eget beregningsgrunnlag får en selvstendig dagskostnad.
 
 For eldre filer uten avtalehistorikk kontrolleres også kraftkostnaden mot forbruket og Norgespris-satsen. Ved spotavtale brukes kraftkostnaden pluss den bokførte differansen. Over forbrukstaket er denne kontrollen utilstrekkelig, og beløpene vises som ukjente.
 

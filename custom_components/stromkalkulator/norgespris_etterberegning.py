@@ -306,21 +306,21 @@ class Avtalegrunnlag:
     def stemmer_med_eldre_belop(
         self, stotte: float, komp: float | None, diff: float | None, *, kraft: float | None, fastpris: float
     ) -> bool:
-        """Godta bare summer som passer med én ordning for hele måneden."""
+        """Kontroller at alle beløpene passer med den valgte ordningen under taket."""
         if komp is None or diff is None or kraft is None:
             return False
-        # Spot: alternativet er Norgespris, faktisk pris er spot minus støtte.
-        spot = abs(diff - (komp + stotte)) < 1e-6
-        # Norgespris: diff + komp er den negative, hypotetiske støtten.
-        norgespris = abs(stotte) < 1e-6 and diff + komp <= 1e-6
-        if spot == norgespris:
-            return False
-        # En etterregistrert avtale i eldre versjoner kan ha riktig
-        # fortegn og null støtte, selv om deler av kraften er ført på spot.
-        # Under taket må den faste prisen stemme for hele forbruket.
+        # Ved spot er kraft + differanse lik Norgespris. Også når støtten
+        # er null og spot koster like mye som eller mer enn Norgespris.
         if self.start is None:
-            return spot and abs(kraft + diff - fastpris) < 1e-6
-        return norgespris and self.start == self._foerste and abs(kraft - fastpris) < 1e-6
+            return abs(diff - (komp + stotte)) < 1e-6 and abs(kraft + diff - fastpris) < 1e-6
+        # Null støtte og riktig fortegn alene utelukker ikke en blandet
+        # måned. Hele kraftkostnaden må stemme med den faste prisen.
+        return (
+            self.start == self._foerste
+            and abs(kraft - fastpris) < 1e-6
+            and abs(stotte) < 1e-6
+            and diff + komp <= 1e-6
+        )
 
     def _nr(self, tid: datetime) -> int:
         return (tid - self._foerste) // AVREGNINGSINTERVALL

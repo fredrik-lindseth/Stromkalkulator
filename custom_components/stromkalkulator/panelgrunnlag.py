@@ -2,17 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from datetime import datetime
-
-
-def byttet_etter_oppsett(avtale: datetime | None, maaned: datetime, opprettet: datetime | None) -> bool:
-    """En avtale som gjaldt ved oppsettet gir ingen blanding av ordninger."""
-    if avtale is None or avtale <= maaned:
-        return False
-    return opprettet is None or avtale.timestamp() > opprettet.timestamp()
+from typing import Any
 
 
 def lukkede_prishull(data: dict[str, Any]) -> tuple[float, float]:

@@ -339,10 +339,13 @@ def test_manglende_timegrunnlag_ved_avtalebytte_gir_ukjente_belop(coord_module, 
             assert replay.data[felt] is None
         kwh = replay.data["monthly_consumption_total_kwh"]
         assert kwh > 0
-        # Uavklarte kroner skal heller ikke vises som sikre i fakturakontrollen.
+        # Bare avtaleavhengige beløp er usikre. Nettleiepostene er fortsatt bokført.
         replay.poll(datetime(2026, 7, 1, tzinfo=OSLO))
         assert replay.data["previous_month_consumption_total_kwh"] >= kwh
-        assert not replay.data["previous_month_bokforte_kroner"]
+        assert replay.data["previous_month_bokforte_kroner"]
+        assert replay.data["previous_month_energiledd_dag_kr"] > 0
+        assert replay.data["previous_month_cost_kr"] is None
+        assert replay.data["previous_month_net_cost_kr"] is None
         assert replay.data["previous_month_stromstotte_kr"] is None
         assert replay.data["previous_month_norgespris_compensation_kr"] is None
     finally:

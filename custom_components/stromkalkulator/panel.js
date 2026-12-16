@@ -35,7 +35,8 @@ const metric = (title, ico, x, unit, desc) =>
   `<ha-card class="box metric"><div class="line"><span>${title}</span>${icon(ico)}</div><strong>${x == null ? "Ukjent" : `${fmt(x)} <small>${unit}</small>`}</strong><div class="sub">${desc}</div></ha-card>`;
 function breakdown(d, previous = false) {
   const parts = previous ? d.forrige_ledd : d.ledd;
-  const total = previous ? d.forrige_nettleie : d.nettleie;
+  const grossOnly = previous && grossAvailable(d);
+  const total = grossOnly ? d.forrige_nettleie_for_stotte : previous ? d.forrige_nettleie : d.nettleie;
   const support = previous ? parts?.stromstotte_kr : d.monthly_stromstotte_kr;
   const rows = [
     ["Energiledd dag", parts?.energiledd_dag_kr],
@@ -48,7 +49,7 @@ function breakdown(d, previous = false) {
   const bar = gross
     ? rows.map(([, x], i) => `<i class="p${i}" style="width:${(100 * x) / gross}%"></i>`).join("")
     : "";
-  return `<ha-card class="box">${heading("receipt-text-outline", "Nettleie", previous ? esc(d.previous_month_name) : "Hittil i måneden")}
+  return `<ha-card class="box">${heading("receipt-text-outline", grossOnly ? "Nettleie før strømstøtte" : "Nettleie", previous ? esc(d.previous_month_name) : "Hittil i måneden")}
  ${amount(total)}${bar ? `<div class="bar" aria-hidden="true">${bar}</div>` : ""}
  ${support ? "<p>Beløpet er etter strømstøtte. Fargene viser fordelingen før fradraget.</p>" : ""}<div class="list">${rows.map(([s, x], i) => row(`<i class="dot p${i}"></i>${s}`, kr(x))).join("")}
  ${support ? row("Fradrag for strømstøtte", kr(-support)) : ""}</div>
@@ -160,7 +161,7 @@ function comparison(d, summary = false) {
   if (d.byttet_i_maaneden)
     return {
       answer:
-        "Du har hatt både spotpris og Norgespris denne måneden. Månedssummen viser derfor ikke hva du har spart med Norgespris alene.",
+        "Norgespris startet i løpet av måneden. Vi kan ikke sammenligne ordningene for hele det registrerte forbruket.",
     };
   if (
     !d.norgespris_sats_kjent ||
@@ -206,7 +207,11 @@ function comparison(d, summary = false) {
   const actual = d.kraftkostnad;
   const alternative = actual + difference;
   return {
-    answer: d.lukket_delvis_pris > 0 ? `Anslag med delvis prisdekning. ${answer}` : answer,
+    answer: d.lukket_delvis_pris > 0
+      ? `Anslag med delvis prisdekning. ${answer}`
+      : d.kwh_delvis_pris > 0
+        ? `Foreløpig beregning. Prisen for denne timen kan endre seg. ${answer}`
+        : answer,
     norgespris: d.har_norgespris ? actual : alternative,
     spot: d.har_norgespris ? alternative : actual,
   };
@@ -670,6 +675,10 @@ function invoiceSummary(d) {
     d.previous_month_name ? "Kontroller fakturaen" : "Om fakturakontroll",
   );
 }
+function grossAvailable(d) {
+  return d.forrige_ledd?.bokforte_kroner && d.forrige_ledd.stromstotte_kr === null &&
+    Number.isFinite(d.forrige_nettleie_for_stotte);
+}
 function invoiceWarning(d) {
   const q = d.forrige_dekning;
   if (q?.sluttmaaling === false && q.avregning_ufullstendig)
@@ -677,6 +686,8 @@ function invoiceWarning(d) {
   if (q?.sluttmaaling === false)
     return "Beløpene er foreløpige. Vi venter på en målerstand som dekker hele måneden.";
   if (!d.forrige_ledd?.bokforte_kroner) return "Mangler bokførte beløp eller bekreftet fastledd.";
+  if (grossAvailable(d))
+    return "Vi kjenner nettleien før strømstøtte. Avtalegrunnlaget mangler, så vi kan ikke bekrefte beløpet etter støtte eller justering.";
   if (d.opprettet_forrige_maaned)
     return `Anlegget ble satt opp ${localTime(d.opprettet)}. Sjekk hvilken periode fakturaen dekker.`;
   if (
@@ -700,10 +711,11 @@ function invoice(d) {
   if (!d.previous_month_name)
     return `<ha-card class="box">${heading("receipt-text-outline", "Ingen avsluttet måned ennå")}<p>Etter månedsskiftet kan du kontrollere nettleien for forrige måned her.</p></ha-card>`;
   const warning = invoiceWarning(d);
+  const netLabel = d.previous_month_har_norgespris && !grossAvailable(d) ? "Nettleie før justering" : "Nettleie etter strømstøtte";
   return `<div class="details">${breakdown(d, true)}
  <ha-card class="box">${heading("file-check-outline", "Fakturakontroll", esc(d.previous_month_name))}
  <p>Start med å sjekke at fakturaen viser ${fmt(d.previous_month_consumption_total_kwh, 1)} kWh for samme måler og måned. Sammenlign deretter postene.</p>
- <div class="list">${row(d.previous_month_har_norgespris ? "Nettleie før justering" : "Nettleie etter strømstøtte", kr(d.forrige_nettleie))}${d.previous_month_har_norgespris ? row(d.forrige_kompensasjon_status === "delvis" ? "Norgespris, foreløpig delbeløp" : "Norgespris-kompensasjon", kr(d.forrige_kompensasjon)) : ""}</div>
+ <div class="list">${row(netLabel, kr(d.forrige_nettleie))}${d.previous_month_har_norgespris ? row(d.forrige_kompensasjon_status === "delvis" ? "Norgespris, foreløpig delbeløp" : "Norgespris-kompensasjon", kr(d.forrige_kompensasjon)) : ""}</div>
  ${d.previous_month_har_norgespris ? `<div>${compensation(d.forrige_kompensasjon, d.forrige_kompensasjon_status)}</div>` : ""}${warning ? note(warning, true) : ""}</ha-card></div>`;
 }
 function priceGaps(d) {

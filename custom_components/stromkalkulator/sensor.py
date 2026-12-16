@@ -1876,6 +1876,8 @@ class ForrigeMaanedNettleieSensor(ForrigeMaanedBaseSensor):
         # kapasitetsleddet eller å gjette med sats * kWh.
         if data.get("previous_month_name") and not data.get("previous_month_bokforte_kroner", False):
             return None
+        if data.get("previous_month_stromstotte_kr") is None:
+            return None
         return round(
             _tall(data, "previous_month_energiledd_dag_kr")
             + _tall(data, "previous_month_energiledd_natt_kr")
@@ -1898,12 +1900,13 @@ class ForrigeMaanedNettleieSensor(ForrigeMaanedBaseSensor):
             }
         if data.get("previous_month_name") and not data.get("previous_month_bokforte_kroner", False):
             return {"maaned": data.get("previous_month_name"), "bokforte_kroner": False}
+        stotte = data.get("previous_month_stromstotte_kr")
         return {
             "maaned": data.get("previous_month_name"),
             "energiledd_dag_kr": round(_tall(data, "previous_month_energiledd_dag_kr"), 2),
             "energiledd_natt_kr": round(_tall(data, "previous_month_energiledd_natt_kr"), 2),
             "avgifter_kr": round(_tall(data, "previous_month_avgifter_kr"), 2),
-            "stromstotte_kr": round(_tall(data, "previous_month_stromstotte_kr"), 2),
+            "stromstotte_kr": round(stotte, 2) if stotte is not None else None,
             "kapasitetsledd_kr": data.get("previous_month_kapasitetsledd", 0),
             "kapasitetstrinn": data.get("previous_month_kapasitetstrinn", ""),
             "snitt_topp_3_kw": data.get("previous_month_avg_top_3_kw", 0.0),

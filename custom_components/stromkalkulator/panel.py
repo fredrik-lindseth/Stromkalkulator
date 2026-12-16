@@ -17,8 +17,9 @@ from homeassistant.core import callback
 
 from . import sensor
 from .const import DOMAIN, get_norgespris_max_kwh, get_stromstotte_max_kwh
-from .norgespris_avtale import OSLO, norgespris_start_ved
-from .panelgrunnlag import byttet_etter_oppsett, fakturakompensasjon, full_dekning, lukkede_prishull
+from .fakturarapport import sum_nettleie
+from .norgespris_avtale import OSLO
+from .panelgrunnlag import fakturakompensasjon, full_dekning, lukkede_prishull
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -158,7 +159,6 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
     known = 0 < created.timestamp() <= updated.timestamp()
     # Absolutt tid gir riktig antall timer også i mars og oktober.
     elapsed = int((updated.timestamp() - month.timestamp()) // 3600)
-    start = norgespris_start_ved(entry.data, month)
     cost = sensor.AkkumulertKostnadSensor(*args)
     result.update(
         opprettet=created.isoformat() if known else None,
@@ -174,7 +174,7 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
         if data["avregning_sist_observert"]
         else None,
         byttet_i_maaneden=data["har_norgespris"]
-        and byttet_etter_oppsett(start, month, created if known and month < created else None),
+        and coordinator.forbruk_foer_norgespris(data["current_month"], data["monthly_consumption_total_kwh"]),
         kraftkostnad=(cost.extra_state_attributes or {}).get("strompris_kr"),
         pris=sensor.StromprisPerKwhEtterStotteSensor(*args).native_value,
         spotpris=data["spot_price"] if data["spot_price_valid"] else None,
@@ -252,7 +252,6 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
             if not quality:
                 quality = archived
             history.pop(previous_start.strftime("%Y-%m"))
-        previous_agreement = norgespris_start_ved(entry.data, previous_start)
         sen_start = known and previous_start < created < month
         belop, status = fakturakompensasjon(
             sensor.ForrigeMaanedNorgesprisKompensasjonSensor(*args).native_value
@@ -260,16 +259,16 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
             else None,
             data["previous_month_consumption_total_kwh"],
             quality,
-            byttet=bool(
-                previous_agreement
-                and previous_agreement < month
-                and byttet_etter_oppsett(previous_agreement, previous_start, created if sen_start else None)
+            byttet=bool(data.get("previous_month_har_norgespris"))
+            and coordinator.forbruk_foer_norgespris(
+                previous_start.strftime("%Y-%m"), data["previous_month_consumption_total_kwh"] or 0.0
             ),
             sen_start=sen_start,
         )
         result.update(
             opprettet_forrige_maaned=sen_start,
             forrige_nettleie=previous.native_value,
+            forrige_nettleie_for_stotte=sum_nettleie(data),
             forrige_ledd=previous.extra_state_attributes,
             forrige_kompensasjon=belop,
             forrige_kompensasjon_status=status,

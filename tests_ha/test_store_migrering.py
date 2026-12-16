@@ -8,6 +8,7 @@ import pytest
 from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
+from custom_components.stromkalkulator import const
 from custom_components.stromkalkulator.const import DOMAIN
 from custom_components.stromkalkulator.dso import DSO_LIST, TARIFFELT
 
@@ -146,7 +147,9 @@ VERIFISERINGSFELT = (
 )
 
 
-async def test_store_uten_verifiseringsgrunnlag_gir_none_og_arkiverer_ved_maanedsskiftet(hass, freezer):
+async def test_store_uten_verifiseringsgrunnlag_gir_none_og_arkiverer_ved_maanedsskiftet(
+    hass, freezer, monkeypatch
+):
     """En 1.19-fil har ikke grunnlaget. Neste månedsskifte arkiverer og lagrer det."""
     freezer.move_to("2026-06-30T21:40:00+00:00")
     await hass.config.async_update(time_zone="Europe/Oslo")
@@ -194,10 +197,17 @@ async def test_store_uten_verifiseringsgrunnlag_gir_none_og_arkiverer_ved_maaned
     for felt in VERIFISERINGSFELT:
         assert coordinator.data[felt] is None, felt
 
+    flagg = ("previous_month_stromstotte_sats_kjent", "previous_month_avgifter_sats_kjent")
+    # Eldre filer uten flagg følger den tilgjengelige årstabellen.
+    assert all(coordinator.data[felt] is True for felt in flagg)
     juli = datetime.fromisoformat("2026-06-30T22:01:00+00:00")
-    freezer.move_to(juli)
-    async_fire_time_changed(hass, juli)
-    await hass.async_block_till_done()
+    # Året mangler i tabellene under bokføringen, men er med igjen ved omstart.
+    with monkeypatch.context() as m:
+        for navn in ("_STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR", "_NASJONALE_AVGIFTER_PER_AAR"):
+            m.setattr(const, navn, {2025: getattr(const, navn)[2026]})
+        freezer.move_to(juli)
+        async_fire_time_changed(hass, juli)
+        await hass.async_block_till_done()
     data = coordinator.data
     assert data["previous_month_name"] == "juni 2026"
     assert data["previous_month_fastledd_metode"] == "TRE_DØGNMAX_MND"
@@ -215,10 +225,12 @@ async def test_store_uten_verifiseringsgrunnlag_gir_none_og_arkiverer_ved_maaned
     lagret = await store.async_load()
     for felt in VERIFISERINGSFELT:
         assert felt in lagret, felt
+    assert all(lagret[felt] is False for felt in flagg)
     assert lagret["previous_month_toppgrunnlag"][0] == {"dato": "2026-06-21", "time": 17, "kw": 6.6}
 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+    assert all(entry.runtime_data.data[felt] is False for felt in flagg)
     for felt in VERIFISERINGSFELT:
         assert entry.runtime_data.data[felt] == data[felt], felt
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -300,3 +312,40 @@ async def test_lagring_fra_utgaven_foer_segmentene_leses_uten_tap(
         if nokkel.startswith("previous_month_"):
             assert lagret[nokkel] == verdi, nokkel
     assert lagret["previous_month_fastledd_snapshot"] == original["previous_month_fastledd_snapshot"]
+
+
+@pytest.mark.parametrize("minutter", [1, 6])
+async def test_reload_rundt_timeskifte_bevarer_toppens_dato_og_time(hass, freezer, minutter):
+    """En lukket 7 kWh-time skal flytte topplisten, men aldri telles to ganger."""
+    from datetime import timedelta
+
+    from tests_ha.test_to_entries import _energi, _last
+
+    freezer.move_to("2026-06-15T09:00:00+02:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "maaler", 100)
+    freezer.tick(timedelta(minutes=55))
+    _energi(hass, "maaler", 107)
+    await entry.runtime_data.async_refresh()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
+    lagret = await store.async_load()
+    lagret["daily_max_power"] = {
+        "2026-06-02": {"kw": 6.4, "hour": 17},
+        "2026-06-05": {"kw": 5.1, "hour": 8},
+        "2026-06-09": {"kw": 4.75, "hour": 19},
+    }
+    await store.async_save(lagret)
+    freezer.tick(timedelta(minutes=minutter))
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    for _ in range(2):
+        await hass.async_block_till_done()
+        data = entry.runtime_data.data
+        assert data["monthly_consumption_total_kwh"] == 7
+        topper = [(dato, topp.hour, topp.kw) for dato, topp in data["top_3_days"].items()]
+        forventet = [("2026-06-02", 17, 6.4), ("2026-06-05", 8, 5.1), ("2026-06-09", 19, 4.75)]
+        if minutter == 6:
+            forventet = [("2026-06-15", 9, 7.0), *forventet[:2]]
+        assert topper == forventet
+        assert await hass.config_entries.async_reload(entry.entry_id)
+    assert await hass.config_entries.async_unload(entry.entry_id)

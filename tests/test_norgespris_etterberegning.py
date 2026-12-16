@@ -50,9 +50,9 @@ def _intervall(
 
 
 def test_oppstart_midt_i_timen_bruker_felles_forbrukstak():
-    start = datetime(2027, 1, 15, 9, tzinfo=UTC)
+    start = datetime(2027, 1, 21, 9, tzinfo=UTC)
     intervall = _intervall(start, 2.0, 1.2, prover=4)
-    avtale = datetime(2027, 1, 15, 10, 15, tzinfo=OSLO)
+    avtale = datetime(2027, 1, 21, 10, 15, tzinfo=OSLO)
 
     # 4,25 kWh er brukt fra før. 0,50 kWh før avtalen kan få strømstøtte.
     # Det gjenstår 0,25 kWh til Norgespris, og siste 1,25 kWh koster spot.
@@ -161,3 +161,30 @@ def test_eldre_maaned_krever_samsvar_med_kraftkostnad(stotte, komp, diff, spot, 
         assert grunnlag.stemmer_med_eldre_belop(stotte, komp, diff, kraft=kraft, fastpris=10) is kjent
         for feil in (None, kraft + 1):
             assert not grunnlag.stemmer_med_eldre_belop(stotte, komp, diff, kraft=feil, fastpris=10)
+
+
+def test_arkivene_beholder_hvert_sitt_format_og_gir_samme_korreksjon():
+    tid = datetime(2027, 1, 1, tzinfo=OSLO).astimezone(UTC)
+    januar, vanlig = Januargrunnlag(), Avtalegrunnlag("2027-01", None)
+    time = _intervall(tid, 2.0, 1.2, prover=4, estimert=True)
+    kr = med_avtale(time, SATSER, 0, None)
+    post = Kraftpost.fra_intervall(time, SATSER, kr)
+    januar.poster[tid] = post
+    vanlig.registrer(post, PRIS)
+    bidrag = [kr.strom_kr, kr.stromstotte_kr, kr.norgespris_kompensasjon_kr, kr.norgespris_differanse_kr, 0]
+    assert januar.til_lagring(tid) == [
+        [int(tid.timestamp()), 2.0, 1.2, 4, True, 0.0, 0.8, 5.0, 5.0, *bidrag, None, None]
+    ]
+    assert json.loads(json.dumps(vanlig.til_lagring())) == {
+        "start": None,
+        "ukjent": False,
+        "satser": [[0.0, 0.8, 5.0, 5.0, PRIS]],
+        "timer": [[2.0, 1.2, *bidrag]],
+        "avvik": {},
+    }
+    for avtale in (tid, None, tid):
+        januar = Januargrunnlag.fra_lagring(json.loads(json.dumps(januar.til_lagring(tid))), tid)
+        vanlig = Avtalegrunnlag.fra_lagring(json.loads(json.dumps(vanlig.til_lagring())), "2027-01")
+        assert januar.korriger(avtale, lambda _: PRIS, 2.0) == vanlig.korriger(avtale, 2.0)
+        assert januar.poster[tid].bokfort == vanlig.poster[tid].bokfort
+        assert januar.korriger(avtale, lambda _: PRIS, 2.0) == vanlig.korriger(avtale, 2.0) == []

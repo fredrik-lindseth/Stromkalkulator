@@ -61,10 +61,10 @@ async function checkPanel(browser, port, width, colorScheme) {
     };
     try {
       return [
-        { har_norgespris: true },
-        { har_norgespris: false },
-        { besparelse: 0 },
-        { kwh_uten_pris: 100 },
+        { har_norgespris: true, sammenligning: { status: "utelatt_forbruk", billigst: "norgespris", kwh: 98 } },
+        { har_norgespris: false, sammenligning: { status: "utelatt_forbruk", billigst: "spot", kwh: 98 } },
+        { besparelse: 0, sammenligning: { status: "utelatt_forbruk", billigst: "likt", kwh: 98 } },
+        { kwh_uten_pris: 100, sammenligning: { status: "uten_pris" } },
       ].map((change) => {
         host.sites = [{ ...sample, ...change }];
         host.render();
@@ -119,6 +119,16 @@ async function checkPanel(browser, port, width, colorScheme) {
   await price.press("Enter");
   assert.equal(await price.getAttribute("aria-expanded"), "false");
   assert.equal(await parts.isVisible(), false);
+  for (const id of ["dag", "maaned"]) {
+    const card = panel.locator("#" + id);
+    await card.click();
+    const details = panel.locator("#" + id + "-parts");
+    await details.getByText("Energiledd med avgifter", { exact: true }).waitFor();
+    assert.equal(await card.getAttribute("aria-expanded"), "true");
+    assert.equal(await parts.isVisible(), false);
+    await card.press("Enter");
+    assert.equal(await details.isVisible(), false);
+  }
   let loads = 0;
   page.on("load", () => loads++);
 
@@ -168,6 +178,21 @@ async function checkPanel(browser, port, width, colorScheme) {
   await page.waitForLoadState("networkidle");
   await page.reload();
   await panel.getByRole("heading", { name: "Kraftpris nå" }).waitFor();
+  // En forsinket respons må ikke fylle et frakoblet panel med forrige brukers data.
+  const loggedOut = await panel.evaluate(async (main) => {
+    const host = main.getRootNode().host;
+    const old = host.sites;
+    let resolve;
+    const delayed = new Promise((r) => { resolve = r; });
+    host.hass = { connection: {}, user: { id: "annen" }, callWS: () => delayed };
+    const cleared = !host.sites && !host.selected && !host.siteLabel;
+    host.remove();
+    resolve(old);
+    await delayed;
+    return [cleared, host.sites, host.selected ?? null, main.textContent];
+  });
+  assert.deepEqual(loggedOut.slice(0, 3), [true, null, null]);
+  assert.doesNotMatch(loggedOut[3], /BKK|[0-9] (kr|kWh)/);
   assert.deepEqual(errors, []);
   await page.close();
   console.log(`OK ${width}px ${colorScheme}`);

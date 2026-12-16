@@ -1072,7 +1072,10 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "kapasitetstrinn": [],
     },
     # =========================================================================
-    # Area Nett har tre prisområder med hver sin tariff. Kilde for alle tre:
+    # Area Nett har fra 2027 én tariff for husholdninger og hytter. Energileddene
+    # er hentet fra prisbladet minus 1 øre Enova. Områdenøklene bevarer historikken.
+    # https://www.area.no/om-oss/nyheter/ny-nettleie-fra-1-januar-2027
+    # I 2026 hadde Area tre prisområder. Kilde for alle tre:
     # area.no "Nettleietariffer 2026 inkl enovavgift"
     # (getfile.php/132156-1766066155/Filer/20251218_Tariffer%202026.pdf,
     # verifisert 2026-07-28), kryssjekket mot fri-nettleie area-nettinord.yml,
@@ -1117,6 +1120,32 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
                 (float("inf"), 1143),
             ],
         },
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://www.area.no/getfile.php/133651-1797406645/Dokumenter/2027%20Prisliste%20inkl%20enovaavgift-V3.pdf",
+                "kontrollert": "2026-12-16",
+                "energiledd_dag_eks_mva": 0.31,
+                "energiledd_natt_eks_mva": 0.28,
+                "energiledd_perioder": [
+                    {"fra": "10-01", "til": "04-30", "dag_eks_mva": 0.31, "natt_eks_mva": 0.28},
+                    {"fra": "05-01", "til": "09-30", "dag_eks_mva": 0.28, "natt_eks_mva": 0.25},
+                ],
+                "dag_start_time": 6,
+                "dag_slutt_time": 22,
+                "helg_som_natt": False,
+                "kjent_fastledd_maks_kw": 100,
+                "kapasitetstrinn": [
+                    (2, 419),
+                    (5, 597),
+                    (10, 724),
+                    (15, 909),
+                    (20, 1022),
+                    (25, 1194),
+                    (float("inf"), 1477),
+                ],
+            },
+        ],
     },
     "area_nett_omrade2": {
         "name": "Area Nett Område 2 (Karasjok, Porsanger)",
@@ -1153,6 +1182,32 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
                 (float("inf"), 1143),
             ],
         },
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://www.area.no/getfile.php/133651-1797406645/Dokumenter/2027%20Prisliste%20inkl%20enovaavgift-V3.pdf",
+                "kontrollert": "2026-12-16",
+                "energiledd_dag_eks_mva": 0.31,
+                "energiledd_natt_eks_mva": 0.28,
+                "energiledd_perioder": [
+                    {"fra": "10-01", "til": "04-30", "dag_eks_mva": 0.31, "natt_eks_mva": 0.28},
+                    {"fra": "05-01", "til": "09-30", "dag_eks_mva": 0.28, "natt_eks_mva": 0.25},
+                ],
+                "dag_start_time": 6,
+                "dag_slutt_time": 22,
+                "helg_som_natt": False,
+                "kjent_fastledd_maks_kw": 100,
+                "kapasitetstrinn": [
+                    (2, 419),
+                    (5, 597),
+                    (10, 724),
+                    (15, 909),
+                    (20, 1022),
+                    (25, 1194),
+                    (float("inf"), 1477),
+                ],
+            },
+        ],
     },
     "area_nett_omrade3": {
         "name": "Area Nett Område 3 (Gamvik, Lebesby)",
@@ -1188,6 +1243,32 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
                 (float("inf"), 1143),
             ],
         },
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://www.area.no/getfile.php/133651-1797406645/Dokumenter/2027%20Prisliste%20inkl%20enovaavgift-V3.pdf",
+                "kontrollert": "2026-12-16",
+                "energiledd_dag_eks_mva": 0.31,
+                "energiledd_natt_eks_mva": 0.28,
+                "energiledd_perioder": [
+                    {"fra": "10-01", "til": "04-30", "dag_eks_mva": 0.31, "natt_eks_mva": 0.28},
+                    {"fra": "05-01", "til": "09-30", "dag_eks_mva": 0.28, "natt_eks_mva": 0.25},
+                ],
+                "dag_start_time": 6,
+                "dag_slutt_time": 22,
+                "helg_som_natt": False,
+                "kjent_fastledd_maks_kw": 100,
+                "kapasitetstrinn": [
+                    (2, 419),
+                    (5, 597),
+                    (10, 724),
+                    (15, 909),
+                    (20, 1022),
+                    (25, 1194),
+                    (float("inf"), 1477),
+                ],
+            },
+        ],
     },
     "area_nett": {
         "name": "Area Nett (velg område)",
@@ -1217,6 +1298,32 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (20, 945),
             (25, 1102),
             (float("inf"), 1365),
+        ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://www.area.no/getfile.php/133651-1797406645/Dokumenter/2027%20Prisliste%20inkl%20enovaavgift-V3.pdf",
+                "kontrollert": "2026-12-16",
+                "energiledd_dag_eks_mva": 0.31,
+                "energiledd_natt_eks_mva": 0.28,
+                "energiledd_perioder": [
+                    {"fra": "10-01", "til": "04-30", "dag_eks_mva": 0.31, "natt_eks_mva": 0.28},
+                    {"fra": "05-01", "til": "09-30", "dag_eks_mva": 0.28, "natt_eks_mva": 0.25},
+                ],
+                "dag_start_time": 6,
+                "dag_slutt_time": 22,
+                "helg_som_natt": False,
+                "kjent_fastledd_maks_kw": 100,
+                "kapasitetstrinn": [
+                    (2, 419),
+                    (5, 597),
+                    (10, 724),
+                    (15, 909),
+                    (20, 1022),
+                    (25, 1194),
+                    (float("inf"), 1477),
+                ],
+            },
         ],
     },
     "asker_nett": {

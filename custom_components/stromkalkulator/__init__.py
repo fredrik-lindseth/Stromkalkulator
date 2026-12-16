@@ -56,6 +56,7 @@ from .dso import (
     hent_fastledd_metode,
     parse_kapasitetstrinn,
 )
+from .nordpool_mva import async_nordpool_mva_konflikt
 from .norgespris_avtale import CONF_NORGESPRIS_AVTALER, CONFIG_ENTRY_VERSION, norgespris_avtaler, norsk_tid
 from .tariff import Tariffoppslag, tariff_ved
 
@@ -471,6 +472,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
     _check_egendefinerte_satser(hass, entry)
     _check_egendefinert_fastledd(hass, entry)
     _check_tariffmodus(hass, entry)
+    issue_id = f"nordpool_mva_{entry.entry_id}"
+    if await async_nordpool_mva_konflikt(hass, entry.data):
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="nordpool_mva",
+            translation_placeholders={"anlegg": entry.title},
+        )
+    else:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
 
     if "frontend" in hass.config.components:
         try:

@@ -506,6 +506,8 @@ class Manedssum:
     #: fortsatt vet at måneden manglet intervallhistorikk.
     ufullstendig: bool = False
     sluttmaaling: bool = False
+    kwh_estimert: float | None = None
+    foerste_maaling: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -762,6 +764,8 @@ class Avregningsbok:
         self._skitne: set[datetime] = set()
         self._bidrag: dict[datetime, tuple[float, Tariff, Intervallkvalitet]] = {}
         self._sum_total = 0.0
+        self._sum_estimert: float | None = None if ufullstendig else 0.0
+        self._foerste_maaling: datetime | None = None
         self._sum_dag = 0.0
         self._sum_natt = 0.0
         self._sum_uten = 0.0
@@ -1045,6 +1049,8 @@ class Avregningsbok:
                 # forsinkede avlesninger er alt avvist av C2.3.
                 avvist += kwh
                 continue
+            if not self._poster and not self._ferdige_intervaller:
+                self._foerste_maaling = max(start, fra)
             if start not in self._poster:
                 # En del av første time teller som en time med data, men
                 # kan ikke dokumentere forbruket fra månedens start.
@@ -1063,6 +1069,10 @@ class Avregningsbok:
             if post.observert_til is None and lokal_maned(slutt) != maned:
                 self._sluttmaaling = True
             if avlesning.er_estimert:
+                # Målerbytte i timen kan gi både målt og beregnet energi.
+                # Bare selve bidraget fra effektmålingen er et anslag.
+                if self._sum_estimert is not None:
+                    self._sum_estimert += kwh
                 post.energikvalitet = Energikvalitet.ESTIMERT
             bokfort += kwh
             landet[start] = landet.get(start, 0.0) + kwh
@@ -1091,6 +1101,8 @@ class Avregningsbok:
         self._skitne.clear()
         self._bidrag.clear()
         self._sum_total = self._sum_dag = self._sum_natt = 0.0
+        self._sum_estimert = 0.0
+        self._foerste_maaling = None
         self._sum_uten = self._sum_delvis = 0.0
         self._ferdige_intervaller = 0
         self._avvist_kwh = 0.0
@@ -1233,6 +1245,8 @@ class Avregningsbok:
             intervaller=self._ferdige_intervaller + len(self._poster),
             ufullstendig=self.ufullstendig,
             sluttmaaling=self._sluttmaaling,
+            kwh_estimert=self._sum_estimert,
+            foerste_maaling=self._foerste_maaling,
         )
 
     def _trekk_bidrag(self, start: datetime) -> None:
@@ -1359,6 +1373,9 @@ class Avregningsbok:
             "ufullstendig": self.ufullstendig,
             "avvist_kwh": self._avvist_kwh,
             "sluttmaaling": self._sluttmaaling,
+            # Hele måneden. Bidrag fra beholdte timer telles bare ved ny avlesning.
+            "kwh_estimert": self._sum_estimert,
+            "foerste_maaling": self._foerste_maaling.isoformat() if self._foerste_maaling else None,
             "ferdige_sum": ferdige,
             **({"ventende_fall": self._fall.til_lagring()} if self._fall else {}),
             "sist_observert": self._sist_observert.til_lagring() if self._sist_observert else None,
@@ -1377,6 +1394,8 @@ class Avregningsbok:
             "arkiv": {
                 maned: {
                     "kwh_total": sum_.kwh_total,
+                    "kwh_estimert": sum_.kwh_estimert,
+                    "foerste_maaling": sum_.foerste_maaling.isoformat() if sum_.foerste_maaling else None,
                     "kwh_dag": sum_.kwh_dag,
                     "kwh_natt": sum_.kwh_natt,
                     "kwh_uten_pris": sum_.kwh_uten_pris,
@@ -1405,6 +1424,9 @@ class Avregningsbok:
         bok._sluttmaaling = migrert["sluttmaaling"]
         bok._aktiv_maned = migrert["aktiv_maned"]
         bok._avvist_kwh = float(migrert["avvist_kwh"])
+        if bok._aktiv_maned or bok.ufullstendig:
+            bok._sum_estimert = _les_estimat(migrert.get("kwh_estimert"))
+        bok._foerste_maaling = _les_foerste_maaling(migrert.get("foerste_maaling"), bok._aktiv_maned)
         ferdige = migrert["ferdige_sum"]
         bok._sum_total = float(ferdige.get("kwh_total", 0.0))
         bok._sum_dag = float(ferdige.get("kwh_dag", 0.0))
@@ -1460,6 +1482,8 @@ class Avregningsbok:
             bok._arkiv[maned] = Manedssum(
                 maned=maned,
                 kwh_total=float(sum_["kwh_total"]),
+                kwh_estimert=_les_estimat(sum_.get("kwh_estimert")),
+                foerste_maaling=_les_foerste_maaling(sum_.get("foerste_maaling"), maned),
                 kwh_dag=float(sum_["kwh_dag"]),
                 kwh_natt=float(sum_["kwh_natt"]),
                 kwh_uten_pris=float(sum_["kwh_uten_pris"]),
@@ -1471,6 +1495,23 @@ class Avregningsbok:
                 sluttmaaling=sum_.get("sluttmaaling") is True,
             )
         return bok
+
+
+def _les_foerste_maaling(verdi: object, maned: str | None) -> datetime | None:
+    if not isinstance(verdi, str):
+        return None
+    try:
+        tid = krev_aware(datetime.fromisoformat(verdi))
+        return tid if lokal_maned(tid) == maned else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def _les_estimat(verdi: object) -> float | None:
+    """Eldre månedsbøker summerte ikke estimert energi separat."""
+    if isinstance(verdi, int | float) and not isinstance(verdi, bool) and math.isfinite(verdi) and verdi >= 0:
+        return float(verdi)
+    return None
 
 
 def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -1488,6 +1529,8 @@ def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
         "ufullstendig",
         "sluttmaaling",
         "avvist_kwh",
+        "kwh_estimert",
+        "foerste_maaling",
         "ferdige_sum",
         "sist_observert",
         "sist_okning",
@@ -1527,6 +1570,8 @@ def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
         "ufullstendig": bool(raa.get("ufullstendig", False)),
         "sluttmaaling": raa.get("sluttmaaling") is True,
         "avvist_kwh": float(raa.get("avvist_kwh", 0.0)),
+        "kwh_estimert": raa.get("kwh_estimert"),
+        "foerste_maaling": raa.get("foerste_maaling"),
         "ferdige_sum": dict(raa.get("ferdige_sum", {})),
         "sist_observert": raa.get("sist_observert"),
         "sist_okning": raa.get("sist_okning"),

@@ -43,3 +43,40 @@ def test_bolig_og_sesongperioder_beholdes(coord_module, dso, forste_pris):
     assert hytte._serialize_perioder(naa) == bolig._serialize_perioder(naa)
     assert bolig._serialize_perioder(naa)
     assert hent_kapasitetstrinn(DSO_LIST[dso], "bolig") == DSO_LIST[dso]["kapasitetstrinn"]
+
+
+@pytest.mark.parametrize("dso", [*OMRADER, "area_nett"])
+@pytest.mark.parametrize("boligtype", ["bolig", "fritidsbolig", "fritidsbolig_fast"])
+def test_area_felles_tariff_fra_2027(coord_module, dso, boligtype):
+    """Prisbladet for 2027 oppgir energiledd inkl. ett øre Enova."""
+    coord = coord_module.NettleieCoordinator(
+        _make_hass(), _make_entry(dso_id=dso, extra_data={"boligtype": boligtype})
+    )
+    start = datetime(2027, 1, 1).date()
+    tariff = coord._tariff_ved(start)
+    assert tariff.kapasitetstrinn_for(boligtype) == (
+        (2, 419),
+        (5, 597),
+        (10, 724),
+        (15, 909),
+        (20, 1022),
+        (25, 1194),
+        (float("inf"), 1477),
+    )
+    assert tariff.kildegrense_kw == 100
+    if dso in OMRADER and boligtype.startswith("fritidsbolig"):
+        gammel = coord._tariff_ved(datetime(2026, 12, 31).date())
+        assert gammel.kapasitetstrinn_for(boligtype) == tuple(HYTTETRINN)
+
+    for maaned, dag, satser in (
+        (1, 1, (0.31, 0.28)),
+        (4, 30, (0.31, 0.28)),
+        (5, 1, (0.28, 0.25)),
+        (9, 30, (0.28, 0.25)),
+        (10, 1, (0.31, 0.28)),
+        (12, 31, (0.31, 0.28)),
+    ):
+        assert coord._energiledd_eks_ved(datetime(2027, maaned, dag).date()) == satser
+    # 1. mai er både lørdag og helligdag. Dagvinduet gjelder likevel.
+    for time, forventet in [(5, False), (6, True), (21, True), (22, False)]:
+        assert coord._is_day_rate(datetime(2027, 5, 1, time)) is forventet

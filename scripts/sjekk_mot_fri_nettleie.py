@@ -151,13 +151,18 @@ class Unntak:
     grunn: str
 
 
-# fri-nettleie har bare husholdningstabellen for Area i 2026, mens Areas egen
-# tariffliste for 2026 har en egen hyttekolonne. Den følger vi.
+# De tre geografiske filene mangler hyttekolonnen fra area-alle i 2026.
 _AREA_FRITID_GRUNN = (
-    "fri-nettleie mangler Areas fritidstabell for 2026. Hyttekolonnen i dso.py er hentet "
-    "fra Areas egen tariffliste (20251218_Tariffer 2026.pdf). Fornyes når 2027-tariffene "
-    "er publisert."
+    "Fri-nettleies områdefil mangler hyttekolonnen. Områdene bruker Areas felles "
+    "hyttetabell fra 20251218_Tariffer 2026.pdf ut 2026."
 )
+
+
+_AREA_NYTTAAR = (
+    "Fri-nettleie viser fortsatt 2026-tariffen. Area har publisert felles tariff fra 2027 "
+    "på https://www.area.no/getfile.php/133651-1797406645/Dokumenter/2027%20Prisliste%20inkl%20enovaavgift-V3.pdf"
+)
+
 
 # Kjente, aksepterte funn. Her hører to slag hjemme: avvik der vi bevisst følger
 # nettselskapets egen prisside framfor fri-nettleie, og hull i dekningen der
@@ -165,7 +170,45 @@ _AREA_FRITID_GRUNN = (
 # ville ropt om hver uke, og begge er ting et menneske har tatt stilling til på
 # en dato. Derfor har begge en utløpsdato: stillheten er lånt, ikke gitt.
 KJENTE_AVVIK: dict[str, tuple[Unntak, ...]] = {
+    "area_nett": (
+        Unntak(
+            felt=FELT_DAG,
+            signatur="kommende fra 2027-01-01: 31.00 vs 29.89 øre",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="kommende fra 2027-01-01: 28.00 vs 26.89 øre",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="kommende fra 2027-01-01: trinn 1: 419 vs 390 kr/mnd",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
+    ),
     "area_nett_omrade1": (
+        Unntak(
+            felt=FELT_DAG,
+            signatur="kommende fra 2027-01-01: 31.00 vs 29.89 øre",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="kommende fra 2027-01-01: 28.00 vs 26.89 øre",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="kommende fra 2027-01-01: trinn 1: 419 vs 525 kr/mnd",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
         Unntak(
             felt=FELT_FASTLEDD,
             signatur="fritidsbolig: ingen aktiv kW-trinntariff for fritid",
@@ -175,6 +218,24 @@ KJENTE_AVVIK: dict[str, tuple[Unntak, ...]] = {
     ),
     "area_nett_omrade2": (
         Unntak(
+            felt=FELT_DAG,
+            signatur="kommende fra 2027-01-01: 31.00 vs 29.89 øre",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="kommende fra 2027-01-01: 28.00 vs 26.89 øre",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="kommende fra 2027-01-01: trinn 1: 419 vs 390 kr/mnd",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
+        Unntak(
             felt=FELT_FASTLEDD,
             signatur="fritidsbolig: ingen aktiv kW-trinntariff for fritid",
             gyldig_til=date(2027, 1, 1),
@@ -182,6 +243,24 @@ KJENTE_AVVIK: dict[str, tuple[Unntak, ...]] = {
         ),
     ),
     "area_nett_omrade3": (
+        Unntak(
+            felt=FELT_DAG,
+            signatur="kommende fra 2027-01-01: 31.00 vs 26.90 øre",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="kommende fra 2027-01-01: 28.00 vs 23.90 øre",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="kommende fra 2027-01-01: trinn 1: 419 vs 358 kr/mnd",
+            gyldig_til=date(2027, 1, 1),
+            grunn=_AREA_NYTTAAR,
+        ),
         Unntak(
             felt=FELT_FASTLEDD,
             signatur="fritidsbolig: ingen aktiv kW-trinntariff for fritid",

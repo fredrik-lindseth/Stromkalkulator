@@ -515,7 +515,7 @@ def test_codecov_faar_samlet_dekning_fra_unit_og_begge_ha_maal() -> None:
     (arkiv,) = [s for s in ha["steps"] if "upload-artifact@" in s.get("uses", "")]
     assert arkiv["with"]["path"] == "${{ env.COVERAGE_FILE }}"
     assert arkiv["with"]["name"] == "coverage-part-ha-${{ matrix.target }}-${{ github.sha }}"
-    assert arkiv["continue-on-error"]
+    assert not arkiv.get("continue-on-error")
 
     samle = jobber["test-unit"]
     (hent,) = [s for s in samle["steps"] if s.get("with", {}).get("pattern", "").startswith("coverage-")]
@@ -527,7 +527,10 @@ def test_codecov_faar_samlet_dekning_fra_unit_og_begge_ha_maal() -> None:
     (send,) = [s for s in samle["steps"] if "codecov/codecov-action@" in s.get("uses", "")]
     assert send["if"] == f"steps.{flett['id']}.outcome == 'success'"
     assert send["with"]["files"] == "./coverage.xml"
-    assert all(s["continue-on-error"] for s in (hent, flett, send))
+    assert all(not s.get("continue-on-error") for s in (hent, flett))
+    assert send["continue-on-error"]
+    assert "coverage report --show-missing --precision=2 --fail-under=96" in _les(REPO / "justfile")
+    assert "96 % linjedekning" in _les(REPO / "docs/testing.md")
 
 
 def test_ci_setter_delene_sammen_til_ett_bevis_for_kandidaten() -> None:

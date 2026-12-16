@@ -187,7 +187,7 @@ def test_januargrunnlaget_er_isolert_per_anlegg(coord_module, lagring, prissats)
 
 def test_bekreftet_start_midti_apen_time(coord_module, lagring, prissats):
     prissats[2027] = 0.60
-    start = datetime(2027, 1, 15, 10, tzinfo=OSLO)
+    start = datetime(2027, 1, 21, 10, tzinfo=OSLO)
     entry = _make_entry()
     c = _lag(coord_module, entry, start)
     _forbruk(coord_module, c, start)

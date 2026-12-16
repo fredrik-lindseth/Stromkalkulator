@@ -71,6 +71,7 @@ from .inputadapter import (
     Utilgjengelig,
     les_input,
 )
+from .nordpool_mva import async_nordpool_mva_konflikt
 from .norgespris_avtale import (
     CONF_NORGESPRIS_AVTALER,
     CONF_NORGESPRIS_FRA,
@@ -476,12 +477,20 @@ _TOMBARE_FELT: tuple[str, ...] = (
 CONF_NORGESPRIS_STARTVALG = "norgespris_startvalg"
 
 
+def _norgespris_fra_nyttaar(lokal: datetime) -> bool:
+    """Bestillinger i overgangsvinduet har virkning fra 1. januar."""
+    # Energidepartementet utvidet fristen spesielt for 2027 den 15. desember 2026.
+    # https://www.regjeringen.no/no/aktuelt/regjeringen-utvider-pameldingsfristen-for-norgespris/id3197219/
+    frist = 20 if lokal.year == 2027 else 14
+    return lokal.year > NORGESPRIS_LEGACY_AAR and lokal.month == 1 and lokal.day <= frist
+
+
 def _norgespris_startalternativer(naa: datetime, har_start: bool) -> list[str]:
     lokal = norsk_tid(naa)
     valg = ["behold", "av"] if har_start else ["av"]
     if lokal.year > NORGESPRIS_LEGACY_AAR and lokal.month <= 2:
         valg.append("fra_nyttaar")
-    if lokal.year <= NORGESPRIS_LEGACY_AAR or lokal.month != 1 or lokal.day > 14:
+    if not _norgespris_fra_nyttaar(lokal):
         valg.append("fra_naa")
     return [*valg, "velg_tid"]
 
@@ -504,11 +513,8 @@ def _norgespris_startfeil(start: datetime | None, naa: datetime) -> str | None:
     aar = norgespris_avtaleaar(naa)
     if start is None or start < NORGESPRIS_LEGACY_FRA or norgespris_avtaleaar(start) != aar:
         return "norgespris_fra_ugyldig"
-    if (
-        aar > NORGESPRIS_LEGACY_AAR
-        and start.month == 1
-        and start.day <= 14
-        and start != start.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if _norgespris_fra_nyttaar(start) and start != start.replace(
+        day=1, hour=0, minute=0, second=0, microsecond=0
     ):
         return "norgespris_fra_januar"
     return None
@@ -820,6 +826,13 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
                 self.hass, user_input, paakrevd={CONF_POWER_SENSOR, CONF_SPOT_PRICE_SENSOR}
             )
 
+            # For Egendefinert velges sonen først i neste steg.
+            dso_id = self._data.get(CONF_DSO)
+            if not errors and dso_id and dso_id != DSO_EGENDEFINERT:
+                sone = resolve_avgiftssone(DSO_LIST[dso_id])
+                if await async_nordpool_mva_konflikt(self.hass, {**user_input, CONF_AVGIFTSSONE: sone}):
+                    errors[CONF_SPOTPRIS_INKL_MVA] = "nordpool_mva"
+
             # Duplikatvern: samme power-sensor skal ikke kunne legges til to
             # ganger. Sammenlign mot eksisterende entries' data, ikke unique_id
             # (som nå er entry_id og dermed alltid unik).
@@ -912,6 +925,12 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
 
         if user_input is not None:
             errors = _valider_kapasitetstrinn(user_input)
+            # Vis bryteren her bare ved konflikt. Bevar rettelsen dersom
+            # brukeren også må rette kapasitetstrinnene før lagring.
+            if CONF_SPOTPRIS_INKL_MVA in user_input:
+                self._data[CONF_SPOTPRIS_INKL_MVA] = user_input[CONF_SPOTPRIS_INKL_MVA]
+            if await async_nordpool_mva_konflikt(self.hass, {**self._data, **user_input}):
+                errors[CONF_SPOTPRIS_INKL_MVA] = "nordpool_mva"
             if not errors:
                 self._data.update(user_input)
                 # Tomt felt betyr «jeg vet ikke», og da skal det ikke ligge en
@@ -931,6 +950,11 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
             step_id="pricing",
             data_schema=vol.Schema(
                 {
+                    **(
+                        {vol.Optional(CONF_SPOTPRIS_INKL_MVA, default=True): selector.BooleanSelector()}
+                        if CONF_SPOTPRIS_INKL_MVA in errors
+                        else {}
+                    ),
                     vol.Required(CONF_AVGIFTSSONE, default=AVGIFTSSONE_STANDARD): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=[
@@ -1007,6 +1031,8 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
                 _apply_dso_derivation(user_input, dict(entry.data))
                 data = _ny_entry_data(dict(entry.data), user_input)
                 errors = _norgesprisvalg(data, user_input)
+                if await async_nordpool_mva_konflikt(self.hass, data):
+                    errors[CONF_SPOTPRIS_INKL_MVA] = "nordpool_mva"
                 if not errors:
                     _lagre_entry_data(self.hass, entry, data)
                     return self.async_abort(reason="reconfigure_successful")
@@ -1052,6 +1078,8 @@ class NettleieOptionsFlow(_NorgesprisDatosteg, config_entries.OptionsFlow):
                 # _validate_options_input over.
                 data = _ny_entry_data(dict(current), user_input)
                 errors = _norgesprisvalg(data, user_input)
+                if await async_nordpool_mva_konflikt(self.hass, data):
+                    errors[CONF_SPOTPRIS_INKL_MVA] = "nordpool_mva"
                 if not errors:
                     _lagre_entry_data(self.hass, self.config_entry, data)
                     return self.async_create_entry(title="", data={})

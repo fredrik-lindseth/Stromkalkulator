@@ -5,10 +5,11 @@ from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from homeassistant.auth.permissions import PolicyPermissions
 from homeassistant.components import frontend, panel_custom
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.stromkalkulator import panel
+from custom_components.stromkalkulator import panel, sensor
 from custom_components.stromkalkulator.const import DOMAIN
 from tests_ha.test_to_entries import _energi, _last
 
@@ -79,14 +80,29 @@ async def test_kildenavn_folger_sensorene_uten_aa_dele_entitets_id(hass, med_fro
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_lesetilgang(hass, med_frontend):
-    await _last(hass, "bolig", 100)
+@pytest.mark.parametrize(
+    ("admin", "policy", "tillatt"),
+    [
+        (True, {}, True),
+        (False, {"all": True}, True),
+        (False, {"all": {"read": True}}, True),
+        (False, {"entity_ids": {"sensor.bolig_spot": True}}, False),
+        (False, {}, False),
+    ],
+)
+async def test_lesetilgang(hass, med_frontend, admin, policy, tillatt):
+    entry = await _last(hass, "bolig", 100)
     conn = MagicMock()
-    conn.user.is_admin = False
-    conn.user.permissions.access_all_entities.return_value = False
+    conn.user.is_admin = admin
+    conn.user.permissions = PolicyPermissions({"entities": policy}, MagicMock())
     panel._oversikt(hass, conn, {"id": 3})
-    conn.send_result.assert_not_called()
-    assert conn.send_error.call_args.args[:2] == (3, "unauthorized")
+    if tillatt:
+        conn.send_error.assert_not_called()
+        assert conn.send_result.call_args.args[1][0]["id"] == entry.entry_id
+    else:
+        conn.send_result.assert_not_called()
+        assert conn.send_error.call_args.args[:2] == (3, "unauthorized")
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_mislykket_oppdatering_beholder_anlegget_uten_gamle_belop(hass, med_frontend):
@@ -299,7 +315,7 @@ async def test_estimat_bruker_samme_klokke_som_bokfoeringen(hass, med_frontend, 
     )
     freezer.tick(timedelta(seconds=30))
     assert panel._anlegg(entry)["estimat"] == 455
-    assert panel.sensor.EstimertMaanedskostnadSensor(c, entry).native_value == 455
+    assert sensor.EstimertMaanedskostnadSensor(c, entry).native_value == 455
 
 
 @pytest.mark.parametrize("ved_start", [False, True])
@@ -408,3 +424,112 @@ async def test_feil_i_ett_anlegg_bevarer_valget_og_viser_de_andre(hass, med_fron
     assert anlegg[bolig.entry_id]["pris"] is not None
     assert await hass.config_entries.async_unload(hytte.entry_id)
     assert await hass.config_entries.async_unload(bolig.entry_id)
+
+
+async def test_panel_og_sensorer_bruker_samme_grunnlag(hass, med_frontend, freezer, monkeypatch):
+    freezer.move_to("2026-06-01T00:00:00+02:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 100)
+    c = entry.runtime_data
+    for minutt in (2, 17, 32, 47):
+        freezer.move_to(f"2026-06-01T00:{minutt:02}:00+02:00")
+        await c.async_refresh()
+    freezer.move_to("2026-06-01T01:00:00+02:00")
+    _energi(hass, "bolig", 104)
+    await c.async_refresh()
+
+    verdier = {
+        "pris": sensor.StromprisPerKwhEtterStotteSensor,
+        "stromstotte": sensor.StromstotteSensor,
+        "spot_etter_stotte": sensor.SpotprisEtterStotteSensor,
+        "norgespris": sensor.StromprisNorgesprisSensor,
+        "fastledd": sensor.KapasitetstrinnSensor,
+        "nettleie": sensor.MaanedligTotalSensor,
+        "estimat": sensor.EstimertMaanedskostnadSensor,
+        "besparelse": sensor.MaanedligNorgesprisDifferanseSensor,
+        "kostnad": sensor.AkkumulertKostnadSensor,
+    }
+    med_sensorer = {felt: klasse(c, entry).native_value for felt, klasse in verdier.items()}
+    ledd = sensor.MaanedligNettleieSensor(c, entry).extra_state_attributes
+    kraft = sensor.AkkumulertKostnadSensor(c, entry).extra_state_attributes["strompris_kr"]
+    assert all(verdi is not None for verdi in med_sensorer.values())
+    with monkeypatch.context() as patch:
+        patch.setattr(sensor.NettleieBaseSensor, "__init__", MagicMock(side_effect=AssertionError))
+        paneldata = panel._anlegg(entry)
+    assert {felt: paneldata[felt] for felt in verdier} == med_sensorer
+    assert paneldata["ledd"] == ledd
+    assert paneldata["kraftkostnad"] == paneldata["sammenligning"]["spot"] == kraft
+    assert paneldata["sammenligning"]["norgespris"] == pytest.approx(2, abs=0.005)
+    assert paneldata["sammenligning"]["billigst"] == "norgespris"
+    assert paneldata["sammenligning"]["status"] == "beregnet"
+
+
+async def test_mva_forbehold_foelger_perioden(hass, med_frontend, freezer):
+    freezer.move_to("2026-06-01T00:00:00+02:00")
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 100)
+    c = entry.runtime_data
+    grunnlag = {
+        **c.data,
+        "monthly_consumption_total_kwh": 4,
+        "previous_month_name": "mai 2026",
+        "previous_month_har_norgespris": True,
+        "previous_month_consumption_total_kwh": 150,
+        "previous_month_norgespris_compensation_kr": -45,
+        "previous_month_norgespris_sats_kjent": True,
+        "previous_month_datakvalitet": {
+            "sluttmaaling": True,
+            "timer_i_maaneden": 744,
+            "bokforte_intervaller": 744,
+            "avregning_ufullstendig": False,
+            "avvist_kwh": 0,
+            "kwh_uten_pris": 0,
+            "kwh_delvis_pris": 0,
+        },
+    }
+    c.async_set_updated_data(grunnlag)
+    dag = sensor.DagskostnadSensor(c, entry)
+    maaned = sensor.MaanedligNorgesprisDifferanseSensor(c, entry)
+    forrige = sensor.ForrigeMaanedNorgesprisKompensasjonSensor(c, entry)
+    assert dag.extra_state_attributes is None
+    assert "spotpris_mva_endret" not in maaned.extra_state_attributes
+    assert "previous_month_spotpris_mva_endret" not in forrige.extra_state_attributes
+    assert panel._anlegg(entry)["komplett"]
+    assert panel._anlegg(entry)["forrige_kompensasjon_status"] == "komplett"
+    mai = "2026-05-15T13:12:00+02:00"
+    juni = "2026-06-01T00:00:00+02:00"
+    c.async_set_updated_data(
+        {**grunnlag, "spotpris_mva_endret": juni, "previous_month_spotpris_mva_endret": mai}
+    )
+    d = panel._anlegg(entry)
+    assert not d["komplett"] and d["dagens_komplett"]
+    assert d["sammenligning"] == {"status": "mva_endret"}
+    assert d["forrige_kompensasjon_status"] == "delvis"
+    assert d["forrige_kompensasjon"] == forrige.native_value == -45
+    assert d["spotpris_mva_endret"] == maaned.extra_state_attributes["spotpris_mva_endret"] == juni
+    assert (
+        d["previous_month_spotpris_mva_endret"]
+        == forrige.extra_state_attributes["previous_month_spotpris_mva_endret"]
+        == mai
+    )
+    assert dag.extra_state_attributes is None
+    c.async_set_updated_data({**c.data, "dagens_spotpris_mva_endret": juni})
+    d = panel._anlegg(entry)
+    assert not d["dagens_komplett"]
+    assert d["dagens_spotpris_mva_endret"] == dag.extra_state_attributes["dagens_spotpris_mva_endret"] == juni
+
+    # Fast pris under taket påvirkes ikke, men kompensasjonen beregnes mot spot.
+    c.async_set_updated_data(
+        {
+            **c.data,
+            "har_norgespris": True,
+            "monthly_norgespris_compensation_kr": -2,
+        }
+    )
+    d = panel._anlegg(entry)
+    assert d["komplett"] and d["dagens_komplett"]
+    assert d["sammenligning"] == {"status": "mva_endret"}
+    assert d["kompensasjon_status"] == "delvis"
+    c.async_set_updated_data({**c.data, "norgespris_over_tak": True})
+    d = panel._anlegg(entry)
+    assert not d["komplett"] and not d["dagens_komplett"]

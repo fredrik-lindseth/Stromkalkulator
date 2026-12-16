@@ -25,7 +25,18 @@ Kjør begge HA-målene ved endringer i setup, config-flow, entiteter, migrering 
 
 CI kjører den samme suiten i deler, slik at tiden ikke vokser med antall fakturamåneder. `just test-shards` leser delene av testene selv: én for hver referansemåned som avspilles gjennom coordinatoren, og `ovrige` for resten. `just test-evidence-shard <del>` kjører én del med samme inventarkrav og skriver et delbevis til `dist/domain-evidence-parts/<del>/`. `just test-evidence-merge` setter delbevisene sammen til samme rapport som `just test-evidence` gir. Sammenslåingen feiler hvis en del mangler, er rød eller har hoppet over en obligatorisk test, hvis delene gjelder ulik kilde, eller hvis testene delene kjørte ikke til sammen er nøyaktig hele samlingen. Et delbevis godtas aldri som releasebevis. Lokalt er `just test` fortsatt den vanlige fulltesten; delene trengs bare når CI-flyten skal etterprøves, og sammenslåingen krever da et rent, committet arbeidstre. Bruk [utviklerkontrollen](fakturaer/utviklerkontroll.md) for Elhub og endelige priser fra det lokale arkivet.
 
-CI måler linjedekning for integrasjonen i hver unit-del og på begge HA-versjonene. `just test-coverage-merge` setter alle dekningsfilene sammen til én `coverage.xml` for Codecov. Dermed teller også kode som bare kjøres i ekte Home Assistant. Mangler en del, hopper CI over opplastingen. Dekningsrapporten er valgfri. Alle testene må fortsatt bestå.
+CI måler linjedekning for integrasjonen i hver unit-del og på begge HA-versjonene. `just test-coverage-merge` setter alle dekningsfilene sammen til én `coverage.xml` for Codecov. Dermed teller også kode som bare kjøres i ekte Home Assistant. CI krever 96 % linjedekning for Python-koden samlet. En linje som treffes i flere miljøer, telles én gang. Grensen ligger rett under målt samlet dekning og gir rom for små versjonsforskjeller mellom HA-målene. Mangler en del, feiler kontrollen. Selve opplastingen til Codecov er valgfri.
+
+Slik kjører du samme kontroll lokalt med den samlede enhetstesten i stedet for delkjøringer. Bruk en ny mappe hver gang, så eldre resultater holdes utenfor.
+
+```bash
+mkdir -p dist
+deler="$(mktemp -d dist/dekning.XXXXXXXX)" &&
+  COVERAGE_FILE="$deler/coverage.unit" just test-unit --require-domain-inventory --cov=custom_components/stromkalkulator --cov-report= &&
+  COVERAGE_FILE="$deler/coverage.ha-minimum" just test-ha minimum --cov=custom_components/stromkalkulator --cov-report= &&
+  COVERAGE_FILE="$deler/coverage.ha-current" just test-ha current --cov=custom_components/stromkalkulator --cov-report= &&
+  just test-coverage-merge "$deler"
+```
 
 Før publisering må full unit-suite med evidens, `just check`, begge HA-målene og Docker-E2E bestå for kandidatens SHA. Se [utgivelsesrutinen](release-notes.md#releaseporten).
 

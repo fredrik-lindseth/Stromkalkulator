@@ -116,13 +116,14 @@ test("Bare oversikten runder av besparelsen, uten å miste små forskjeller", ()
     stromstotte_sats_kjent: true,
     kraftkostnad: 299,
     besparelse: 266.66,
+    sammenligning: { status: "beregnet", billigst: "norgespris", norgespris: 299, spot: 565.66 },
     topper: [],
   };
   assert.match(panel.overview(d), /spart <b>267 kr<\/b>/);
   assert.match(panel.norgespris(d), /spart <b>266,66 kr<\/b>/);
-  assert.match(panel.overview({ ...d, besparelse: -3.49 }), /betalt <b>3 kr<\/b> mer/);
+  assert.match(panel.overview({ ...d, besparelse: -3.49, sammenligning: { billigst: "spot" } }), /betalt <b>3 kr<\/b> mer/);
   assert.match(panel.overview({ ...d, besparelse: 0.01 }), /spart <b>under 1 kr<\/b>/);
-  assert.match(panel.overview({ ...d, besparelse: 0 }), /kostet like mye/);
+  assert.match(panel.overview({ ...d, besparelse: 0, sammenligning: { billigst: "likt" } }), /kostet like mye/);
 });
 
 test("Fastleddet forklares også når beløpet er ukjent eller følger hovedsikringen", () => {
@@ -182,6 +183,7 @@ test("Nettleie og faktura kommer først, og oversikten viser valgt ordning", () 
     tak: 5000,
     kraftkostnad: 80,
     besparelse: 12,
+    sammenligning: { status: "beregnet", billigst: "spot", spot: 80, norgespris: 92 },
     topper: [],
     energiledd: 0.23,
     spot_etter_stotte: 0.5,
@@ -221,12 +223,13 @@ test("Foreløpig pris kan endre både null og besparelse før timen er over", ()
     kwh_delvis_pris: 1,
     lukket_delvis_pris: 0,
     besparelse: 0,
+    sammenligning: { status: "aapen_time", billigst: "likt" },
     topper: [],
   };
   for (const view of [panel.overview, panel.norgespris]) {
     assert.match(view(d), /Foreløpig beregning.*like mye/);
-    assert.match(view({ ...d, besparelse: 0.47 }), /Foreløpig beregning.*spart/);
-    assert.doesNotMatch(view({ ...d, kwh_delvis_pris: 0, besparelse: 0.49 }), /Foreløpig beregning/);
+    assert.match(view({ ...d, besparelse: 0.47, sammenligning: { status: "aapen_time", billigst: "norgespris" } }), /Foreløpig beregning.*spart/);
+    assert.doesNotMatch(view({ ...d, kwh_delvis_pris: 0, besparelse: 0.49, sammenligning: { status: "beregnet", billigst: "norgespris" } }), /Foreløpig beregning/);
   }
 });
 
@@ -283,6 +286,7 @@ test("Små historiske prishull vises i Datakvalitet uten å skjule aktive feil",
     norgespris_sats_kjent: true, avgifter_sats_kjent: true, stromstotte_sats_kjent: true,
     bokforte_timer: 370, avsluttede_timer: 370, monthly_consumption_total_kwh: 721.554,
     lukket_uten_pris: 0.833, lukket_delvis_pris: 2.182, kwh_uten_pris: 0.833,
+    sammenligning: { status: "utelatt_forbruk", billigst: "norgespris", kwh: 720.721 },
     komplett: false, har_norgespris: true, besparelse: 430.08, kraftkostnad: 360.78,
   };
   assert.equal(panel.issues(d).length, 0);
@@ -314,4 +318,45 @@ test("Like anlegg kan skilles fra hverandre også når ett er utilgjengelig", ()
   assert.match(panel.siteControl(both, cabin), /BKK \(…123456\).*selected.*BKK \(…234567\)/);
   const selected = { id: cabin.id, name: panel.siteLabel(cabin, both) };
   assert.match(panel.siteControl([home], undefined, selected), /BKK \(…234567\) \(utilgjengelig\).*BKK/);
+});
+
+test("Endret mva. følger berørt periode uten å bekrefte null", () => {
+  const endret = "2026-06-10T13:45:00+02:00";
+  const d = {
+    spotpris_mva_endret: endret, har_norgespris: true, topper: [],
+    kompensasjon: 0, kompensasjon_status: "delvis",
+    daily_cost_kr: 12, kostnad: 150, dagens_komplett: true, komplett: false,
+    previous_month_name: "mai", forrige_ledd: { bokforte_kroner: true },
+    forrige_dekning: {
+      sluttmaaling: true, bokforte_intervaller: 744, timer_i_maaneden: 744,
+      kwh_uten_pris: 0, kwh_delvis_pris: 0, avvist_kwh: 0, avregning_ufullstendig: false,
+    },
+  };
+  assert.match(panel.overview(d), /Strøm og nettleie siden midnatt.*foreløpig sum/s);
+  assert.match(panel.norgespris(d), /Mva.-valget.*13:45/);
+  assert.doesNotMatch(panel.norgespris(d), /ingen justering|kostet like mye|spart <b>/);
+  assert.doesNotMatch(panel.invoice(d), /Mva.-valget/);
+  const next = { ...d, previous_month_spotpris_mva_endret: endret, spotpris_mva_endret: null };
+  assert.match(panel.invoice(next), /Mva.-valget.*13:45/);
+  assert.doesNotMatch(panel.norgespris(next), /Mva.-valget/);
+  assert.match(panel.invoiceWarning({ ...next, forrige_dekning: { ...d.forrige_dekning, avvist_kwh: 10 } }), /ufullstendig/);
+});
+
+test("Kostnadsposter følger perioden og trekker strømstøtten fra bare én gang", () => {
+  const dag = {
+    total_kr: 17.5, kraft_kr: 9.5, energiledd_kr: 3, fastledd_kr: 5, nettleie_foer_stotte_kr: 8,
+    stromstotte_kr: 2, kwh: 10, kwh_estimert: 1, forbehold: { kraft: [], nettleie: [] },
+  };
+  const maaned = {
+    ...dag, total_kr: null, kraft_kr: null, kwh_uten_pris: 10, kwh_estimert: null,
+    forbehold: { kraft: ["mangler_pris"], nettleie: [] },
+  };
+  const d = { kostnadsposter: { dag, maaned }, dagens_komplett: true };
+  const today = panel.costParts(d, "dag");
+  assert.match(today, /Strøm etter støtte.*9,50.*3,00.*5,00.*17,50.*8,00.*2,00.*trukket fra/s);
+  assert.match(today, /1,000 kWh er beregnet fra effekt/);
+  assert.doesNotMatch(today, /mangler spotpris/);
+  assert.match(panel.costParts(d, "maaned"), /Foreløpig sum.*Ukjent.*mangler spotpris for 10,000 kWh/s);
+  assert.match(panel.estimated(null), /Ukjent/);
+  assert.doesNotMatch(panel.estimated(0), /Ukjent/);
 });

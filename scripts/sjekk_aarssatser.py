@@ -161,19 +161,10 @@ class Venter:
 # Ingen oppføring her betyr at ingen har sjekket. Legg inn en oppføring først
 # når kilden er lest og satsen ikke står der ennå. Fjern den når satsen er ført.
 #
-# 2027, lest 5. desember 2026: forskrift om strømstønad § 5 har terskel til og
-# med 31. desember 2026, forskrift om Norgespris § 10 har referansepris til
-# 31. desember 2026, og Skatteetatens side for elektrisk kraft har ikke 2027.
-# Statsbudsjettet er til behandling i Stortinget. Forrige endring av § 5 er
-# datert 18. desember 2025, så oppføringene løper ut mandag 21. desember og
-# kildene må leses på nytt da.
+# Lest 16. desember 2026. Forskrift om strømstønad § 5 og forskrift om
+# Norgespris § 10 angir fortsatt bare satser til og med 31. desember 2026.
+# Les forskriftene på nytt når oppføringene løper ut.
 VENTER_PAA_VEDTAK: tuple[Venter, ...] = (
-    Venter(
-        sats="nasjonale_avgifter",
-        aar=2027,
-        vedtak="https://www.skatteetaten.no/satser/elektrisk-kraft/",
-        gyldig_til=date(2026, 12, 21),
-    ),
     Venter(
         sats="stromstotte_terskel",
         aar=2027,

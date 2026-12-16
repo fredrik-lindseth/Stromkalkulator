@@ -318,12 +318,34 @@ def prepare(args: argparse.Namespace) -> Lab:
     return Lab(directory)
 
 
+def kontroller_stopp(lab: Lab) -> None:
+    """Prøv den siste skriverunden og deretter en stopp uten opprydding."""
+    forrige = lab.les_state()
+    fil = lab.lagring(forrige["entry_id"])
+    for hard in (False, True):
+        if hard:
+            # Telleren har samme verdi som ved den ordnede stoppen. Dermed
+            # er vi uavhengige av input_number sin separat lagrede historikk.
+            lab.compose("kill", "--signal", "SIGKILL", "ha", timeout=90)
+        else:
+            lab.compose("stop", "ha", timeout=90)
+        data = json.loads(fil.read_text())["data"]
+        if datetime.fromisoformat(data["last_update"]) < datetime.fromisoformat(forrige["poll_foer_stopp"]):
+            raise AssertionError("Store mangler siste poll fra før ordnet stopp")
+        if data["sist_observert"]["value_kwh"] != forrige["teller_foer_stopp"]:
+            raise AssertionError("Store mistet siste målerstand")
+        forbruk = data["monthly_consumption"]
+        if abs(forbruk["dag"] + forbruk["natt"] - forrige["before_restart"]) > 0.002:
+            raise AssertionError("Store og forbrukssensoren er uenige")
+        lab.compose("start", "ha", timeout=180)
+        lab.driver("test_restart_no_double_booking" if hard else "test_restart_bevarer_total")
+
+
 def lifecycle(lab: Lab, args: argparse.Namespace) -> None:
     lab.driver("test_onboarding")
     lab.driver("test_energy_increase")
     lab.driver("checkpoint_restart")
-    lab.compose("restart", "ha", timeout=90)
-    lab.driver("test_restart_no_double_booking")
+    kontroller_stopp(lab)
     for scenario in (
         "test_meter_change",
         "test_remove_optional",
@@ -364,6 +386,17 @@ def oppgraderingsveien(lab: Lab, args: argparse.Namespace) -> None:
         key.format(maaned=forrige.strftime("%Y-%m")): value for key, value in TOPPDAGER_FORRIGE.items()
     }
     for entry_id in tilstand["utganger"]:
+        data = json.loads(lab.lagring(entry_id).read_text())["data"]
+        # Nyere utgaver henter eksporten fra boken framfor de flate summene.
+        oppdatering = {}
+        if "eksportbok" in data:
+            bok = data["eksportbok"]
+            bok["ferdige"][forrige.strftime("%Y-%m")] = {
+                "kwh": 87.25,
+                "inntekt_kr": 61.5,
+                "kwh_uten_pris": 0.0,
+            }
+            oppdatering["eksportbok"] = bok
         lab.skriv_lagring(
             entry_id,
             {
@@ -372,8 +405,7 @@ def oppgraderingsveien(lab: Lab, args: argparse.Namespace) -> None:
                 "previous_month_cost": 1875.5,
                 "previous_month_kapasitetsledd": 415.0,
                 "previous_month_top_3": toppdager_forrige,
-                # Den gamle utgaven har bare summene, ingen eksportbok. De
-                # skal stå uendret etter oppgraderingen.
+                **oppdatering,
                 "previous_month_export_kwh": 87.25,
                 "previous_month_export_revenue": 61.5,
                 # Døgnmaks bokføres først når en klokketime er ferdig, så en

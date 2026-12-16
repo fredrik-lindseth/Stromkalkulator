@@ -98,7 +98,8 @@ syntetisk effekt, ikke som eksakt momentan effekt mellom målinger.
 | --- | --- |
 | `test_onboarding` | Ekte DSO-/sensor-flow oppretter entry og null baseline |
 | `test_energy_increase` | +1,25 kWh input gir +1,25 kWh i integrasjonen |
-| `test_restart_no_double_booking` | Restart beholder totalen; neste økning bokføres én gang |
+| `test_restart_bevarer_total` | Etter ordnet stopp skal siste poll, målerstand og forbruk være på disk. Sensoren beholder totalen ved oppstart. |
+| `test_restart_no_double_booking` | Etter SIGKILL skal allerede lagret forbruk overleve, og neste økning skal bokføres én gang. |
 | `test_meter_change` | Ny fysisk kilde på 50 000 kWh er baseline, ikke forbruk |
 | `test_remove_optional` | Options/reload gjør eksport-utdata utilgjengelige |
 | `test_invalid_unit_recovery` | Ugyldig enhet reiser repair som forsvinner ved recovery |
@@ -132,7 +133,7 @@ håndbygget etterligning av samme fil.
 | --- | --- |
 | `test_onboarding_egendefinert` | Egendefinert uten trinntabell settes opp likt i begge utgavene |
 | `seed_akkumulatorer` | Forbruk, effekt og kroner på begge anlegg før byttet |
-| `test_oppgradering_beholder_akkumulatorene` | 11 akkumulatorsensorer per anlegg tall for tall, og begge entryene lastet |
+| `test_oppgradering_beholder_akkumulatorene` | 11 akkumulatorsensorer per anlegg og to eksportsensorer for BKK, med registrerte verdier før og etter. Begge anlegg skal lastes. |
 | `test_baselinen_forkastes_en_gang` | Den kildeløse baselinen gjenopptas ikke og gir ikke falskt forbruk |
 | `test_fastleddet_er_et_periodebelop` | `monthly_cost_kr` er samme tall som akkumulert kostnad, og 8 kWh rører ikke fastleddet |
 | `test_statistikken_folger_skiftet` | Recorderens sum følger differansen, så skiftet blir ikke lest som en nullstilling |
@@ -188,6 +189,8 @@ Sommertid prøves ikke her. Laben kan ikke flytte klokken, og
 `tests/test_dst_overgang.py` eier begge overgangene med kontrollert tid.
 
 ### Oppstart etter restart
+
+Ved ordnet stopp får HA tid til en siste skriving. Ved SIGKILL kan observasjoner som ennå bare ligger i minnet gå tapt. Laben holder testmåleren i ro mellom omstartene, slik at den kontrollerer hva som skjer med sist lagrede målerstand og forbruk. Den simulerer ikke strømbrudd under en pågående diskskriving.
 
 `Driver.ready()` venter etter autentisering på både `/api/config` med
 `state == "RUNNING"` og hovedentiteten for hvert lagrede anlegg. API-et kan

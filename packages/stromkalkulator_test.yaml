@@ -221,7 +221,7 @@ template:
         unique_id: stromkalkulator_test_forbruksavgift
         icon: mdi:lightning-bolt
         state: >
-          {% set forbruksavgift_per_aar = {2026: 0.089125} %}
+          {% set forbruksavgift_per_aar = {2026: 0.089125, 2027: 0.0915} %}
           {% set forventet = forbruksavgift_per_aar.get(now().year) %}
           {% if forventet is none %}SATS MANGLER{% else %}
           {% set faktisk = states('sensor.forbruksavgift') | float(0) %}
@@ -229,7 +229,7 @@ template:
           {% if diff < 0.001 %}OK{% else %}FEIL{% endif %}{% endif %}
         attributes:
           forventet_inkl_mva: >
-            {% set forbruksavgift_per_aar = {2026: 0.089125} %}
+            {% set forbruksavgift_per_aar = {2026: 0.089125, 2027: 0.0915} %}
             {{ forbruksavgift_per_aar.get(now().year, 'ukjent') }}
           faktisk: "{{ states('sensor.forbruksavgift') | float(0) | round(4) }}"
           note: "Alminnelig sats for året, inkl. 25 % mva"
@@ -238,7 +238,7 @@ template:
         unique_id: stromkalkulator_test_enovaavgift
         icon: mdi:leaf
         state: >
-          {% set enova_per_aar = {2026: 0.0125} %}
+          {% set enova_per_aar = {2026: 0.0125, 2027: 0.0125} %}
           {% set forventet = enova_per_aar.get(now().year) %}
           {% if forventet is none %}SATS MANGLER{% else %}
           {% set faktisk = states('sensor.enovaavgift') | float(0) %}
@@ -246,7 +246,7 @@ template:
           {% if diff < 0.001 %}OK{% else %}FEIL{% endif %}{% endif %}
         attributes:
           forventet_inkl_mva: >
-            {% set enova_per_aar = {2026: 0.0125} %}
+            {% set enova_per_aar = {2026: 0.0125, 2027: 0.0125} %}
             {{ enova_per_aar.get(now().year, 'ukjent') }}
           faktisk: "{{ states('sensor.enovaavgift') | float(0) | round(4) }}"
           note: "Sats for året, inkl. 25 % mva"

@@ -91,7 +91,7 @@ test-evidence-merge parts="dist/domain-evidence-parts":
 test-coverage-merge parts="dist/coverage-parts":
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage combine --keep {{quote(parts)}}/coverage.*
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage xml
-    UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage report --show-missing
+    UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage report --show-missing --precision=2 --fail-under=96
 
 # Lint, formatsjekk, typer og død kode. Samme verktøyversjoner som hookene.
 check:

@@ -101,3 +101,27 @@ def test_avgiftsflagget_folger_med_til_sensorene(coord_module):
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr("stromkalkulator.sensor.dt_util.now", lambda: naa)
         assert sensor.extra_state_attributes["avgifter_sats_kjent"] is False
+
+
+@pytest.mark.parametrize(
+    ("sone", "desember", "januar"),
+    [
+        (const.AVGIFTSSONE_STANDARD, 0.101625, 0.104),
+        (const.AVGIFTSSONE_NORD_NORGE, 0.0813, 0.0832),
+        (const.AVGIFTSSONE_TILTAKSSONE, 0.01, 0.01),
+    ],
+)
+def test_vedtatte_avgifter_fra_nyttaar_2027(sone, desember, januar):
+    assert const.get_avgifter_inkl_mva_ved(sone, date(2026, 12, 31)) == pytest.approx(desember)
+    for dag in (date(2027, 1, 1), date(2027, 12, 31)):
+        assert const.nasjonale_avgifter_kjent(dag)
+        assert const.nasjonale_avgifter_ved(dag) == NasjonaleAvgifter(0.0732, 0.01, 0.25)
+        assert const.get_avgifter_inkl_mva_ved(sone, dag) == pytest.approx(januar)
+
+
+def test_bkk_2027_energiledd_med_vedtatte_avgifter(coord_module):
+    coordinator = coord_module.NettleieCoordinator(_make_hass(), _make_entry(dso_id="bkk"))
+    januar = _run_update(coord_module, coordinator, now=datetime(2027, 1, 1, 12, tzinfo=OSLO))
+    assert januar["avgifter_sats_kjent"]
+    assert januar["energiledd_dag"] == pytest.approx(0.60)
+    assert januar["energiledd_natt"] == pytest.approx(0.30)

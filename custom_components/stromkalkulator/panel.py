@@ -15,11 +15,12 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 
-from . import sensor
+from . import sensorgrunnlag as grunnlag
 from .const import DOMAIN, get_norgespris_max_kwh, get_stromstotte_max_kwh
 from .fakturarapport import sum_nettleie
+from .kostnadsposter import komplett_kostnad, kostnadsposter
 from .norgespris_avtale import OSLO
-from .panelgrunnlag import fakturakompensasjon, full_dekning, lukkede_prishull
+from .panelgrunnlag import fakturakompensasjon, full_dekning, lukkede_prishull, sammenligning
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -103,17 +104,12 @@ def _sensornavn(hass: HomeAssistant, entity_id: str | None) -> str | None:
 
 
 def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
-    """Hent bare visningsfelt. Sensorenes egenskaper ivaretar samme vilkår for ukjente beløp."""
+    """Hent bare visningsfelt og bruk samme beregningsgrunnlag som sensorene."""
     coordinator = entry.runtime_data
     result: dict[str, Any] = {"id": entry.entry_id, "title": entry.title}
     if not coordinator.last_update_success or not coordinator.data:
         return result
     data = coordinator.data
-    # Les de samme egenskapene som entitetsplattformen, uten å registrere
-    # entiteter, slå på valgfri historikk eller opprette flere lyttere.
-    args = (coordinator, entry)
-    grid = sensor.MaanedligNettleieSensor(*args)
-    previous = sensor.ForrigeMaanedNettleieSensor(*args)
     fields = (
         "dso",
         "is_day_rate",
@@ -135,6 +131,9 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
         "margin_neste_trinn_kw",
         "spot_price_valid",
         "spotpris_alder_minutter",
+        "spotpris_mva_endret",
+        "dagens_spotpris_mva_endret",
+        "previous_month_spotpris_mva_endret",
         "kwh_uten_pris",
         "kwh_delvis_pris",
         "avregning_ufullstendig",
@@ -159,8 +158,9 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
     known = 0 < created.timestamp() <= updated.timestamp()
     # Absolutt tid gir riktig antall timer også i mars og oktober.
     elapsed = int((updated.timestamp() - month.timestamp()) // 3600)
-    cost = sensor.AkkumulertKostnadSensor(*args)
+    foerste = report.get("foerste_maaling")
     result.update(
+        foerste_maaling=foerste.astimezone(OSLO).isoformat() if foerste else None,
         opprettet=created.isoformat() if known else None,
         opprettet_i_maaneden=known and created > month,
         avsluttede_timer=elapsed
@@ -175,25 +175,25 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
         else None,
         byttet_i_maaneden=data["har_norgespris"]
         and coordinator.forbruk_foer_norgespris(data["current_month"], data["monthly_consumption_total_kwh"]),
-        kraftkostnad=(cost.extra_state_attributes or {}).get("strompris_kr"),
-        pris=sensor.StromprisPerKwhEtterStotteSensor(*args).native_value,
+        kraftkostnad=grunnlag.kraftkostnad(data),
+        pris=grunnlag.pris_naa(data),
         spotpris=data["spot_price"] if data["spot_price_valid"] else None,
-        stromstotte=sensor.StromstotteSensor(*args).native_value,
+        stromstotte=grunnlag.spotavhengig(data, "stromstotte"),
         # Avgiftene er allerede inkludert i satsen. Del opp samme målepunkt
         # med samme presisjon som prisfeltene, også ved tariffskifte.
         energiledd_uten_avgifter=round(
             data["energiledd"] - data["forbruksavgift_inkl_mva"] - data["enova_inkl_mva"], 4
         ),
-        spot_etter_stotte=sensor.SpotprisEtterStotteSensor(*args).native_value,
+        spot_etter_stotte=grunnlag.spotavhengig(data, "spotpris_etter_stotte"),
         stromstotte_tak=get_stromstotte_max_kwh(data["boligtype"]),
         tak=get_norgespris_max_kwh(data["boligtype"]),
-        norgespris=sensor.StromprisNorgesprisSensor(*args).native_value,
-        besparelse=sensor.MaanedligNorgesprisDifferanseSensor(*args).native_value,
-        kostnad=cost.native_value,
-        estimat=sensor.estimert_maanedskostnad(data),
-        nettleie=sensor.MaanedligTotalSensor(*args).native_value,
-        ledd=grid.extra_state_attributes,
-        fastledd=sensor.KapasitetstrinnSensor(*args).native_value,
+        norgespris=grunnlag.norgespris_naa(data),
+        besparelse=grunnlag.besparelse(data),
+        kostnad=grunnlag.akkumulert_kostnad(data),
+        estimat=grunnlag.estimert_maanedskostnad(data, updated),
+        nettleie=grunnlag.nettleie_etter_stotte(data),
+        ledd=grunnlag.nettleieposter(data),
+        fastledd=grunnlag.fastledd(data),
         topper=[{"dato": day, "time": peak.hour, "kw": peak.kw} for day, peak in data["top_3_days"].items()],
         problemer=sorted({p["input"] for p in data["input_problemer"]}),
     )
@@ -209,34 +209,47 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
         "kwh_delvis_pris": delvis,
     }
     # En åpen time kan fremdeles få pris, men beløpene er ikke ferdige.
-    mangler_kraftpris = data["kwh_uten_pris"] > 1e-9 and (
-        not data["har_norgespris"] or result["byttet_i_maaneden"] or data["norgespris_over_tak"]
-    )
+    spotavhengig = not grunnlag.fastpris_aktiv(data) or result["byttet_i_maaneden"]
+    mangler_kraftpris = data["kwh_uten_pris"] > 1e-9 and spotavhengig
     if mangler_kraftpris:
         result["estimat"] = None
         if data["monthly_consumption_total_kwh"] - data["kwh_uten_pris"] < 0.0005:
-            result["kraftkostnad"] = result["kostnad"] = result["daily_cost_kr"] = None
+            result["kraftkostnad"] = result["kostnad"] = None
+            if not report.get("dagsposter"):
+                result["daily_cost_kr"] = None
+    dekning = (
+        not mangler_kraftpris
+        and data["monthly_stromstotte_kr"] is not None
+        and not result["opprettet_i_maaneden"]
+        and full_dekning(kvalitet if spotavhengig else {**kvalitet, "kwh_uten_pris": 0, "kwh_delvis_pris": 0})
+    )
     result.update(
         lukket_uten_pris=uten,
         lukket_delvis_pris=delvis,
-        komplett=not mangler_kraftpris
-        and data["monthly_stromstotte_kr"] is not None
-        and not result["opprettet_i_maaneden"]
-        and full_dekning(kvalitet),
     )
+    result["sammenligning"] = sammenligning(result)
     # En åpen time uten noen pris kan ikke inngå som et nullbeløp.
     result["kompensasjon"], result["kompensasjon_status"] = fakturakompensasjon(
-        sensor.MaanedligNorgesprisKompensasjonSensor(*args).native_value if data["har_norgespris"] else None,
+        grunnlag.kompensasjon(data) if data["har_norgespris"] else None,
         data["monthly_consumption_total_kwh"],
         {**kvalitet, "kwh_uten_pris": data["kwh_uten_pris"], "kwh_delvis_pris": data["kwh_delvis_pris"]},
         byttet=result["byttet_i_maaneden"],
         sen_start=result["opprettet_i_maaneden"],
+        mva_endret=bool(result["spotpris_mva_endret"]),
     )
     if result["fastledd"] is None:
         for field_name in ("nettleie", "kostnad", "estimat", "daily_cost_kr"):
             result[field_name] = None
         if result["ledd"] is not None:
             result["ledd"]["kapasitetsledd_kr"] = None
+    dag = kostnadsposter(data, result, dag=True)
+    maaned = kostnadsposter(data, result, dag=False)
+    result.update(
+        kostnadsposter={"dag": dag, "maaned": maaned},
+        daily_cost_kr=dag["total_kr"],
+        dagens_komplett=komplett_kostnad(dag),
+        komplett=dekning and komplett_kostnad(maaned),
+    )
     history = coordinator.arkivert_datakvalitet()
     if data["previous_month_name"]:
         previous_start = (month - timedelta(days=1)).replace(day=1)
@@ -254,9 +267,7 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
             history.pop(previous_start.strftime("%Y-%m"))
         sen_start = known and previous_start < created < month
         belop, status = fakturakompensasjon(
-            sensor.ForrigeMaanedNorgesprisKompensasjonSensor(*args).native_value
-            if data.get("previous_month_har_norgespris")
-            else None,
+            grunnlag.kompensasjon(data, forrige=True) if data.get("previous_month_har_norgespris") else None,
             data["previous_month_consumption_total_kwh"],
             quality,
             byttet=bool(data.get("previous_month_har_norgespris"))
@@ -264,12 +275,13 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
                 previous_start.strftime("%Y-%m"), data["previous_month_consumption_total_kwh"] or 0.0
             ),
             sen_start=sen_start,
+            mva_endret=bool(result["previous_month_spotpris_mva_endret"]),
         )
         result.update(
             opprettet_forrige_maaned=sen_start,
-            forrige_nettleie=previous.native_value,
+            forrige_nettleie=grunnlag.forrige_nettleie(data),
             forrige_nettleie_for_stotte=sum_nettleie(data),
-            forrige_ledd=previous.extra_state_attributes,
+            forrige_ledd=grunnlag.forrige_poster(data),
             forrige_kompensasjon=belop,
             forrige_kompensasjon_status=status,
             forrige_dekning={
@@ -280,6 +292,7 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
                     "bokforte_intervaller",
                     "kwh_uten_pris",
                     "kwh_delvis_pris",
+                    "kwh_estimert",
                     "avvist_kwh",
                     "avregning_ufullstendig",
                 )

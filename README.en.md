@@ -18,7 +18,7 @@
 
 **What does one kWh cost right now, including grid charges and taxes?**
 
-A spot price sensor such as Nord Pool supplies the market price. Strømkalkulator uses your local grid tariff to show the cost per kWh including grid charges, taxes and any applicable electricity subsidy or Norgespris adjustment. The fixed monthly charge is shown separately. Supplier markups and subscriptions are extra.
+A spot price sensor such as Nord Pool supplies the market price. Strømkalkulator uses your local grid tariff to show the cost per kWh including grid charges, taxes and any applicable electricity subsidy or Norgespris adjustment. The fixed monthly charge is shown separately. Personal supply contracts, markups and subscription fees are outside these calculations. For exported energy, the spot value excludes grid feed-in tariffs and supplier buyback terms.
 
 After setup, open **Strøm** in the Home Assistant sidebar. See your estimated monthly grid charges, which hours determine your capacity charge and how the figures compare with your grid invoice.
 
@@ -41,6 +41,8 @@ After setup, open **Strøm** in the Home Assistant sidebar. See your estimated m
 ## Using the integration
 
 Select **Vis prisledd** under **Pris nå med nettleie** to see the electricity price, variable grid charge, electricity tax and Enova levy per kWh.
+
+Select **Vis poster** under **I dag** (today) or **Hittil i måneden** (month to date) for an itemised total. Any electricity subsidy is deducted from the energy price here. On the invoice it appears as a credit against grid charges.
 
 Expand a section to see the corresponding tab. The panel is in Norwegian.
 
@@ -101,7 +103,7 @@ Check which sensors supply consumption and prices. Partially measured hours coun
 
 </details>
 
-Strømkalkulator is designed for households with their own electricity meter. The panel requires read access to all Home Assistant entities.
+Strømkalkulator is designed for households with their own electricity meter. The panel includes figures from disabled sensors and requires read access to all Home Assistant entities. Users with restricted access see an access message without any site data. The panel uses Norwegian Bokmål, Norwegian kroner and local time in Norway.
 
 ## Prefer your own dashboard?
 

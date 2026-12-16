@@ -322,8 +322,6 @@ def get_stromstotte_max_kwh(boligtype: str) -> int:
 #
 # Enova-avgift: 1,0 øre/kWh (alle regioner, hele året, også i tiltakssonen)
 # MVA: 25% i Sør-Norge, fritak for husholdninger i Nord-Norge og tiltakssonen
-#
-# For 2027-satser, sjekk: https://www.skatteetaten.no/satser/elektrisk-kraft/
 
 # 2026: Flat sats hele året, ingen sesongvariasjon
 FORBRUKSAVGIFT_ALMINNELIG: Final[float] = 0.0713  # 7,13 øre/kWh eks. mva (husholdninger)
@@ -353,6 +351,13 @@ class NasjonaleAvgifter:
 # månedene.
 _NASJONALE_AVGIFTER_PER_AAR: Final[dict[int, NasjonaleAvgifter]] = {
     2026: NasjonaleAvgifter(forbruksavgift=FORBRUKSAVGIFT_ALMINNELIG, enova=ENOVA_AVGIFT, mva=MVA_SATS),
+    # Fra 1. januar 2027. Stortingets sak 200450, votering 28972, vedtatt 14. desember 2026.
+    # https://data.stortinget.no/eksport/voteringer?sakid=200450
+    # Forbruksavgift A XXI § 2 og mva A VI § 2 i vedtatt tekst:
+    # https://data.stortinget.no/eksport/voteringsforslag?voteringid=28972
+    # Enova-påslag for husholdninger, forskrift om Energifondet § 3:
+    # https://lovdata.no/dokument/SF/forskrift/2001-12-10-1377
+    2027: NasjonaleAvgifter(forbruksavgift=0.0732, enova=0.01, mva=0.25),
 }
 
 

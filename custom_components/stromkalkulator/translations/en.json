@@ -48,6 +48,7 @@
         "title": "Custom pricing",
         "description": "Select your tax zone and enter energy tariff prices in NOK/kWh excl. VAT and excl. consumption tax/Enova fee. The integration adds taxes and VAT based on tax zone. We have no price list for the capacity fee (the fixed part), so you need to take it from your own.",
         "data": {
+          "spotpris_inkl_mva": "Spot price sensor delivers prices incl. VAT",
           "avgiftssone": "Tax zone",
           "energiledd_dag": "Energy tariff day (NOK/kWh, excl. VAT and taxes)",
           "energiledd_natt": "Energy tariff night/weekend (NOK/kWh, excl. VAT and taxes)",
@@ -110,6 +111,7 @@
       }
     },
     "error": {
+      "nordpool_mva": "The built-in Nord Pool integration supplies prices excluding VAT. Turn this off to calculate electricity prices, support and Norgespris adjustments correctly.",
       "sensor_not_found": "Sensor not found",
       "already_configured": "This power sensor is already used by another Strømkalkulator instance",
       "spot_unit_invalid": "The sensor does not have a price unit the calculator can convert. NOK/kWh, kr/kWh, øre/kWh and NOK/MWh all work and are converted automatically. EUR does not, since we have no exchange rate.",
@@ -120,7 +122,7 @@
       "energi_ikke_kumulativ": "The energy sensor must be a counter that only increases, that is state_class total_increasing or total. We measure the difference between readings, and a sensor showing present consumption has no difference to measure.",
       "trinntabell_ugyldig": "The capacity tiers could not be read. Write each tier as a kW limit and NOK/month separated by a colon, tiers separated by commas, with increasing kW limits: 'kW limit:NOK per month,kW limit:NOK per month'. Take the amounts from your own price list.",
       "norgespris_fra_ugyldig": "Select a valid time in the current agreement period.",
-      "norgespris_fra_januar": "For an order in the first half of January, select 1 January at 00:00.",
+      "norgespris_fra_januar": "For orders during the transition period, select 1 January at 00:00. In 2027 this applies through 20 January.",
       "norgespris_startvalg_ugyldig": "Choose one of the available start options."
     },
     "abort": {
@@ -180,6 +182,7 @@
       }
     },
     "error": {
+      "nordpool_mva": "The built-in Nord Pool integration supplies prices excluding VAT. Turn this off to calculate electricity prices, support and Norgespris adjustments correctly.",
       "sensor_not_found": "Sensor not found",
       "already_configured": "This power sensor is already used by another Strømkalkulator instance",
       "spot_unit_invalid": "The sensor does not have a price unit the calculator can convert. NOK/kWh, kr/kWh, øre/kWh and NOK/MWh all work and are converted automatically. EUR does not, since we have no exchange rate.",
@@ -190,7 +193,7 @@
       "energi_ikke_kumulativ": "The energy sensor must be a counter that only increases, that is state_class total_increasing or total. We measure the difference between readings, and a sensor showing present consumption has no difference to measure.",
       "trinntabell_ugyldig": "The capacity tiers could not be read. Write each tier as a kW limit and NOK/month separated by a colon, tiers separated by commas, with increasing kW limits: 'kW limit:NOK per month,kW limit:NOK per month'. Take the amounts from your own price list.",
       "norgespris_fra_ugyldig": "Select a valid time in the current agreement period.",
-      "norgespris_fra_januar": "For an order in the first half of January, select 1 January at 00:00.",
+      "norgespris_fra_januar": "For orders during the transition period, select 1 January at 00:00. In 2027 this applies through 20 January.",
       "norgespris_startvalg_ugyldig": "Choose one of the available start options."
     }
   },
@@ -366,6 +369,10 @@
     }
   },
   "issues": {
+    "nordpool_mva": {
+      "title": "Check the VAT setting for {anlegg}",
+      "description": "The built-in Nord Pool integration supplies prices excluding VAT. The current setting can give incorrect electricity prices, support and Norgespris adjustments. In Strømkalkulator settings, turn off “Spot price sensor delivers prices incl. VAT”. This applies only to new readings."
+    },
     "vakthold_utfall": {
       "title": "Strømkalkulator is not receiving data from {input}",
       "description": "Hours without data, per sensor:\n\n{detaljer}\n\nMissing inputs affect the calculations that depend on them. Known consumption and cost components are still booked when their inputs are valid. Check the integration that owns the sensor, the HAN reader and the network. The list updates as sensors return, and the warning clears itself once they all deliver again."

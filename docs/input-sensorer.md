@@ -18,7 +18,13 @@ Når du velger en annen energisensor, blir første avlesning det nye utgangspunk
 
 ## Spotpris og mva
 
-La **Spotpris-sensor leverer priser inkl. mva** stå av med den offisielle Nord Pool-integrasjonen. Slå på valget hvis kilden allerede inkluderer mva.
+La **Spotpris-sensor leverer priser inkl. mva** stå av med den [innebygde Nord Pool-integrasjonen](https://www.home-assistant.io/integrations/nordpool/). Slå på valget hvis kilden allerede inkluderer mva.
+
+I områder med mva. stopper oppsettet hvis du har valgt en kjent prissensor fra den innebygde Nord Pool-integrasjonen og krysset av for mva. Da kan strømpris, strømstøtte og Norgespris-justering bli feil. Har du allerede denne kombinasjonen, får du et varsel under **Innstillinger > Reparasjoner**. Slå av valget i innstillingene for Strømkalkulator. Det retter nye avlesninger og lar historikken stå.
+
+Ved ulike mva.-valg i samme måned viser **Datakvalitet** når den første prisen med endret behandling ble registrert. Sjekk at begge kildene er riktig konfigurert hvis du har byttet sensor. Sammenligningen og fakturakontrollen tar forbehold om berørte beløp. Ved oppgradering starter sporingen med første nye pris. Eldre mva.-valg kan ikke leses ut av de lagrede beløpene.
+
+Bruker du en malsensor eller en egendefinert Nord Pool-integrasjon, må du selv sjekke om prisen inkluderer mva.
 
 En prissensor uten enhet tolkes som NOK/kWh. Bekreft enheten i reparasjonsvarselet eller rett enheten på sensoren. For en pris i EUR må du først regne om til NOK, for eksempel med en malsensor.
 

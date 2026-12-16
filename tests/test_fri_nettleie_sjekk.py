@@ -638,9 +638,24 @@ def test_manglende_fritidstabell_har_datofri_signatur(stub_nett):
 
 def test_area_fritid_er_dempet_med_samme_signatur_som_funnet():
     for omrade in ("area_nett_omrade1", "area_nett_omrade2", "area_nett_omrade3"):
-        (unntak,) = sjekk.KJENTE_AVVIK[omrade]
+        (unntak,) = [u for u in sjekk.KJENTE_AVVIK[omrade] if u.signatur.startswith("fritidsbolig:")]
         assert unntak.felt == sjekk.FELT_FASTLEDD
         assert unntak.signatur == "fritidsbolig: ingen aktiv kW-trinntariff for fritid"
+
+
+def test_area_overgang_gjelder_bare_kjent_forhaandsavvik():
+    navn = "area_nett_omrade1"
+    signatur = "kommende fra 2027-01-01: 31.00 vs 29.89 øre"
+    for dato, tekst, dempet in (
+        (date(2026, 12, 16), signatur, True),
+        (date(2026, 12, 16), signatur.replace("31.00", "32.00"), False),
+        (date(2026, 12, 16), "31.00 vs 29.89 øre", False),
+        (date(2027, 1, 1), signatur, False),
+    ):
+        funn = sjekk.Funn(navn, sjekk.FELT_DAG, tekst, tekst, sjekk.Utfall.AVVIK)
+        resultat = sjekk.Resultat(navn, "area-nettinord", [funn])
+        sjekk.anvend_unntak([resultat], dato)
+        assert (funn.dempet_til is not None) is dempet
 
 
 FRI_NETTLEIE_FIXTURER = Path(__file__).parent / "fixtures" / "fri_nettleie"

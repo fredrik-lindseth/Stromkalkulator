@@ -14,6 +14,7 @@ import math
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import ClassVar
 
 import aiohttp
 
@@ -330,15 +331,21 @@ class Driver:
         await self.expect_total(before + 1.25)
 
     async def checkpoint_restart(self) -> None:
+        self.data["poll_foer_stopp"] = datetime.now(UTC).isoformat()
         await self.refresh(settle=True)
         self.data["before_restart"] = await self.total()
+        maaler = self.data["inputs"][self.data["energy_key"]]
+        self.data["teller_foer_stopp"] = float((await self.state(maaler))["state"])
         self.save()
 
-    async def test_restart_no_double_booking(self) -> None:
+    async def test_restart_bevarer_total(self) -> None:
         await self.identify()
         await self.expect_total(self.data["before_restart"])
         await self.refresh(settle=True)
         assert near(await self.total(), self.data["before_restart"]), "Restart dobbeltbokførte energi"
+
+    async def test_restart_no_double_booking(self) -> None:
+        await self.test_restart_bevarer_total()
         await self.test_energy_increase()
 
     async def options(self) -> None:
@@ -497,6 +504,11 @@ class Driver:
                 "homeassistant", "update_entity", entity_id=self.utgang("maanedlig_forbruk_total", entry_id)
             )
 
+    EKSPORT_FOER: ClassVar[dict[str, float]] = {
+        "forrige_maaned_eksport_kwh": 87.25,
+        "forrige_maaned_eksport_inntekt": 61.5,
+    }
+
     async def seed_akkumulatorer(self) -> None:
         """Kjør opp akkumulatorene på den gamle utgaven.
 
@@ -504,7 +516,11 @@ class Driver:
         oppgraderingstesten ingenting: null overlever alltid.
         """
         await self.aktiver(
-            "akkumulert_kostnad", "maanedlig_nettleie", "maanedlig_total", "maanedlig_nettokostnad"
+            "akkumulert_kostnad",
+            "maanedlig_nettleie",
+            "maanedlig_total",
+            "maanedlig_nettokostnad",
+            *self.EKSPORT_FOER,
         )
         for effekt, kwh in ((3500.0, 2.0), (7250.0, 3.5), (1800.0, 1.5)):
             await self.set_input("power", effekt)
@@ -519,7 +535,7 @@ class Driver:
     async def _snapshot(self) -> dict:
         bilde: dict[str, dict] = {}
         for entry_id, utganger in self.data["utganger"].items():
-            rad: dict[str, object] = {}
+            rad: dict[str, dict] = {}
             for suffix in (*self.AKKUMULATORER, *self.KAPASITETSAVHENGIGE, "maanedlig_nettokostnad"):
                 if suffix not in utganger:
                     continue
@@ -535,6 +551,17 @@ class Driver:
                     "kapasitetsledd_kr": state["attributes"].get("kapasitetsledd_kr"),
                     "fastledd_ukjent": state["attributes"].get("fastledd_ukjent"),
                 }
+            utelatt = sorted(set(self.AKKUMULATORER) - rad.keys())
+            hovedanlegg = entry_id == self.data["entry_id"]
+            if utelatt:
+                trace("utelatte_akkumulatorer", hovedanlegg=hovedanlegg, sensorer=utelatt)
+            # Bare BKK-anlegget er konfigurert for eksport. Begge sensorene
+            # må ha reelle verdier både før og etter oppgraderingen.
+            if hovedanlegg:
+                for navn, verdi in self.EKSPORT_FOER.items():
+                    assert navn in rad and near(float(rad[navn]["state"]), verdi), (
+                        f"Manglende eller feil eksportverdi for {navn}, ventet {verdi}"
+                    )
             bilde[entry_id] = rad
         return bilde
 
@@ -1056,6 +1083,7 @@ SCENARIOS = (
     "test_onboarding",
     "test_energy_increase",
     "checkpoint_restart",
+    "test_restart_bevarer_total",
     "test_restart_no_double_booking",
     "test_meter_change",
     "test_remove_optional",

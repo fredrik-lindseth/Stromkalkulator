@@ -4,6 +4,12 @@
 - [Bidra med en faktura](fakturaer/bidra-med-faktura.md) for å verifisere ditt nettselskap.
 - [Sett opp utviklingsmiljøet](development.md) for kodeendringer.
 
+## Hvilke bidrag passer her?
+
+Bidrag til målegrunnlag, nettleie, avgifter, strømstøtte og Norgespris er velkomne. Bruk spotpris uten påslag som grunnlag for støtte og sammenligning. Vil du se leverandørens pris, kan du legge den ved siden av Strømkalkulator på eget dashbord. Personlige avtalevilkår, påslag, abonnement og leverandørens avtalehistorikk ligger utenfor beregningene.
+
+Ved eksport viser integrasjonen spotverdien av strømmen. Nettselskapets tariff for innmating og strømleverandørens plusskundeavtale er egne oppgjør.
+
 ## Egendefinert nettselskap
 
 Nettselskapslisten har 74 oppføringer med satser, som dekker 72 norske nettselskap. Velg **Egendefinert** for å bruke egen prisliste. [Slik oppgir du satsene.](begrensninger.md#egendefinert-nettselskap)

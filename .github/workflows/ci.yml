@@ -159,10 +159,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      # Dekningen settes sammen i test-unit. Mangler den, er det ikke en
-      # testfeil, så steget får ikke felle delen.
       - name: Archive this part's coverage
-        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: coverage-part-${{ matrix.shard }}-${{ github.sha }}
@@ -214,13 +211,9 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      # Coverage-tallet er nyttig, men det er ikke en test. Nå som release.yml
-      # venter på denne jobben, ville et ustabilt steg blokkert en release som
-      # ellers er grønn. `fail_ci_if_error: false` dekker feil Codecov selv
-      # rapporterer; continue-on-error dekker resten, som at delene mangler
-      # dekningsfil eller at actionen ikke svarer i det hele tatt.
+      # Minstegrensen måles lokalt i CI. Ekstern publisering til Codecov
+      # er valgfri og kan feile uten å blokkere en utgivelse.
       - name: Hent dekningen fra delene
-        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           pattern: coverage-part-*-${{ github.sha }}
@@ -229,13 +222,12 @@ jobs:
 
       - name: Samlet dekning
         id: dekning
-        continue-on-error: true
         env:
           SHARDS: ${{ needs.unit-plan.outputs.shards }}
         run: |
           # Ikke publiser en delrapport som om den gjaldt hele testkjøringen.
           for del in $(jq -r '.[]' <<< "$SHARDS") ha-minimum ha-current; do
-            test -s "dist/coverage-parts/coverage.$del" || { echo "::warning::Mangler dekning for $del"; exit 1; }
+            test -s "dist/coverage-parts/coverage.$del" || { echo "::error::Mangler dekning for $del"; exit 1; }
           done
           just test-coverage-merge dist/coverage-parts
 
@@ -337,7 +329,6 @@ jobs:
         run: just test-ha ${{ matrix.target }} --cov=custom_components/stromkalkulator --cov-report=
 
       - name: Arkiver dekning fra ekte HA
-        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: coverage-part-ha-${{ matrix.target }}-${{ github.sha }}

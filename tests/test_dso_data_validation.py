@@ -524,7 +524,14 @@ PAKREVD_I_VERSJON = Tariffversjon.__required_keys__
 # som skjer om feltet er glemt. Hver fjerning føres derfor opp her med
 # begrunnelse, på samme måte som delte kapasitetstrinn. Nøkkelen er
 # (dso_id, gyldig_fra for versjonen der feltet mangler, feltnavn).
-TILLATT_FJERNET: dict[tuple[str, str, str], str] = {}
+TILLATT_FJERNET: dict[tuple[str, str, str], str] = {
+    (
+        f"area_nett_omrade{nr}",
+        "2027-01-01",
+        "kapasitetstrinn_per_boligtype",
+    ): "Area har felles prisliste for husholdninger og hytter fra 2027."
+    for nr in (1, 2, 3)
+}
 
 # Det eieren skal føre inn i `kilde`. Står i feilmeldingen, så en rød sats-PR
 # sier hva som mangler uten at noen må lese testen.

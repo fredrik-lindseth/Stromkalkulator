@@ -18,7 +18,7 @@
 
 **Hva koster én kWh akkurat nå, med nettleie og avgifter?**
 
-Spotprisen får du fra for eksempel Nord Pool. Strømkalkulator bruker tariffen til nettselskapet ditt og viser hva én kWh koster akkurat nå med nettleie, avgifter og eventuell strømstøtte eller Norgespris. Fastleddet vises separat. Påslag og abonnement hos strømleverandøren kommer i tillegg.
+Spotprisen får du fra for eksempel Nord Pool. Strømkalkulator bruker tariffen til nettselskapet ditt og viser hva én kWh koster akkurat nå med nettleie, avgifter og eventuell strømstøtte eller Norgespris. Fastleddet vises separat. Personlige strømavtaler, påslag og abonnement kommer i tillegg. [Dette inngår i beregningene.](docs/contributing.md#hvilke-bidrag-passer-her)
 
 Etter oppsett finner du **Strøm** i sidemenyen i Home Assistant. Se hva nettleien ligger an til å bli, hvilke timer som bestemmer fastleddet, og om nettleiefakturaen stemmer.
 
@@ -41,6 +41,8 @@ Etter oppsett finner du **Strøm** i sidemenyen i Home Assistant. Se hva nettlei
 ## Bruk
 
 Trykk på **Vis prisledd** under **Pris nå med nettleie** for å se hvor mye du betaler for strøm, energiledd, forbruksavgift og Enova-avgift per kWh.
+
+Velg **Vis poster** under **I dag** eller **Hittil i måneden** for å se strøm, energiledd med avgifter og fastledd. Eventuell strømstøtte er trukket fra strømprisen i denne oversikten. På fakturaen får du fradraget på nettleien.
 
 Velg et spørsmål for å se den tilhørende fanen.
 
@@ -101,7 +103,7 @@ Se hvilke sensorer som gir forbruk og spotpris. En delvis målt time teller som 
 
 </details>
 
-Strømkalkulator er laget for husholdninger med egen strømmåler. Panelet krever lesetilgang til alle entiteter i Home Assistant.
+Strømkalkulator er laget for husholdninger med egen strømmåler. Panelet viser også tall fra deaktiverte sensorer. Derfor kreves lesetilgang til alle entiteter i Home Assistant. Ved begrenset tilgang ser du en melding om tilgangskravet og ingen anleggsdata. Panelet bruker norsk bokmål, norske kroner og norsk tid.
 
 ## Vil du bruke ditt eget dashbord?
 

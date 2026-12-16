@@ -344,9 +344,9 @@ def test_maaned_uten_maalinger_har_ingen_topper_ikke_null_kw(coord_module, metod
 
 
 def test_satser_som_ikke_er_bekreftet_for_aaret_er_merket(coord_module):
-    """Januar 2027 lukkes før årets avgifter, terskel og Norgespris er lagt inn."""
-    coord, states = _oppsett(coord_module, maaned="2027-01")
-    data = _lukk(coord_module, coord, states, topper=False, aar_maaned=("2027-01-29", "2027-02-01"))
+    """Januar 2028 lukkes før årets avgifter, terskel og Norgespris er lagt inn."""
+    coord, states = _oppsett(coord_module, maaned="2028-01")
+    data = _lukk(coord_module, coord, states, topper=False, aar_maaned=("2028-01-29", "2028-02-01"))
     assert data["previous_month_avgifter_sats_kjent"] is False
     assert data["previous_month_stromstotte_sats_kjent"] is False
 

@@ -789,16 +789,16 @@ async def test_norgespris_for_2027_forutsetter_ny_bekreftelse(hass, freezer, inn
     assert svar["step_id"] == "norgespris_start"
     assert _frontend_forhaandsutfylling(svar["data_schema"])[CONF_NORGESPRIS_FRA] == "2027-01-01T00:00:00"
     svar = await hass.config_entries.options.async_configure(
-        flow["flow_id"], user_input={CONF_NORGESPRIS_FRA: "2027-01-14T16:00:00"}
+        flow["flow_id"], user_input={CONF_NORGESPRIS_FRA: "2027-01-20T23:59:00"}
     )
     assert svar["errors"] == {CONF_NORGESPRIS_FRA: "norgespris_fra_januar"}
     svar = await hass.config_entries.options.async_configure(
-        flow["flow_id"], user_input={CONF_NORGESPRIS_FRA: "2027-01-15T10:30:00"}
+        flow["flow_id"], user_input={CONF_NORGESPRIS_FRA: "2027-01-21T10:30:00"}
     )
     assert svar["type"] == "create_entry"
     await hass.async_block_till_done()
-    assert not har_norgespris_ved(entry.data, datetime(2027, 1, 15, 9, 29, tzinfo=UTC))
-    assert har_norgespris_ved(entry.data, datetime(2027, 1, 15, 9, 30, tzinfo=UTC))
+    assert not har_norgespris_ved(entry.data, datetime(2027, 1, 21, 9, 29, tzinfo=UTC))
+    assert har_norgespris_ved(entry.data, datetime(2027, 1, 21, 9, 30, tzinfo=UTC))
 
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     valg = _frontend_forhaandsutfylling(flow["data_schema"])
@@ -842,7 +842,10 @@ async def test_nytt_anlegg_i_2027_lagrer_virkningstid_fra_oppsettet(hass, freeze
     ("tidspunkt", "fra_nyttaar", "fra_naa"),
     [
         ("2027-01-14T22:59:00+00:00", True, False),
-        ("2027-01-14T23:00:00+00:00", True, True),
+        ("2027-01-14T23:00:00+00:00", True, False),
+        ("2027-01-20T22:59:59+00:00", True, False),
+        ("2027-01-20T23:00:00+00:00", True, True),
+        ("2028-01-15T00:00:00+00:00", True, True),
         ("2028-02-18T12:00:00+00:00", True, True),
         ("2028-03-01T12:00:00+00:00", False, True),
     ],

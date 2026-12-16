@@ -15,6 +15,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
+from . import sensorgrunnlag as grunnlag
 from .avregning import OSLO
 from .const import (
     AVGIFTSSONE_STANDARD,
@@ -34,8 +35,9 @@ from .const import (
     nasjonale_avgifter_kjent,
 )
 from .dso import FASTLEDD_UKJENT
-from .kostnad import andel_for_maanedsestimat
 from .norgespris_avtale import norsk_tid
+from .sensorgrunnlag import bokfort_nettleie as _bokfort_nettleie
+from .sensorgrunnlag import tall as _tall
 from .tariff import tariff_ved
 
 if TYPE_CHECKING:
@@ -86,28 +88,10 @@ def _periodestart(merkelapp: Any, format_: str) -> datetime | None:
     return cast("datetime", dt_util.start_of_local_day(parsed))
 
 
-def _tall(data: dict[str, Any], noekkel: str) -> float:
-    """Bokført krone- eller kilowattimeverdi, med 0 for manglende eller rar verdi.
-
-    Sensorene leser felt coordinatoren fyller ved hver oppdatering. En eldre
-    lagret fil eller en teststub kan mangle et felt, og da er null det ærlige
-    svaret framfor en TypeError midt i en state-skriving.
-    """
-    verdi = data.get(noekkel)
-    return float(verdi) if isinstance(verdi, (int, float)) and not isinstance(verdi, bool) else 0.0
-
-
-def _bokfort_nettleie(data: dict[str, Any]) -> float:
-    """Nettleien måneden har bokført så langt: energiledd pluss fastledd.
-
-    Begge leddene kommer fra kostnadskjernen. Energileddet er summen av dag,
-    natt og de offentlige avgiftene slik de ble priset i hvert intervall, og
-    fastleddet er månedsbeløpet ganget med forløpt andel av måneden. Det er
-    linjen BKK kaller nettleie subtotal. Se docs/beregninger.md.
-    """
-    return _tall(data, "monthly_accumulated_cost_energiledd_kr") + _tall(
-        data, "monthly_accumulated_cost_kapasitetsledd_kr"
-    )
+def _mva_merknad(data: dict[str, Any] | None, felt: str = "spotpris_mva_endret") -> dict[str, Any]:
+    """Ta med endringstidspunktet bare på beløp som berøres i denne perioden."""
+    tidspunkt = data.get(felt) if data else None
+    return {felt: tidspunkt} if tidspunkt is not None else {}
 
 
 async def async_setup_entry(
@@ -282,8 +266,7 @@ class NettleieBaseSensor(CoordinatorEntity, SensorEntity):
 
         Da kan spot-avhengige sensorer publisere fastprisen selv uten gyldig spot.
         """
-        data = self.coordinator.data
-        return bool(data and data.get("har_norgespris", False) and not data.get("norgespris_over_tak", False))
+        return grunnlag.fastpris_aktiv(self.coordinator.data)
 
     def _spot_dependent(self, key: str, *, spot_free: bool = False) -> Any:
         """Coordinator-verdi, eller None hvis verdien er spot-avhengig og spot mangler.
@@ -293,12 +276,7 @@ class NettleieBaseSensor(CoordinatorEntity, SensorEntity):
         recorderen. `spot_free=True` markerer at den aktive verdien ikke avhenger
         av spot (f.eks. Norgespris under taket) og publiseres uansett.
         """
-        data = self.coordinator.data
-        if not data:
-            return None
-        if not spot_free and not data.get("spot_price_valid", True):
-            return None
-        return data.get(key)
+        return grunnlag.spotavhengig(self.coordinator.data, key, spotfri=spot_free)
 
     def _fastledd_ukjent(self) -> bool:
         """Om kapasitetsleddet er ukjent fordi ingen kjenner trinnene.
@@ -453,13 +431,7 @@ class KapasitetstrinnSensor(NettleieBaseSensor):
         uten trinntabell. Et tall her ville sett riktig ut og vært gjetning, og
         det er nettopp feilen incident 006 handler om.
         """
-        if not self.coordinator.data:
-            return None
-        if self.coordinator.data.get("fastledd_mangler_sikringsvalg"):
-            return None
-        if self._fastledd_ukjent():
-            return None
-        return cast("float | int | None", self.coordinator.data.get("kapasitetsledd"))
+        return grunnlag.fastledd(self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -959,9 +931,7 @@ class StromprisNorgesprisSensor(NettleieBaseSensor):
     @property
     def native_value(self) -> float | None:
         """Return the state (None ved manglende spotdata når man er over Norgespris-taket)."""
-        data = self.coordinator.data
-        spot_free = not (data and data.get("norgespris_over_tak", False))
-        return cast("float | None", self._spot_dependent("strompris_norgespris", spot_free=spot_free))
+        return grunnlag.norgespris_naa(self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -1195,12 +1165,7 @@ class StromprisPerKwhEtterStotteSensor(NettleieBaseSensor):
     @property
     def native_value(self) -> float | None:
         """Return the state (None ved manglende spotdata, med mindre Norgespris under tak)."""
-        return cast(
-            "float | None",
-            self._spot_dependent(
-                "strompris_per_kwh_etter_stotte", spot_free=self._norgespris_fastpris_aktiv()
-            ),
-        )
+        return grunnlag.pris_naa(self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -1403,18 +1368,7 @@ class MaanedligNettleieSensor(MaanedligBaseSensor):
         den gamle summen som åpningsbalanse som ikke kan deles i ettertid.
         """
         data = self.coordinator.data
-        if not data:
-            return None
-        return self._merk_fastledd_ukjent(
-            {
-                "energiledd_dag_kr": round(_tall(data, "monthly_energiledd_dag_kr"), 2),
-                "energiledd_natt_kr": round(_tall(data, "monthly_energiledd_natt_kr"), 2),
-                "avgifter_kr": round(_tall(data, "monthly_avgifter_kr"), 2),
-                "kapasitetsledd_kr": None
-                if self._fastledd_ukjent()
-                else round(_tall(data, "monthly_accumulated_cost_kapasitetsledd_kr"), 2),
-            }
-        )
+        return self._merk_fastledd_ukjent(grunnlag.nettleieposter(data)) if data else None
 
 
 class MaanedligAvgifterSensor(MaanedligBaseSensor):
@@ -1492,6 +1446,7 @@ class MaanedligStromstotteSensor(MaanedligBaseSensor):
         """Return subsidy info."""
         if self.coordinator.data:
             return {
+                **_mva_merknad(self.coordinator.data),
                 "merknad": "Bokført time for time med timens egen spotpris, og stanset ved månedstaket.",
                 "stromstotte_per_kwh": self.coordinator.data.get("stromstotte"),
                 "har_norgespris": self.coordinator.data.get("har_norgespris"),
@@ -1525,17 +1480,7 @@ class MaanedligTotalSensor(MaanedligBaseSensor):
         systematisk for lav, og et tall som ser ut som en total skal ikke mangle
         en av de to store postene.
         """
-        if (
-            self.coordinator.data
-            and not self._fastledd_ukjent()
-            and self.coordinator.data.get("monthly_stromstotte_kr", 0) is not None
-        ):
-            return round(
-                _bokfort_nettleie(self.coordinator.data)
-                - _tall(self.coordinator.data, "monthly_stromstotte_kr"),
-                2,
-            )
-        return None
+        return grunnlag.nettleie_etter_stotte(self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -1552,6 +1497,7 @@ class MaanedligTotalSensor(MaanedligBaseSensor):
 
         return self._merk_fastledd_ukjent(
             {
+                **_mva_merknad(self.coordinator.data),
                 "nettleie_kr": round(nettleie, 2),
                 "stromstotte_kr": round(stotte, 2),
                 "forbruk_dag_kwh": round(dag_kwh, 1),
@@ -1577,15 +1523,13 @@ class MaanedligNorgesprisDifferanseSensor(MaanedligBaseSensor):
 
     @property
     def native_value(self) -> float | None:
-        data = self.coordinator.data
-        if data and data.get("norgespris_sats_kjent", True):
-            return cast("float | None", data.get("monthly_norgespris_diff_kr"))
-        return None
+        return grunnlag.besparelse(self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         if self.coordinator.data:
             return {
+                **_mva_merknad(self.coordinator.data),
                 "sammenligner_med": "alternativet i hvert avregnet tidsintervall",
                 "positiv_betyr": "du sparte med avtalen som gjaldt for forbruket",
                 "kwh_uten_pris": self.coordinator.data.get("kwh_uten_pris"),
@@ -1611,15 +1555,13 @@ class MaanedligNorgesprisKompensasjonSensor(MaanedligBaseSensor):
 
     @property
     def native_value(self) -> float | None:
-        data = self.coordinator.data
-        if data and data.get("norgespris_sats_kjent", True):
-            return cast("float | None", data.get("monthly_norgespris_compensation_kr"))
-        return None
+        return grunnlag.kompensasjon(self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         if self.coordinator.data:
             return {
+                **_mva_merknad(self.coordinator.data),
                 "formel": "(norgespris - spotpris) * kWh, akkumulert per time",
                 "negativ_betyr": "spot dyrere enn norgespris",
                 **self._norgespris_datadekning(),
@@ -1645,6 +1587,10 @@ class DagskostnadSensor(MaanedligBaseSensor):
             return cast("float | None", self.coordinator.data.get("daily_cost_kr"))
         return None
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        return _mva_merknad(self.coordinator.data, "dagens_spotpris_mva_endret") or None
+
 
 class AkkumulertKostnadSensor(MaanedligBaseSensor):
     """Akkumulert kostnad for Energy Dashboard (stat_cost).
@@ -1668,20 +1614,17 @@ class AkkumulertKostnadSensor(MaanedligBaseSensor):
     @property
     def native_value(self) -> float | None:
         """Returner beløpet når måneden har kjent fastledd og Norgespris-sats."""
-        data = self.coordinator.data
-        if data and not self._fastledd_ukjent() and not _tall(data, "kwh_uten_norgespris_sats"):
-            return cast("float | None", data.get("monthly_accumulated_cost_kr"))
-        return None
+        return grunnlag.akkumulert_kostnad(self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Return cost breakdown."""
         data = self.coordinator.data
         if data:
-            mangler_sats = bool(_tall(data, "kwh_uten_norgespris_sats"))
             return self._merk_fastledd_ukjent(
                 {
-                    "strompris_kr": None if mangler_sats else data.get("monthly_accumulated_cost_strom_kr"),
+                    **_mva_merknad(self.coordinator.data),
+                    "strompris_kr": grunnlag.kraftkostnad(data),
                     "energiledd_kr": data.get("monthly_accumulated_cost_energiledd_kr"),
                     "kapasitetsledd_kr": data.get("monthly_accumulated_cost_kapasitetsledd_kr"),
                     "total_kwh": data.get("monthly_consumption_total_kwh"),
@@ -1716,23 +1659,12 @@ class EstimertMaanedskostnadSensor(MaanedligBaseSensor):
         if not data or self._fastledd_ukjent():
             return None
 
-        return estimert_maanedskostnad(data)
+        oppdatert = data.get("avregning_grunnlag", {}).get("oppdatert") or dt_util.now()
+        return grunnlag.estimert_maanedskostnad(data, oppdatert)
 
-
-def estimert_maanedskostnad(data: dict[str, Any]) -> float | None:
-    """Bruk tidspunktet beløpene ble bokført på, også over et månedsskifte."""
-    if data.get("fastledd_ukjent") or data.get("monthly_stromstotte_kr", 0) is None:
-        return None
-    now = data.get("avregning_grunnlag", {}).get("oppdatert") or dt_util.now()
-    if now.tzinfo is None:
-        now = now.replace(tzinfo=OSLO)
-
-    # Energileddet i bokføringen inkluderer allerede forbruksavgift + enova.
-    variabel_kr = _tall(data, "monthly_accumulated_cost_energiledd_kr") - _tall(
-        data, "monthly_stromstotte_kr"
-    )
-    estimert_variabel = variabel_kr / andel_for_maanedsestimat(now)
-    return round(estimert_variabel + _tall(data, "kapasitetsledd"), 0)
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        return _mva_merknad(self.coordinator.data) or None
 
 
 # =============================================================================
@@ -1865,27 +1797,7 @@ class ForrigeMaanedNettleieSensor(ForrigeMaanedBaseSensor):
     @property
     def native_value(self) -> float | None:
         """Forrige måneds bokførte nettleie, inkludert fullført fastledd."""
-        data = self.coordinator.data
-        if not data:
-            return None
-        if not data.get("previous_month_fastledd_grunnlag_bekreftet", True):
-            return None
-        # Et gammelt Store-arkiv har kWh og satser, men ikke de bokførte
-        # komponentene. `previous_month_cost` kan ikke brukes som erstatning:
-        # det inneholder også strøm. Ukjent er bedre enn å vise bare
-        # kapasitetsleddet eller å gjette med sats * kWh.
-        if data.get("previous_month_name") and not data.get("previous_month_bokforte_kroner", False):
-            return None
-        if data.get("previous_month_stromstotte_kr") is None:
-            return None
-        return round(
-            _tall(data, "previous_month_energiledd_dag_kr")
-            + _tall(data, "previous_month_energiledd_natt_kr")
-            + _tall(data, "previous_month_avgifter_kr")
-            + _tall(data, "previous_month_kapasitetsledd")
-            - _tall(data, "previous_month_stromstotte_kr"),
-            2,
-        )
+        return grunnlag.forrige_nettleie(self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -1893,26 +1805,19 @@ class ForrigeMaanedNettleieSensor(ForrigeMaanedBaseSensor):
         data = self.coordinator.data
         if not data:
             return None
-        if not data.get("previous_month_fastledd_grunnlag_bekreftet", True):
-            return {
-                "maaned": data.get("previous_month_name"),
-                "fastledd_grunnlag_bekreftet": False,
-            }
-        if data.get("previous_month_name") and not data.get("previous_month_bokforte_kroner", False):
-            return {"maaned": data.get("previous_month_name"), "bokforte_kroner": False}
-        stotte = data.get("previous_month_stromstotte_kr")
-        return {
+        poster = grunnlag.forrige_poster(data)
+        attrs = {
             "maaned": data.get("previous_month_name"),
-            "energiledd_dag_kr": round(_tall(data, "previous_month_energiledd_dag_kr"), 2),
-            "energiledd_natt_kr": round(_tall(data, "previous_month_energiledd_natt_kr"), 2),
-            "avgifter_kr": round(_tall(data, "previous_month_avgifter_kr"), 2),
-            "stromstotte_kr": round(stotte, 2) if stotte is not None else None,
-            "kapasitetsledd_kr": data.get("previous_month_kapasitetsledd", 0),
+            **poster,
+            **_mva_merknad(data, "previous_month_spotpris_mva_endret"),
+        }
+        if not poster.get("bokforte_kroner"):
+            return attrs
+        return {
+            **attrs,
             "kapasitetstrinn": data.get("previous_month_kapasitetstrinn", ""),
             "snitt_topp_3_kw": data.get("previous_month_avg_top_3_kw", 0.0),
             "norgespris_differanse_kr": data.get("previous_month_norgespris_diff_kr", 0.0),
-            "bokforte_kroner": True,
-            "fastledd_grunnlag_bekreftet": True,
             **self._norgespris_datadekning(forrige_maaned=True),
             **self._satsdekning("stromstotte_sats_kjent", "avgifter_sats_kjent", forrige_maaned=True),
         }
@@ -1975,16 +1880,14 @@ class ForrigeMaanedNorgesprisKompensasjonSensor(ForrigeMaanedBaseSensor):
     @property
     def native_value(self) -> float | None:
         """Return previous month Norgespris compensation."""
-        data = self.coordinator.data
-        if data and data.get("previous_month_norgespris_sats_kjent", True):
-            return cast("float | None", data.get("previous_month_norgespris_compensation_kr"))
-        return None
+        return grunnlag.kompensasjon(self.coordinator.data, forrige=True)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Return the month name."""
         if self.coordinator.data:
             return {
+                **_mva_merknad(self.coordinator.data, "previous_month_spotpris_mva_endret"),
                 "maaned": self.coordinator.data.get("previous_month_name"),
                 "formel": "(norgespris - spotpris) * kWh, akkumulert per time",
                 **self._norgespris_datadekning(forrige_maaned=True),
@@ -2071,6 +1974,7 @@ class MaanedligEksportInntektSensor(EksportBaseSensor):
             # Inntekten er kjent delsum, så snittet regnes over energien som har pris.
             med_pris = kwh - uten_pris
             return {
+                **_mva_merknad(self.coordinator.data),
                 "eksport_kwh": kwh,
                 "snitt_spotpris": round(revenue / med_pris, 4) if med_pris > 1e-9 else None,
                 "kwh_uten_pris": uten_pris,
@@ -2109,6 +2013,7 @@ class MaanedligNettokostnadSensor(EksportBaseSensor):
             mangler_sats = bool(_tall(data, "kwh_uten_norgespris_sats"))
             return self._merk_fastledd_ukjent(
                 {
+                    **_mva_merknad(self.coordinator.data),
                     "forbrukskostnad_kr": None if mangler_sats else data.get("monthly_cost_kr"),
                     "eksportinntekt_kr": data.get("monthly_export_revenue_kr"),
                     "eksport_kwh_uten_pris": data.get("monthly_export_kwh_uten_pris", 0),
@@ -2179,6 +2084,7 @@ class ForrigeMaanedEksportInntektSensor(EksportBaseSensor):
         if data:
             mangler_sats = bool(_tall(data, "previous_month_kwh_uten_norgespris_sats"))
             return {
+                **_mva_merknad(self.coordinator.data, "previous_month_spotpris_mva_endret"),
                 "maaned": data.get("previous_month_name"),
                 "nettokostnad_kr": None if mangler_sats else data.get("previous_month_net_cost_kr"),
                 "kwh_uten_pris": data.get("previous_month_export_kwh_uten_pris", 0),

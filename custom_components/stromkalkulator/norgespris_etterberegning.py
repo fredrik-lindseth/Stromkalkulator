@@ -15,12 +15,13 @@ from .avregning import (
     Prisintervall,
     Tariff,
     intervallstart,
+    lokal_dato,
     lokal_maned,
 )
-from .kostnad import Kroner, Satser, kroner_for_intervall
+from .kostnad import INGEN_KRONER, Kroner, Satser, kroner_for_intervall
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
 
 def januar(naa: datetime) -> str | None:
@@ -219,6 +220,28 @@ def _tall(verdi: object) -> float:
     return float(verdi)
 
 
+def _omregn_poster(
+    poster: dict[datetime, Kraftpost],
+    avtale_start: datetime | None,
+    sats_for: Callable[[Kraftpost], float | None],
+    kwh_for: float,
+    terskel_for: Callable[[Kraftpost], float] | None = None,
+) -> Iterator[tuple[Kraftpost, float | None, Kroner]]:
+    """Del samme forbrukstak i tidsrekkefølge og reverser det faktiske bidraget.
+
+    Begge arkivene leser inn Kraftpost. Januar beholder målekvalitet og kan
+    oppdatere satser. Vanlige måneder beholder satsen per time og lagrer
+    poster med delt satstabell og UTC-timeindeks.
+    """
+    for _, post in sorted(poster.items()):
+        grunnlag = replace(post, stotteterskel=terskel_for(post)) if terskel_for else post
+        sats = sats_for(grunnlag)
+        nye = grunnlag.regn(sats, avtale_start, kwh_for)
+        diff = INGEN_KRONER if nye == post.bokfort else nye - post.bokfort
+        yield replace(grunnlag, bokfort=nye), sats, diff
+        kwh_for += post.kwh
+
+
 class Januargrunnlag:
     """Behold bare januarpostene for anlegget, også når februar er aktiv."""
 
@@ -256,13 +279,10 @@ class Januargrunnlag:
         """Differanser mot lagrede bidrag. Uten et nytt grunnlag blir summen null."""
         kwh_for = max(0.0, total_kwh - sum(post.kwh for post in self.poster.values()))
         endringer = []
-        for start, post in sorted(self.poster.items()):
-            grunnlag = replace(post, stotteterskel=terskel_for(post)) if terskel_for else post
-            nye = grunnlag.regn(sats_for(grunnlag), avtale_start, kwh_for)
-            if nye != post.bokfort:
-                endringer.append((start, nye - post.bokfort))
-            self.poster[start] = replace(grunnlag, bokfort=nye)
-            kwh_for += post.kwh
+        for post, _, diff in _omregn_poster(self.poster, avtale_start, sats_for, kwh_for, terskel_for):
+            if diff != INGEN_KRONER:
+                endringer.append((post.start, diff))
+            self.poster[post.start] = post
         return endringer
 
     def dekning(self, naa: datetime, maned: str) -> dict[str, float | int]:
@@ -427,11 +447,30 @@ class Avtalegrunnlag:
             self.ukjent = True
             return []
         endringer = []
-        kwh_for = 0.0
-        for tid, post in sorted(self.poster.items()):
-            sats = self.sats(tid)
-            nye = post.regn(sats, start, kwh_for)
-            endringer.append((tid, nye - post.bokfort))
-            self.registrer(replace(post, bokfort=nye), sats)
-            kwh_for += post.kwh
+        for post, sats, diff in _omregn_poster(self.poster, start, lambda p: self.sats(p.start), 0.0):
+            endringer.append((post.start, diff))
+            self.registrer(post, sats)
         return endringer
+
+    def korriger_maaned(
+        self, start: datetime | None, total_kwh: float, januararkiv: Januargrunnlag | None
+    ) -> dict[str, Kroner] | None:
+        """Returner endringene per dag, eller None når arkivet er uendret."""
+        if januararkiv is not None:
+            # Januar regnes separat også ved nye satser. Kontroller dekningen
+            # uten å bokføre timepostene fra de to arkivene dobbelt.
+            if self.start == start and not self.ukjent:
+                return None
+            lagret = sum(post.kwh for post in januararkiv.poster.values())
+            self.ukjent = abs(lagret - total_kwh) > 1e-6
+            self.start = start
+            return {}
+        if self.start == start:
+            return None
+        # Summer før rettelsen føres. Veksling mellom ordninger skal ikke
+        # gi avrundingsstøy ved hver enkelt time.
+        per_dag: dict[str, Kroner] = {}
+        for tid, diff in self.korriger(start, total_kwh):
+            dato = lokal_dato(tid)
+            per_dag[dato] = per_dag.get(dato, INGEN_KRONER) + diff
+        return per_dag

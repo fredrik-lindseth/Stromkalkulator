@@ -9,6 +9,12 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - Åpne **Strøm** i sidemenyen. Se hva én kWh koster nå og hva strøm og nettleie har kostet i dag. <!--kort-->
 - **Norgespris eller spotpris med strømstøtte?** Se hva som var billigst for deg og hvor mange kroner det skilte. <!--kort-->
 - Sjekk forrige måneds nettleiefaktura post for post under **Fakturakontroll**. <!--kort-->
+- Bestiller du Norgespris 5.–20. januar 2027, velger du **Gjelder fra 1. januar**. <!--kort-->
+- [Energidepartementet har utvidet fristen](https://www.regjeringen.no/no/aktuelt/regjeringen-utvider-pameldingsfristen-for-norgespris/id3197219/). **Gjelder fra nå** blir tilgjengelig 21. januar 2027.
+- [Area Nett](https://www.area.no/kunde-og-nettleie/priser-og-nettleie/) får samme tariff for bolig og hytte i alle tre områder fra 1. januar 2027. Sommertariffen gjelder fra mai til september.
+- Bruker du den innebygde Nord Pool-integrasjonen? Du får varsel i **Reparasjoner** hvis feil mva.-valg kan gi feil strømpris. <!--kort-->
+- Velg **Vis poster** under **I dag** eller **Hittil i måneden** for å se hvordan strøm, energiledd og fastledd gir beløpet i oversikten.
+- **Datakvalitet** viser hvor mye av forbruket som er beregnet fra effektmålinger når målegrunnlaget er kjent. Endrer du mva.-valget for spotpris, får du et forbehold ved berørte beløp.
 - Panelet vises automatisk etter oppsett og viser også kostnadene hittil i måneden. Trykk på **Pris nå** for å se strømpris, nettleie og avgifter per kWh. Fastleddet vises separat.
 - **Datakvalitet** viser hvor mange timer som har måledata og hvor mange kWh som mangler spotpris, også for tidligere måneder med lagret historikk.
 - Har du flere anlegg, velger du anlegg øverst i [Strøm-panelet](README.md#bruk). Panelet krever lesetilgang til alle entiteter. Påslag og abonnement hos strømleverandøren kommer i tillegg til beløpene som vises.
@@ -18,8 +24,9 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ### Endret
 
-- Nye nettleiesatser for 11 nettselskaper fra 1. januar 2027 og for Everket fra 1. november 2026. <!--kort-->
-- Januarendringene gjelder Arva, Elvia, Etna Nett, Glitre Nett, KE Nett, Lnett, Nettselskapet, Noranett Hadsel, Norgesnett (Glitre Nett), Rakkestad Energi og Straumnett.
+- [Forbruksavgiften](docs/aarsskifte.md#nasjonale-avgifter-fra-1-januar-2027) går fra 7,13 til 7,32 øre/kWh før mva. fra 1. januar 2027 der avgiften gjelder.
+- Nye nettleiesatser for 12 nettselskaper fra 1. januar 2027 og for Everket fra 1. november 2026. <!--kort-->
+- Januarendringene gjelder Area Nett, Arva, Elvia, Etna Nett, Glitre Nett, KE Nett, Lnett, Nettselskapet, Noranett Hadsel, Norgesnett (Glitre Nett), Rakkestad Energi og Straumnett.
 
 ### Fikset
 

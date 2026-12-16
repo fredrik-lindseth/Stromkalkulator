@@ -60,6 +60,16 @@ Satsene slås opp på datoen forbruket gjelder, på samme måte som strømstøtt
 
 Hvert år med vedtatte satser har sin egen tabell. Satsene gjelder per kWh. Kilde: [Skatteetaten](https://www.skatteetaten.no/satser/elektrisk-kraft/).
 
+### Offentlige avgifter 2027
+
+| Sone         | Forbruksavgift | Enova    | Sum eks. mva | MVA |
+| ------------ | -------------- | -------- | ------------ | --- |
+| Standard     | 7,32 øre       | 1,00 øre | 8,32 øre     | 25% |
+| Nord-Norge   | 7,32 øre       | 1,00 øre | 8,32 øre     | 0%  |
+| Tiltakssonen | 0 øre          | 1,00 øre | 1,00 øre     | 0%  |
+
+[Stortinget vedtok avgiftene 14. desember 2026](https://data.stortinget.no/eksport/voteringer?sakid=200450). [Se satsene og kildene for 2027.](aarsskifte.md#nasjonale-avgifter-fra-1-januar-2027)
+
 ### Offentlige avgifter 2026
 
 | Sone         | Forbruksavgift | Enova    | Sum eks. mva | MVA |
@@ -105,11 +115,11 @@ Kilde: [Regjeringens strømtiltak](https://www.regjeringen.no/no/tema/energi/str
 Åpne **Configure** i Strømkalkulator og velg når Norgespris skal gjelde i beregningen.
 
 - **Gjelder fra 1. januar** registrerer avtale fra nyttår. Valget vises i januar og februar, mens januar kan regnes om.
-- **Gjelder fra nå** registrerer start ved lagring. Valget vises fra 15. januar.
+- **Gjelder fra nå** registrerer start ved lagring. I 2027 vises valget fra 21. januar.
 - **Velg starttidspunkt** åpner et eget felt for dato og klokkeslett. Bruk norsk tid.
 - **Behold registrert starttidspunkt** er standard når avtalen allerede er registrert. Velg **Av** for å deaktivere Norgespris.
 
-I 2027 gir bestilling 5.–14. januar virkning fra 1. januar. En avtale som gjaldt ut 2026, går over til vanlig strømstøtte fra januar der vilkårene er oppfylt, fram til en ny avtale registreres. [Energidepartementets overgangsregel](https://www.regjeringen.no/no/aktuelt/norgespris-for-2027-kan-bestilles-fra-5.-januar/id3186516/) · [Elhub om virkningsdato](https://elhub.no/artikler/status-norgespris-2027)
+I 2027 gir bestilling 5.–20. januar virkning fra 1. januar. En avtale som gjaldt ut 2026, går over til vanlig strømstøtte fra januar der vilkårene er oppfylt, fram til en ny avtale registreres. [Energidepartementets overgangsregel](https://www.regjeringen.no/no/aktuelt/regjeringen-utvider-pameldingsfristen-for-norgespris/id3197219/) · [Elhub om virkningsdato](https://elhub.no/artikler/status-norgespris-2027)
 
 Hvis du endrer starttidspunktet for Norgespris, regner Strømkalkulator om denne og forrige måned fra lagret timeforbruk og timepris. Du får strømstøtte for kvalifisert forbruk før avtalen starter og Norgespris fra avtalestart. Ved avtalebytte midt i en time fordeles forbruket jevnt over den delen av timen som måleren har dekket. En forsinket måling kan derfor endre fordelingen.
 

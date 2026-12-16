@@ -672,10 +672,14 @@ const css = /* css */ `
 `;
 
 function invoiceSummary(d) {
+  // Ved avtalebytte kan prishull også påvirke strømstøtten som er trukket fra nettleien.
+  const beforeAdjustment = d.previous_month_har_norgespris &&
+    d.forrige_kompensasjon_status === "delvis" && d.forrige_ledd?.stromstotte_kr === 0;
+  const warning = invoiceWarning(d, { beforeAdjustment });
   const message = !d.previous_month_name
     ? "Etter første månedsskifte kan du sammenligne målt forbruk og nettleie med fakturaen."
-    : d.forrige_nettleie == null || invoiceWarning(d)
-      ? `For ${esc(d.previous_month_name)} har vi registrert <b>${fmt(d.previous_month_consumption_total_kwh, 1)} kWh</b>. ${invoiceWarning(d) || "Vi mangler beløpet for nettleien."}`
+    : d.forrige_nettleie == null || warning
+      ? `For ${esc(d.previous_month_name)} har vi registrert <b>${fmt(d.previous_month_consumption_total_kwh, 1)} kWh</b>. ${warning || "Vi mangler beløpet for nettleien."}`
       : `For ${esc(d.previous_month_name)} har vi registrert <b>${fmt(d.previous_month_consumption_total_kwh, 1)} kWh</b> og <b>${wholeKroner(d.forrige_nettleie)}</b> i nettleie${d.previous_month_har_norgespris ? " før justering for Norgespris" : " etter eventuell strømstøtte"}.`;
   return impact(
     "Stemmer nettleiefakturaen?",
@@ -689,8 +693,9 @@ function grossAvailable(d) {
   return d.forrige_ledd?.bokforte_kroner && d.forrige_ledd.stromstotte_kr === null &&
     Number.isFinite(d.forrige_nettleie_for_stotte);
 }
-function invoiceWarning(d) {
+function invoiceWarning(d, { beforeAdjustment = false } = {}) {
   const q = d.forrige_dekning;
+  // Eldre arkiver mangler feltet. Bare eksplisitt false betyr at målingen ikke er bekreftet ennå.
   if (q?.sluttmaaling === false && q.avregning_ufullstendig)
     return "Måledataene er ufullstendige. Vi kan ikke bekrefte forbruket fram til månedsskiftet.";
   if (q?.sluttmaaling === false)
@@ -708,12 +713,11 @@ function invoiceWarning(d) {
     return "Vi mangler historikk om hvor mange timer som har data.";
   if (q.bokforte_intervaller < q.timer_i_maaneden)
     return `Vi har data for ${hoursLabel(q.bokforte_intervaller, q.timer_i_maaneden)}. Sjekk forbruket mot fakturaen.`;
-  if (q.sluttmaaling !== true) return "Vi kan ikke bekrefte at siste målerstand dekker hele måneden.";
   if ([q.kwh_uten_pris, q.kwh_delvis_pris, q.avvist_kwh, q.avregning_ufullstendig].some((x) => x == null))
     return "Måle- eller prisdekningen for denne måneden er ukjent.";
   if (q.avregning_ufullstendig || q.avvist_kwh > 0)
     return "Forbruket kan være ufullstendig. Kontroller antall kWh mot fakturaen.";
-  if (q.kwh_uten_pris > 0 || q.kwh_delvis_pris > 0)
+  if (!beforeAdjustment && (q.kwh_uten_pris > 0 || q.kwh_delvis_pris > 0))
     return `${priceGaps(q)}. Kontroller ${d.previous_month_har_norgespris ? "justeringen for Norgespris" : "strømstøtten"} mot fakturaen.`;
   return "";
 }

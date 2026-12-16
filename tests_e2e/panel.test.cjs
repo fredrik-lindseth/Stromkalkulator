@@ -83,6 +83,31 @@ test("Alle timer kan ha data mens sluttmålingen mangler", () => {
   assert.match(panel.invoiceWarning(d), /ikke bekrefte forbruket/);
 });
 
+test("Eldre arkiv med alle timer viser nettleie og tar forbehold om justeringen", () => {
+  const d = {
+    previous_month_name: "juni 2026",
+    previous_month_consumption_total_kwh: 1000,
+    previous_month_har_norgespris: true,
+    forrige_nettleie: 600.25,
+    forrige_ledd: { bokforte_kroner: true, stromstotte_kr: 0 },
+    forrige_kompensasjon_status: "delvis",
+    forrige_kompensasjon: -150,
+    forrige_dekning: {
+      sluttmaaling: null, bokforte_intervaller: 720, timer_i_maaneden: 720,
+      kwh_uten_pris: 0.1, kwh_delvis_pris: 20, avvist_kwh: 0, avregning_ufullstendig: false,
+    },
+  };
+  assert.match(panel.invoiceSummary(d), /600 kr.*før justering for Norgespris/);
+  assert.match(panel.invoice(d), /foreløpig delbeløp.*Kontroller justeringen for Norgespris/s);
+  assert.match(panel.previousQuality(d), /20,000 kWh har delvis prisdekning/);
+  assert.match(panel.invoiceSummary({ ...d, previous_month_har_norgespris: false }), /Kontroller strømstøtten/);
+  assert.match(panel.invoiceSummary({ ...d, forrige_kompensasjon_status: "avtalebytte" }), /mangler spotpris/);
+  d.forrige_dekning.bokforte_intervaller = 719;
+  assert.match(panel.invoiceSummary(d), /719 av 720 timer/);
+  d.forrige_dekning.sluttmaaling = false;
+  assert.match(panel.invoiceSummary(d), /venter på en målerstand/);
+});
+
 test("Bare oversikten runder av besparelsen, uten å miste små forskjeller", () => {
   const d = {
     monthly_consumption_total_kwh: 597,

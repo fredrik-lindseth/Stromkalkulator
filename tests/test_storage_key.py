@@ -126,7 +126,9 @@ def test_two_instances_same_dso_migration_no_data_sharing(mock_hass):
     # Track whether old store was removed
     old_store_removed = False
 
-    def make_store(hass, version, key):
+    filer = {}
+
+    def make_store(hass, version, key, *, atomic_writes=False):
         nonlocal old_store_removed
         store = MagicMock()
         if key == "stromkalkulator_bkk":
@@ -142,9 +144,8 @@ def test_two_instances_same_dso_migration_no_data_sharing(mock_hass):
 
             store.async_remove = AsyncMock(side_effect=do_remove)
         else:
-            # Entry-based stores start empty
-            store.async_load = AsyncMock(return_value=None)
-            store.async_save = AsyncMock()
+            store.async_load = AsyncMock(side_effect=lambda: filer.get(key))
+            store.async_save = AsyncMock(side_effect=lambda data: filer.update({key: data}))
         return store
 
     importlib.reload(coord)

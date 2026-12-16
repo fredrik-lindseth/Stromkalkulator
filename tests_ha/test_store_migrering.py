@@ -349,3 +349,31 @@ async def test_reload_rundt_timeskifte_bevarer_toppens_dato_og_time(hass, freeze
         assert topper == forventet
         assert await hass.config_entries.async_reload(entry.entry_id)
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_migrering_beholder_dso_ved_taus_skrivefeil(hass, monkeypatch):
+    """HA Store kan returnere fra async_save uten at den nye filen finnes."""
+    from homeassistant.helpers.update_coordinator import UpdateFailed
+
+    from custom_components.stromkalkulator.coordinator import NettleieCoordinator
+
+    entry = MockConfigEntry(domain=DOMAIN, version=6, data={"tso": "bkk", "tariffmodus": "catalog"})
+    gammel = Store(hass, 1, f"{DOMAIN}_bkk")
+    data = {"monthly_consumption": {"dag": 100.0, "natt": 50.0}}
+    await gammel.async_save(data)
+    coordinator = NettleieCoordinator(hass, entry)
+
+    async def skrivefeil(store, verdi):
+        assert store.key == f"{DOMAIN}_{entry.entry_id}"
+        assert verdi == data
+
+    with monkeypatch.context() as m:
+        m.setattr(Store, "async_save", skrivefeil)
+        with pytest.raises(UpdateFailed, match="Could not verify"):
+            await coordinator._load_stored_data()
+    assert await gammel.async_load() == data
+    assert await coordinator._store.async_load() is None
+
+    await coordinator._load_stored_data()
+    assert await coordinator._store.async_load() == data
+    assert await Store(hass, 1, f"{DOMAIN}_bkk").async_load() is None

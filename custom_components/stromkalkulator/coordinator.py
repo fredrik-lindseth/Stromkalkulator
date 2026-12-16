@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .avregning import (
@@ -3586,12 +3586,17 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             old_store: Store[dict[str, Any]] = Store(self.hass, 1, f"{DOMAIN}_{self._dso_id}")
             data = await old_store.async_load()
             if isinstance(data, dict) and data:
+                # Store kan logge en skrivefeil uten å kaste den videre.
+                # En egen skriver med fsync gjør at leseren aldri får en
+                # ventende skriving fra skriverens minne ved HA-stopp.
+                migrering: Store[dict[str, Any]] = Store(
+                    self.hass, 1, f"{DOMAIN}_{self.entry.entry_id}", atomic_writes=True
+                )
+                await migrering.async_save(data)
+                if await self._store.async_load() != data:
+                    raise UpdateFailed("Could not verify migrated storage. Original data retained.")
+                await old_store.async_remove()
                 _LOGGER.info("Migrated data from DSO-based storage to entry-based storage")
-                try:
-                    await self._store.async_save(data)
-                    await old_store.async_remove()
-                except OSError as err:
-                    _LOGGER.warning("Storage migration failed: %s", err)
 
         if data is not None and not isinstance(data, dict):
             _LOGGER.warning("Corrupt storage data, using defaults: expected a dictionary")

@@ -767,15 +767,17 @@ class TestMigrationFromDSOStorage:
 
         stores = {}
 
-        def make_store(hass, version, key):
+        filer = {}
+
+        def make_store(hass, version, key, *, atomic_writes=False):
             store = MagicMock()
             stores[key] = store
             if key == "stromkalkulator_bkk":
                 store.async_load = AsyncMock(return_value=stored_data)
                 store.async_remove = AsyncMock()
             else:
-                store.async_load = AsyncMock(return_value=None)
-            store.async_save = AsyncMock()
+                store.async_load = AsyncMock(side_effect=lambda: filer.get(key))
+            store.async_save = AsyncMock(side_effect=lambda data: filer.update({key: data}))
             return store
 
         coord.Store = MagicMock(side_effect=make_store)

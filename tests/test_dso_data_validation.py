@@ -700,12 +700,38 @@ def feil_i_tariffversjoner(
     return feil
 
 
+def _egen_prisside(url: str, kilde: str) -> bool:
+    """Godta nettselskapets eget domene og underdomener for prisfiler."""
+    domene = (urlsplit(url).hostname or "").rstrip(".").removeprefix("www.")
+    vert = (urlsplit(kilde).hostname or "").rstrip(".")
+    return bool(domene) and (vert == domene or vert.endswith("." + domene))
+
+
 class TestTariffversjoner:
     """Daterte tariffer i katalogen er hele, sorterte og etterprøvbare."""
 
     def test_katalogens_versjoner_er_gyldige(self, dso_entry):
         dso_id, data = dso_entry
         assert feil_i_tariffversjoner(dso_id, dict(data)) == []
+        for versjon in data.get("tariffversjoner", []):
+            assert _egen_prisside(data["url"], versjon["kilde"]), (
+                f"{dso_id}: kilden {versjon['kilde']} ligger utenfor nettselskapets domene. "
+                "Kontroller eieren før en ekstern prisliste eventuelt får et begrunnet unntak."
+            )
+
+    @pytest.mark.parametrize(
+        ("vert", "egen"),
+        [
+            ("www.testnett.no", True),
+            ("testnett.no", True),
+            ("filer.testnett.no", True),
+            ("annettestnett.no", False),
+            ("testnett.no.annet.no", False),
+            ("annet.no", False),
+        ],
+    )
+    def test_prisside_tilhorer_nettselskapet(self, vert, egen):
+        assert _egen_prisside("https://www.testnett.no/priser", f"https://{vert}/priser.pdf") is egen
 
     def test_tillatt_fjernet_peker_pa_ekte_versjoner(self):
         for dso_id, gyldig_fra, felt in TILLATT_FJERNET:

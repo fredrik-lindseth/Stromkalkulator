@@ -350,11 +350,10 @@ def kontroller(
     venteliste = VENTER_PAA_VEDTAK if venteliste is None else venteliste
     valider_venteliste(venteliste, satser)
     unntak = les_kjente_avvik() if unntak is None else unntak
-    funn = tuple(
-        vurder_sats(sats, aar, dato, venteliste) for aar in kontrollerte_aar(dato) for sats in satser
-    )
+    aarstall = kontrollerte_aar(dato)
+    funn = tuple(vurder_sats(sats, aar, dato, venteliste) for aar in aarstall for sats in satser)
     brukte = {id(f.venter) for f in funn if f.venter} | {id(f.utlopt_venter) for f in funn if f.utlopt_venter}
-    overflodige = tuple(v for v in venteliste if id(v) not in brukte)
+    overflodige = tuple(v for v in venteliste if v.aar <= max(aarstall) and id(v) not in brukte)
     return Resultat(
         dato=dato,
         funn=funn,

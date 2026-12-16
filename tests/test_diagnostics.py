@@ -339,11 +339,9 @@ class TestPersonvern:
 
 
 class TestLekkasjeprober:
-    """De fire veiene dommeren fikk plantet data ut gjennom.
+    """Diagnostikken skal kunne deles offentlig uten å røpe private data.
 
-    Ingen av dem går gjennom noe brukeren kan sette i UI-et, men dumpen limes
-    inn i en offentlig issue, og da er angrepsflaten alt som havner i JSON-en.
-    Alle fire planter i felt koden stoler på.
+    Testene legger sensitive verdier i fire felt som kommer fra interne kilder.
     """
 
     def test_ekstra_felt_paa_en_problemrad_folger_ikke_med(self):

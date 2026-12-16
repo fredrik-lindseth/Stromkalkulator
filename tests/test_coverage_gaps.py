@@ -1,19 +1,4 @@
-"""Tests for coverage gaps found by test-my-tests review.
-
-Covers 10 gaps identified in the v1.1.0 release cycle where bugfixes
-were committed but corresponding tests were missing:
-
-1. UpdateFailed when both sensors are None (e26ac3a)
-2. Dict-format kapasitetstrinn normalization (405f7ee)
-3. MaanedligStromstotteSensor native_value
-4. Backward compat integer month format in storage (2c9d844)
-5. Corrupt storage exception handler (cb8e9ec)
-6. Power reading validation: NaN, >500kW clamping (142bb3e)
-7. get_default_avgiftssone() for all price areas
-8. EnergileddDag/NattSensor reverse calculation in attributes
-9. _save_stored_data OSError handler (cb8e9ec)
-10. Coordinator __init__ fallback for invalid config (fc9d193)
-"""
+"""Regresjonstester for sensorverdier, konfigurasjon og lagring."""
 
 from __future__ import annotations
 
@@ -30,7 +15,7 @@ _real_datetime = datetime
 
 
 # ===========================================================================
-# 1. Manglende input-entiteter feller ikke oppdateringen (kontrakt §1)
+# Manglende input-entiteter (kontrakt §1)
 # ===========================================================================
 
 
@@ -84,7 +69,7 @@ class TestManglendeSensorerFellerIkkeOppdateringen:
 
 
 # ===========================================================================
-# 2. Dict-format kapasitetstrinn normalization (405f7ee)
+# Kapasitetstrinn lagret som ordbok
 # ===========================================================================
 
 
@@ -130,7 +115,7 @@ class TestDictFormatKapasitetstrinn:
 
 
 # ===========================================================================
-# 3. MaanedligStromstotteSensor (no test existed)
+# Strømstøtte denne måneden
 # ===========================================================================
 
 
@@ -250,7 +235,7 @@ class TestMaanedligStromstotteSensor:
 
 
 # ===========================================================================
-# 4. Backward compat: integer month format in storage (2c9d844)
+# Eldre lagringsformat med måned som heltall
 # ===========================================================================
 
 
@@ -289,7 +274,7 @@ class TestIntegerMonthBackwardCompat:
 
 
 # ===========================================================================
-# 6. Power reading validation: NaN, >500kW clamping (142bb3e)
+# Ugyldig effekt og øvre grense på 500 kW
 # ===========================================================================
 
 
@@ -333,7 +318,7 @@ class TestPowerReadingValidation:
 
 
 # ===========================================================================
-# 7. get_default_avgiftssone() for all price areas
+# Standard avgiftssone per prisområde
 # ===========================================================================
 
 
@@ -358,7 +343,7 @@ class TestGetDefaultAvgiftssone:
 
 
 # ===========================================================================
-# 8. EnergileddDag/NattSensor reverse calculation in attributes
+# Energiledd uten avgifter
 # ===========================================================================
 
 
@@ -477,7 +462,7 @@ class TestEnergileddReverseCalculation:
 
 
 # ===========================================================================
-# 9. _save_stored_data OSError handler (cb8e9ec)
+# Skrivefeil ved lagring
 # ===========================================================================
 
 
@@ -532,7 +517,7 @@ class TestSaveOSErrorHandler:
 
 
 # ===========================================================================
-# 10. Coordinator __init__ fallback for invalid config (fc9d193)
+# Ugyldige innstillinger ved oppstart
 # ===========================================================================
 
 
@@ -729,7 +714,7 @@ class TestElectricityCompanyPriceBadValues:
 
 
 # ===========================================================================
-# 5000 kWh strømstøtte-tak boundary (from test_quality_r3)
+# Forbrukstak for strømstøtte ved 5 000 kWh
 # ===========================================================================
 
 

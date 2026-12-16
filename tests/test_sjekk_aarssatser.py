@@ -128,6 +128,15 @@ class TestVentelisteUtloper:
         assert dagen_for.feil == ()
         assert len(dagen.feil) == len(SATSNAVN)
 
+    def test_ventelisten_beholdes_fram_til_aaret_blir_kontrollert(self, tabell_til):
+        tabell_til(2026)
+        gamle = _venter(2025, date(2025, 1, 1))
+        neste = _venter(2027, date(2027, 1, 1))
+        senere = _venter(2028, date(2028, 1, 1))
+        for dato in (date(2026, 6, 1), date(2026, 10, 31), date(2026, 11, 1)):
+            resultat = sjekk.kontroller(dato, venteliste=gamle + neste + senere, unntak=())
+            assert resultat.overflodige_venter == gamle
+
     def test_oppforing_for_fort_sats_meldes_som_overflodig(self, tabell_til):
         tabell_til(2027)
         venteliste = _venter(2027, date(2027, 1, 1), satser=("norgespris",))

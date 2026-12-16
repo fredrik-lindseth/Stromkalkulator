@@ -405,7 +405,7 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "supported": True,
         "energiledd_dag_eks_mva": 0.2877,
         "energiledd_natt_eks_mva": 0.105,
-        "url": "https://www.bkk.no/nettleiepriser/priser-privatkunder",
+        "url": "https://www.bkk.no/alt-om-nettleie/nettleiepriser/priser-privatkunder",
         # Verifisert mot BKK-fakturaer okt 2025 til apr 2026: hele 24.12 og 31.12
         # behandles som lavtariff (helg-tariff).
         "helligdager_ekstra": ["12-24", "12-31"],

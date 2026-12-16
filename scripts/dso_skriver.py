@@ -640,6 +640,7 @@ def versjonstekst(
     erstatt = {f.rel: f.ny for f in forslag.felt}
     gjengiver = Gjengiver(katalog, erstatt)
     indre = innrykk + INNRYKK
+    # Kilde er obligatorisk. La feltet stå tomt til prislisten er kontrollert manuelt.
     linjer = [
         " " * innrykk + "{",
         f'{" " * indre}"gyldig_fra": "{forslag.gyldig_fra}",',

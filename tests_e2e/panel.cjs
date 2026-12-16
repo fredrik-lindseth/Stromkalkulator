@@ -79,6 +79,31 @@ async function checkPanel(browser, port, width, colorScheme) {
   assert.match(answers[1], /25 kr dyrere/);
   assert.match(answers[2], /like mye/);
   assert.match(answers[3], /mangler spotpris for hele/);
+  const gap = await panel.evaluate((main) => {
+    const host = main.getRootNode().host;
+    const original = host.sites;
+    try {
+      const d = {
+        ...original[0], problemer: [], spot_price_valid: true, fastledd: 250,
+        avregning_ufullstendig: false, avregning_avvist_kwh: 0, opprettet_i_maaneden: false,
+        avgifter_sats_kjent: true, norgespris_sats_kjent: true, stromstotte_sats_kjent: true,
+        monthly_consumption_total_kwh: 721.554, bokforte_timer: 371, avsluttede_timer: 371,
+        lukket_uten_pris: 0.833, lukket_delvis_pris: 2.182,
+      };
+      return [true, false].map((spot_price_valid) => {
+        host.sites = [{ ...d, spot_price_valid }];
+        host.render();
+        return [
+          main.querySelector('nav a[href="#datakvalitet"]').getAttribute("aria-label"),
+          Boolean(main.querySelector(".warning-link")),
+        ];
+      });
+    } finally {
+      host.sites = original;
+      host.render();
+    }
+  });
+  assert.deepEqual(gap, [["Datakvalitet", false], ["Datakvalitet (1)", true]]);
   const parts = panel.locator("#price-parts");
   const price = panel.getByRole("button", { name: /Pris nå/ });
   await price.click();

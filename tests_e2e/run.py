@@ -34,10 +34,13 @@ SLUPPET = "v1.16.0"
 # Døgnmaks i formen v1.16.0 selv skrev den. Datoene er i inneværende måned, for
 # en toppdag fra forrige måned hører til `previous_month_top_3` og skal ikke
 # telle i den nye måneden.
+# seed_akkumulatorer legger inn 7 kWh. Alle tre referansetoppene må
+# være høyere, ellers kan en time som avsluttes mens recorderen jobber
+# endre topplisten helt uavhengig av oppgraderingen.
 TOPPDAGER = {
-    "{maaned}-02": {"kw": 6.4, "hour": 17},
-    "{maaned}-05": {"kw": 5.1, "hour": 8},
-    "{maaned}-09": {"kw": 4.75, "hour": 19},
+    "{maaned}-02": {"kw": 8.4, "hour": 17},
+    "{maaned}-05": {"kw": 8.1, "hour": 8},
+    "{maaned}-09": {"kw": 7.75, "hour": 19},
 }
 TOPPDAGER_FORRIGE = {
     "{maaned}-04": {"kw": 9.2, "hour": 18},

@@ -5,16 +5,14 @@
   </picture>
 </p>
 
-<p align="center">
-  <a href="https://www.home-assistant.io/integrations/marketplace/"><img src="https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg" alt="Home Assistant Marketplace"></a>
-  <a href="https://github.com/fredrik-lindseth/Stromkalkulator/releases"><img src="https://img.shields.io/github/release/fredrik-lindseth/Stromkalkulator.svg" alt="GitHub release"></a>
-  <img src="https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=Installs&cacheSeconds=15600&url=https://analytics.home-assistant.io/custom_integrations.json&query=$.stromkalkulator.total" alt="Installs">
-  <a href="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/ci.yml"><img src="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml"><img src="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml/badge.svg" alt="Package validation"></a>
-  <a href="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml"><img src="https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml/badge.svg" alt="Hassfest"></a>
-  <a href="https://codecov.io/gh/fredrik-lindseth/Stromkalkulator"><img src="https://codecov.io/gh/fredrik-lindseth/Stromkalkulator/graph/badge.svg" alt="codecov"></a>
-  <a href="SECURITY.md"><img src="https://slsa.dev/images/gh-badge-level1.svg" alt="SLSA 1"></a>
-</p>
+[![Home Assistant Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
+[![GitHub release](https://img.shields.io/github/release/fredrik-lindseth/Stromkalkulator.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/releases)
+![Installs](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=Installs&cacheSeconds=15600&url=https://analytics.home-assistant.io/custom_integrations.json&query=$.stromkalkulator.total)
+[![CI](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/ci.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/ci.yml)
+[![Package validation](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml)
+[![Hassfest](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml)
+[![codecov](https://codecov.io/gh/fredrik-lindseth/Stromkalkulator/graph/badge.svg)](https://codecov.io/gh/fredrik-lindseth/Stromkalkulator)
+[![SLSA 1](https://slsa.dev/images/gh-badge-level1.svg)](SECURITY.md)
 
 [Norsk](README.md)
 
@@ -26,7 +24,7 @@ After setup, open **Strøm** in the Home Assistant sidebar. See your estimated m
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/oversikt-dark.png">
-  <img src="images/strom/oversikt-light.png" alt="The Strøm overview in Home Assistant showing the current price, daily cost, a comparison of subsidised spot pricing and Norgespris, estimated grid charges and last month’s invoice" width="100%">
+  <img src="images/strom/oversikt-light.png" alt="The Strøm overview in Home Assistant showing the current price, daily cost, a comparison of subsidised spot pricing and Norgespris, estimated grid charges and last month’s invoice">
 </picture>
 
 *In this example, grid charges and taxes account for nearly a third of the price per kWh. Figures are based on anonymised readings from July 2026.*
@@ -47,49 +45,49 @@ Select **Vis prisledd** under **Pris nå med nettleie** to see the electricity p
 Expand a section to see the corresponding tab. The panel is in Norwegian.
 
 <details>
-<summary><strong>Nettleie · What would the next capacity tier cost?</strong></summary>
+<summary>Nettleie · What would the next capacity tier cost?</summary>
 
 See which hours determine your capacity charge and how much more the next tier would cost. The margin applies to the monthly calculation. It does not tell you how much power you can switch on right now.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/nettleie-dark.png">
-  <img src="images/strom/nettleie-light.png" alt="BKK grid charges broken down by tariff period, taxes and capacity charge, alongside the three peak hours used to determine the tier" width="100%">
+  <img src="images/strom/nettleie-light.png" alt="BKK grid charges broken down by tariff period, taxes and capacity charge, alongside the three peak hours used to determine the tier">
 </picture>
 
 </details>
 
 <details>
-<summary><strong>Fakturakontroll · Does your grid invoice match?</strong></summary>
+<summary>Fakturakontroll · Does your grid invoice match?</summary>
 
 After the first month ends, [check your grid invoice line by line](docs/fakturaer/verifiser-din-faktura.md) (Norwegian guide). Start with the kWh total. Amounts remain provisional until the readings cover the full month.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/faktura-dark.png">
-  <img src="images/strom/faktura-light.png" alt="Consumption and grid charges for June 2026 with the Norgespris adjustment shown separately" width="100%">
+  <img src="images/strom/faktura-light.png" alt="Consumption and grid charges for June 2026 with the Norgespris adjustment shown separately">
 </picture>
 
 </details>
 
 <details>
-<summary><strong>Subsidised spot pricing or Norgespris · Which cost less?</strong></summary>
+<summary>Subsidised spot pricing or Norgespris · Which cost less?</summary>
 
 The overview shows your estimated electricity subsidy or how much you saved or paid extra with Norgespris. The **Sammenlign** tab compares both options for the same consumption.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/norgespris-dark.png">
-  <img src="images/strom/norgespris-light.png" alt="Cost of the same consumption under Norgespris and subsidised spot pricing, with the consumption cap and invoice credit" width="100%">
+  <img src="images/strom/norgespris-light.png" alt="Cost of the same consumption under Norgespris and subsidised spot pricing, with the consumption cap and invoice credit">
 </picture>
 
 </details>
 
 <details>
-<summary><strong>Datakvalitet · Do the readings and prices cover the full month?</strong></summary>
+<summary>Datakvalitet · Do the readings and prices cover the full month?</summary>
 
-See which sensors supply your consumption and spot price, and how much consumption is missing a price. An hour with data can still have partial readings. The panel flags price gaps once the hour ends and shows the age of a cached spot price when it uses one.
+Check which sensors supply consumption and prices. Partially measured hours count as hours with data. After each hour, the panel shows how much consumption lacks full spot price coverage. Gaps affecting at most 0.5% of monthly consumption and at most 5 kWh appear in Datakvalitet and alongside affected amounts. A missing current spot price still triggers a warning.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/datakvalitet-dark.png">
-  <img src="images/strom/datakvalitet-light.png" alt="Meter coverage, consumption without spot prices for July and June, and the status of this year’s rates" width="100%">
+  <img src="images/strom/datakvalitet-light.png" alt="Meter coverage, consumption without spot prices for July and June, and the status of this year’s rates">
 </picture>
 
 </details>

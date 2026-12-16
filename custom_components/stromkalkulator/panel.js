@@ -31,8 +31,13 @@ const note = (message, alert = false) =>
 const heading = (name, title, period = "") =>
   `<div class="line"><h2>${icon(name)}${title}</h2><span class="sub">${period}</span></div>`;
 const amount = (n, unit = "kr") => `<div class="mainval">${fmt(n)} <small>${unit}</small></div>`;
-const metric = (title, ico, x, unit, desc) =>
-  `<ha-card class="box metric"><div class="line"><span>${title}</span>${icon(ico)}</div><strong>${x == null ? "Ukjent" : `${fmt(x)} <small>${unit}</small>`}</strong><div class="sub">${desc}</div></ha-card>`;
+function wholeKroner(value, small = false) {
+  if (!Number.isFinite(value)) return "Ukjent";
+  const number = value > 0 && value < 1 ? "under 1" : fmt(Math.abs(value) < 0.5 ? 0 : value, 0);
+  return number + (small ? " <small>kr</small>" : " kr");
+}
+const metric = (title, ico, x, desc) =>
+  `<ha-card class="box metric"><div class="line"><span>${title}</span>${icon(ico)}</div><strong>${wholeKroner(x, true)}</strong><div class="sub">${desc}</div></ha-card>`;
 function breakdown(d, previous = false) {
   const parts = previous ? d.forrige_ledd : d.ledd;
   const grossOnly = previous && grossAvailable(d);
@@ -99,10 +104,10 @@ function capacity(d, summary = false) {
       return impact(title, "gauge", intro + detail, "datakvalitet", "Sjekk datagrunnlaget");
     const measured = peaks.length && trinn && method !== "UKJENT";
     const amountText = measured
-      ? `${avg ? "De høyeste forbrukstimene dine gir" : "Den høyeste forbrukstimen din gir"} foreløpig et fastledd på <b>${kr(d.fastledd)}</b>.`
-      : `Foreløpig er det <b>${kr(d.fastledd)}</b> denne måneden.`;
+      ? `${avg ? "De høyeste forbrukstimene dine gir" : "Den høyeste forbrukstimen din gir"} foreløpig et fastledd på <b>${wholeKroner(d.fastledd)}</b>.`
+      : `Foreløpig er det <b>${wholeKroner(d.fastledd)}</b> denne måneden.`;
     const message = measured && d.trinnforskjell_kr_mnd > 0
-      ? `Neste trinn koster <b>${kr(d.trinnforskjell_kr_mnd)} mer per måned</b> med dagens tariff.`
+      ? `Neste trinn koster <b>${wholeKroner(d.trinnforskjell_kr_mnd)} mer per måned</b> med dagens tariff.`
       : detail;
     return impact(
       title,
@@ -150,8 +155,6 @@ function supportSummary(d, summary = false) {
   if (!value) return "Det målte forbruket har ikke gitt strømstøtte hittil i måneden.";
   return `Strømstøtten gir <b>${amount} i fradrag</b> på nettleiefakturaen hittil i måneden.`;
 }
-
-const wholeKroner = (value) => value < 1 ? "under 1 kr" : fmt(value, 0) + " kr";
 
 function comparison(d, summary = false) {
   if (!d.monthly_consumption_total_kwh)
@@ -288,15 +291,15 @@ function impact(title, symbol, answer, page, link) {
 function rentSummary(d) {
   if (d.fastledd == null) return "Vi mangler fastleddet og kan ikke beregne hele nettleien ennå.";
   if (d.nettleie == null) return "Vi mangler beløp for denne måneden.";
-  const current = `Nettleien er <b>${kr(d.nettleie)}</b> hittil i måneden.`;
+  const current = `Nettleien er <b>${wholeKroner(d.nettleie)}</b> hittil i måneden.`;
   if (d.kwh_uten_pris > 0 && !d.lukket_uten_pris && !d.komplett)
     return "Vi venter på spotpris for denne timen. Beløpene er foreløpige.";
   if (d.opprettet_i_maaneden || missingHours(d))
-    return `Vi har beregnet <b>${kr(d.nettleie)}</b> så langt. Vi mangler grunnlag for å anslå hele måneden.`;
+    return `Vi har beregnet <b>${wholeKroner(d.nettleie)}</b> så langt. Vi mangler grunnlag for å anslå hele måneden.`;
   if (incomplete(d))
-    return `Vi har beregnet <b>${kr(d.nettleie)}</b> så langt. Hull i datagrunnlaget gjør månedsanslaget usikkert.`;
+    return `Vi har beregnet <b>${wholeKroner(d.nettleie)}</b> så langt. Hull i datagrunnlaget gjør månedsanslaget usikkert.`;
   if (!d.monthly_consumption_total_kwh || d.estimat == null) return current;
-  return `${current} Anslaget på <b>${kr(d.estimat)}</b> for hele måneden forutsetter omtrent samme forbruk videre.`;
+  return `${current} Anslaget på <b>${wholeKroner(d.estimat)}</b> for hele måneden forutsetter omtrent samme forbruk videre.`;
 }
 
 function overview(d, open = false) {
@@ -306,8 +309,8 @@ function overview(d, open = false) {
   return `<div class="metrics">
  ${priceNow(d, open)}
  <ha-card class="box rates expanded" id="price-parts" ${open ? "" : "hidden"}>${open ? priceParts(d) : ""}</ha-card>
- ${metric("I dag", "calendar-today-outline", d.daily_cost_kr, "kr", d.daily_cost_kr == null ? "Dagskostnaden er ukjent." : `${partial} siden midnatt`)}
- ${metric("Hittil i måneden", "wallet-outline", d.kostnad, "kr", `${fmt(d.monthly_consumption_total_kwh, 1)} kWh · ${partial.toLowerCase()}`)}
+ ${metric("I dag", "calendar-today-outline", d.daily_cost_kr, d.daily_cost_kr == null ? "Dagskostnaden er ukjent." : `${partial} siden midnatt`)}
+ ${metric("Hittil i måneden", "wallet-outline", d.kostnad, `${fmt(d.monthly_consumption_total_kwh, 1)} kWh · ${partial.toLowerCase()}`)}
  </div><div class="details">
  ${impact("Hva blir nettleien?", "receipt-text-outline", rentSummary(d), details, details === "nettleie" ? "Se hvordan nettleien beregnes" : "Sjekk datagrunnlaget")}
  ${capacity(d, true)}
@@ -666,7 +669,7 @@ function invoiceSummary(d) {
     ? "Etter første månedsskifte kan du sammenligne målt forbruk og nettleie med fakturaen."
     : d.forrige_nettleie == null || invoiceWarning(d)
       ? `For ${esc(d.previous_month_name)} har vi registrert <b>${fmt(d.previous_month_consumption_total_kwh, 1)} kWh</b>. ${invoiceWarning(d) || "Vi mangler beløpet for nettleien."}`
-      : `For ${esc(d.previous_month_name)} har vi registrert <b>${fmt(d.previous_month_consumption_total_kwh, 1)} kWh</b> og <b>${kr(d.forrige_nettleie)}</b> i nettleie${d.previous_month_har_norgespris ? " før justering for Norgespris" : " etter eventuell strømstøtte"}.`;
+      : `For ${esc(d.previous_month_name)} har vi registrert <b>${fmt(d.previous_month_consumption_total_kwh, 1)} kWh</b> og <b>${wholeKroner(d.forrige_nettleie)}</b> i nettleie${d.previous_month_har_norgespris ? " før justering for Norgespris" : " etter eventuell strømstøtte"}.`;
   return impact(
     "Stemmer nettleiefakturaen?",
     "file-check-outline",
@@ -724,6 +727,12 @@ function priceGaps(d) {
   if (d.kwh_delvis_pris > 0) gaps.push(`${energyLabel(d.kwh_delvis_pris)} har delvis prisdekning`);
   return gaps.join(" og ");
 }
+// Bare varselet dempes. Prishullene inngår fortsatt i vurderingen av hvert beløp.
+function smallPriceGap(d) {
+  const total = d.monthly_consumption_total_kwh;
+  const gap = d.lukket_uten_pris + d.lukket_delvis_pris;
+  return Number.isFinite(total) && gap > 0 && gap <= 5 && gap <= total * 0.005;
+}
 function issues(d) {
   const list = [];
   const inputs = {
@@ -743,7 +752,7 @@ function issues(d) {
     list.push("Fastleddet mangler. Kontroller valgt tariff og eventuell hovedsikring i Strømkalkulator.");
   if (d.avregning_ufullstendig || d.avregning_avvist_kwh > 0)
     list.push("Forbruket kan være ufullstendig. Sammenlign med måleren.");
-  if (d.lukket_uten_pris > 0 || d.lukket_delvis_pris > 0) {
+  if ((d.lukket_uten_pris > 0 || d.lukket_delvis_pris > 0) && !smallPriceGap(d)) {
     const gaps = priceGaps({ kwh_uten_pris: d.lukket_uten_pris, kwh_delvis_pris: d.lukket_delvis_pris });
     list.push(`${gaps}. Sjekk historikken til prissensoren.`);
   }
@@ -768,6 +777,12 @@ function coverageMessage(d) {
     return `${missing === 1 ? "Én avsluttet time mangler" : missing + " avsluttede timer mangler"} forbruksdata denne måneden. Sjekk forbruket mot måleren.`;
   }
   if (!d.avsluttede_timer) return "Vi venter på at den første timen i måneden skal avsluttes.";
+  if (smallPriceGap(d)) {
+    const percent = 100 * (d.lukket_uten_pris + d.lukket_delvis_pris) / d.monthly_consumption_total_kwh;
+    const share = percent < 0.01 ? "under 0,01" : fmt(percent);
+    const hours = d.avsluttede_timer === 1 ? "Den første timen" : `Alle ${d.avsluttede_timer} avsluttede timer`;
+    return `${hours} denne måneden har forbruksdata. Det mangler én eller flere spotpriser for ${share} % av forbruket.`;
+  }
   if (d.avsluttede_timer === 1) return "Vi har registrert forbruk for hele eller deler av den første timen i måneden.";
   return `Alle ${d.avsluttede_timer} avsluttede timer denne måneden har forbruksdata. En time kan være delvis målt.`;
 }

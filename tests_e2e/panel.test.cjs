@@ -52,7 +52,7 @@ test("Åpen time gir ingen advarsel om prishull", () => {
     monthly_consumption_total_kwh: 2,
   };
   assert.equal(panel.issues(d).length, 0);
-  assert.match(panel.rentSummary(d), /455,00/);
+  assert.match(panel.rentSummary(d), /455 kr/);
   assert.match(panel.issues({ ...d, lukket_delvis_pris: 0.45 })[0], /0,450 kWh/);
   assert.match(panel.priceNow({ ...d, spotpris_alder_minutter: 47 }), /47 min gammel/);
 });
@@ -104,7 +104,7 @@ test("Fastleddet forklares også når beløpet er ukjent eller følger hovedsikr
   const d = { topper: [{ dato: "2026-07-13", kw: 5 }], fastledd: 250, trinnforskjell_kr_mnd: 165 };
   const peaks = panel.capacity({ ...d, fastledd_metode: "TRE_DØGNMAX_MND" }, true);
   assert.match(peaks, /Hva er fastleddet\?/);
-  assert.match(peaks, /månedsbeløpet i nettleien.*forbrukstimene.*250,00 kr.*165,00 kr/);
+  assert.match(peaks, /månedsbeløpet i nettleien.*forbrukstimene.*250 kr.*165 kr/);
   const fuse = panel.capacity({ ...d, fastledd_metode: "OV_TREFASE" }, true);
   assert.match(fuse, /månedsbeløpet i nettleien.*hovedsikringen/);
   assert.doesNotMatch(fuse, /forbrukstime|Neste trinn/);
@@ -217,4 +217,59 @@ test("Kjente nettleieposter vises selv om netto etter strømstøtte er ukjent", 
   };
   assert.match(panel.invoice(d), /Nettleie før strømstøtte.*250,94.*0,53.*0,41/s);
   assert.match(panel.invoice(d), /Nettleie etter strømstøtte.*Ukjent.*Avtalegrunnlaget mangler/s);
+});
+
+test("Oversikten avrunder beløp, mens kWh-pris og detaljfaner beholder ørene", () => {
+  const d = {
+    pris: 0.73,
+    spot_etter_stotte: 0.5,
+    energiledd: 0.23,
+    daily_cost_kr: 23.76,
+    kostnad: 656.62,
+    monthly_consumption_total_kwh: 597.26,
+    forrige_nettleie: 625.59,
+    previous_month_name: "juni 2026",
+    forrige_ledd: { bokforte_kroner: true, stromstotte_kr: 0 },
+    forrige_dekning: {
+      sluttmaaling: true, bokforte_intervaller: 720, timer_i_maaneden: 720,
+      kwh_uten_pris: 0, kwh_delvis_pris: 0, avvist_kwh: 0, avregning_ufullstendig: false,
+    },
+    fastledd: 250,
+    nettleie: 357.99,
+    estimat: 591.01,
+    komplett: true,
+    avsluttede_timer: 450,
+    bokforte_timer: 450,
+    topper: [],
+  };
+  const view = panel.overview(d);
+  assert.match(view, /0,73 <small>kr\/kWh.*0,50 kr.*0,23 kr/s);
+  assert.match(view, /24 <small>kr.*657 <small>kr.*358 kr.*591 kr.*250 kr.*626 kr/s);
+  assert.match(panel.grid(d), /357,99.*591,01/s);
+  assert.match(panel.invoice(d), /625,59/);
+  assert.equal(panel.wholeKroner(null), "Ukjent");
+  assert.equal(panel.wholeKroner(0), "0 kr");
+  assert.equal(panel.wholeKroner(-1.6), "−2 kr");
+});
+
+test("Små historiske prishull vises i Datakvalitet uten å skjule aktive feil", () => {
+  const d = {
+    problemer: [], fastledd: 250, spot_price_valid: true,
+    norgespris_sats_kjent: true, avgifter_sats_kjent: true, stromstotte_sats_kjent: true,
+    bokforte_timer: 370, avsluttede_timer: 370, monthly_consumption_total_kwh: 721.554,
+    lukket_uten_pris: 0.833, lukket_delvis_pris: 2.182, kwh_uten_pris: 0.833,
+    komplett: false, har_norgespris: true, besparelse: 430.08, kraftkostnad: 360.78,
+  };
+  assert.equal(panel.issues(d).length, 0);
+  assert.match(panel.quality(d), /Alle 370.*forbruksdata.*spotpriser for 0,42 %.*0,833 kWh.*2,182 kWh/s);
+  assert.doesNotMatch(panel.quality(d), /Sjekk historikken|<ha-alert/);
+  assert.match(panel.comparison(d).answer, /Foreløpig.*0,833 kWh uten spotpris/);
+  assert.equal(panel.incomplete(d), true);
+  assert.match(panel.issues({ ...d, spot_price_valid: false })[0], /mangler nå/);
+  assert.match(panel.issues({ ...d, avregning_ufullstendig: true })[0], /ufullstendig/);
+  const edge = { ...d, monthly_consumption_total_kwh: 1000, lukket_uten_pris: 2, lukket_delvis_pris: 3 };
+  assert.equal(panel.issues(edge).length, 0);
+  assert.match(panel.issues({ ...edge, monthly_consumption_total_kwh: 999 })[0], /mangler spotpris/);
+  assert.match(panel.issues({ ...edge, monthly_consumption_total_kwh: 3000, lukket_delvis_pris: 3.01 })[0], /delvis/);
+  assert.match(panel.issues({ ...edge, monthly_consumption_total_kwh: null })[0], /mangler spotpris/);
 });

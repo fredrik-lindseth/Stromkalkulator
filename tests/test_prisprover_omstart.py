@@ -293,19 +293,37 @@ def test_korrigert_siste_kvarter_overlever_stroembrudd(coord_module, omstart):
         replay.lukk()
 
 
-@pytest.mark.parametrize("eldre_fil", [False, True])
-def test_manglende_timegrunnlag_ved_avtalebytte_gir_ukjente_belop(coord_module, eldre_fil):
+@pytest.mark.parametrize(
+    "skade",
+    [
+        "eldre_fil",
+        "ugyldig_arkiv",
+        "ugyldig_maaned",
+        {"timer": [], "avvik": {}},
+        {"start": "2026-05-01T00:00:00+02:00"},
+        {"timer": {}},
+        {"timer": [None] * 721},
+        {"timer": [[-1, 0.5]]},
+        {"avvik": {"999": [0, None]}},
+        {"timer": [[1, 0.5]], "avvik": {"0": [99, None]}},
+        {"timer": [[1, 0.5]], "avvik": {"0": [0, 0]}},
+    ],
+)
+def test_manglende_timegrunnlag_ved_avtalebytte_gir_ukjente_belop(coord_module, skade):
     replay = Replay(coord_module, _logg(), entry_kwargs={"har_norgespris": False})
     replay.start(START)
     try:
         replay.kjor(pollplan(START, OMSTART))
         (lagret,) = replay.disk.values()
         assert replay.data["monthly_stromstotte_kr"] > 0
-        if eldre_fil:
+        if skade == "eldre_fil":
             del lagret["avtalegrunnlag"]
+        elif skade == "ugyldig_arkiv":
+            lagret["avtalegrunnlag"] = []
+        elif skade == "ugyldig_maaned":
+            lagret["avtalegrunnlag"]["2026-06"] = None
         else:
-            lagret["avtalegrunnlag"]["2026-06"]["timer"] = []
-            lagret["avtalegrunnlag"]["2026-06"]["avvik"] = {}
+            lagret["avtalegrunnlag"]["2026-06"].update(skade)
         replay.entry_kwargs["har_norgespris"] = True
         replay.omstart_uten_lagring(OMSTART)
         replay.poll(OMSTART)
@@ -317,6 +335,13 @@ def test_manglende_timegrunnlag_ved_avtalebytte_gir_ukjente_belop(coord_module, 
             "monthly_cost_kr",
         ):
             assert replay.data[felt] is None
-        assert replay.data["monthly_consumption_total_kwh"] > 0
+        kwh = replay.data["monthly_consumption_total_kwh"]
+        assert kwh > 0
+        # Uavklarte kroner skal heller ikke vises som sikre i fakturakontrollen.
+        replay.poll(datetime(2026, 7, 1, tzinfo=OSLO))
+        assert replay.data["previous_month_consumption_total_kwh"] >= kwh
+        assert not replay.data["previous_month_bokforte_kroner"]
+        assert replay.data["previous_month_stromstotte_kr"] is None
+        assert replay.data["previous_month_norgespris_compensation_kr"] is None
     finally:
         replay.lukk()

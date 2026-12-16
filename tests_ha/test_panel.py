@@ -69,6 +69,16 @@ async def test_lesetilgang(hass, med_frontend):
     assert conn.send_error.call_args.args[:2] == (3, "unauthorized")
 
 
+async def test_mislykket_oppdatering_beholder_anlegget_uten_gamle_belop(hass, med_frontend):
+    entry = await _last(hass, "bolig", 100)
+    assert panel._anlegg(entry)["pris"] is not None
+    entry.runtime_data.async_set_update_error(ValueError("Mangler målinger"))
+    assert panel._anlegg(entry) == {"id": entry.entry_id, "title": entry.title}
+    await entry.runtime_data.async_refresh()
+    assert panel._anlegg(entry)["pris"] is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_kollisjon_bevarer_opprinnelig_panel(hass, med_frontend):
     await panel_custom.async_register_panel(hass, DOMAIN, "annet-panel", module_url="/annet.js")
     annet = hass.data[frontend.DATA_PANELS][DOMAIN]
@@ -231,8 +241,10 @@ async def test_historikk_kobler_bare_lik_maaned_og_forbruk(hass, med_frontend, f
     entry = await _last(hass, "bolig", 100)
     coordinator = entry.runtime_data
     sums = {
+        "2026-00": Manedssum("2026-00", intervaller=1, kwh_total=1),
         "2026-10": Manedssum("2026-10", intervaller=400, kwh_total=145),
         "2026-11": Manedssum("2026-11", intervaller=720, kwh_total=216.2342, kwh_delvis_pris=2),
+        "2026-12": Manedssum("2026-12", intervaller=1, kwh_total=1),
     }
     monkeypatch.setattr(coordinator._bok, "arkiverte_maneder", lambda: sums.copy())
     base = {

@@ -672,9 +672,7 @@ class _Rapport:
         rader: list[str] = []
         if kvalitet:
             ufullstendig = (
-                "ja, måneden krysset en oppgradering og mangler timehistorikk"
-                if kvalitet["avregning_ufullstendig"]
-                else "nei"
+                "ja, det mangler sammenhengende måledata" if kvalitet["avregning_ufullstendig"] else "nei"
             )
             rader = [
                 "| Kontroll | Verdi |",

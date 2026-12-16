@@ -80,6 +80,9 @@ def test_januararkiv_taaler_omstart_gjentakelse_og_avbestilling():
     lagret = json.loads(json.dumps(bok.til_lagring(februar)))
     gjenopprettet = Januargrunnlag.fra_lagring(lagret, februar)
     assert gjenopprettet.poster == bok.poster
+    # Eldre januarposter mangler bare starttidspunktet for den delvise timen.
+    eldre = [rad[:-1] for rad in lagret]
+    assert Januargrunnlag.fra_lagring(eldre, februar).poster == bok.poster
     assert gjenopprettet.dekning(januar + timedelta(hours=3), "2027-01") == {
         "mangler_timer": 1,
         "kwh_uten_spotpris": 3,
@@ -117,7 +120,8 @@ def test_avtalebytte_taaler_omstart_og_angring_i_begge_vintertimene():
     grunnlag = Avtalegrunnlag("2026-10", None)
     for tid in (andre, foerste):
         intervall = _intervall(tid, 3.0, 1.2, prover=4)
-        post = Kraftpost.fra_intervall(intervall, SATSER, med_avtale(intervall, SATSER, 0.0, None))
+        kwh_for = 3.0 if tid == andre else 0.0
+        post = Kraftpost.fra_intervall(intervall, SATSER, med_avtale(intervall, SATSER, kwh_for, None))
         grunnlag.registrer(post, PRIS)
     endringer = dict(grunnlag.korriger(andre, 6.0))
     # 3 kWh før start teller mot taket på 5 kWh. Bare 2 kWh får Norgespris.
@@ -135,3 +139,21 @@ def test_avtalebytte_uten_fullt_timegrunnlag_forblir_ukjent_etter_omstart():
     lest = Avtalegrunnlag.fra_lagring(json.loads(json.dumps(grunnlag.til_lagring())), "2026-06")
     assert lest.ukjent
     assert lest.korriger(None, 1.0) == []
+
+
+@pytest.mark.parametrize(
+    "stotte,komp,diff,spot,norgespris",
+    [
+        (0, None, 1, False, False),
+        (0, 0, 0, False, False),
+        (0, -1, -1, False, False),
+        (0, 1, 1, True, False),
+        (2, -5, -3, True, False),
+        (0, -5, 3, False, True),
+        (0, 1, -1, False, True),
+    ],
+)
+def test_eldre_maaned_krever_entydige_belop(stotte, komp, diff, spot, norgespris):
+    start = datetime(2026, 6, 1, tzinfo=OSLO)
+    for tid, kjent in ((None, spot), (start, norgespris), (start + timedelta(hours=1), False)):
+        assert Avtalegrunnlag("2026-06", tid).stemmer_med_eldre_belop(stotte, komp, diff) is kjent

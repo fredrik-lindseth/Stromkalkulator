@@ -207,3 +207,49 @@ async def test_opprettet_med_norgespris_midt_i_maaneden(hass, med_frontend, free
     assert aktiv["kompensasjon"] == -2
     assert arkiv["forrige_kompensasjon_status"] == "delvis"
     assert arkiv["forrige_kompensasjon"] == -4
+
+
+async def test_avtale_gjaldt_ved_oppsett(hass, med_frontend, freezer):
+    """Alt målt forbruk er etter avtalestart, også i den første timen."""
+    t = START + timedelta(days=3, minutes=35)
+    freezer.move_to(t)
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 100)
+    try:
+        await registrer(hass, entry, "2026-06-04T00:30:00")
+        for minutt in (2, 17, 25):
+            freezer.move_to(t + timedelta(minutes=minutt))
+            if minutt == 25:
+                _energi(hass, "bolig", 104)
+            await entry.runtime_data.async_refresh()
+        d = panel._anlegg(entry)
+        assert d["har_norgespris"] and not d["byttet_i_maaneden"]
+        assert d["monthly_consumption_total_kwh"] == 4
+        assert (d["kraftkostnad"], d["monthly_stromstotte_kr"], d["kompensasjon"]) == (2, 0, -4)
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+async def test_ikke_bekreft_null_foer_timeprisen_er_kjent(hass, med_frontend, freezer):
+    """En første pris lik Norgespris gir null bare til neste kvarter kommer."""
+    freezer.move_to(START)
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 100)
+    try:
+        await registrer(hass, entry)
+        for minutt, pris in [(10, "0.40"), (17, "1.20")]:
+            freezer.move_to(START + timedelta(minutes=minutt))
+            hass.states.async_set("sensor.bolig_spot", pris, {"unit_of_measurement": "NOK/kWh"})
+            if minutt == 10:
+                _energi(hass, "bolig", 101)
+            await entry.runtime_data.async_refresh()
+            if minutt == 10:
+                foer = panel._anlegg(entry)
+        etter = panel._anlegg(entry)
+        assert foer["lukket_delvis_pris"] == 0 and foer["kwh_delvis_pris"] == 1
+        assert foer["kompensasjon"] == 0 and etter["kompensasjon"] == -0.5
+        assert foer["kompensasjon_status"] != "komplett"
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()

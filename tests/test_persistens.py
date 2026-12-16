@@ -1010,6 +1010,7 @@ class TestSaveDataStructure:
             # løfter den til 3.
             "aktiv_maned",
             "ufullstendig",
+            "sluttmaaling",
             "avvist_kwh",
             "sist_observert",
             "pris",

@@ -45,15 +45,15 @@ def med_avtale(
     satser: Satser,
     kwh_for: float,
     avtale_start: datetime | None,
-    observert_til: datetime | None = None,
 ) -> Kroner:
     """Regn med årsavtalen, delt ved oppstart i en påbegynt time."""
     start = avtale_start.astimezone(UTC) if avtale_start is not None else None
-    slutt = observert_til or intervall.slutt_utc
-    if start is not None and intervall.start_utc < start < slutt:
+    fra = intervall.observert_fra or intervall.start_utc
+    slutt = intervall.observert_til or intervall.slutt_utc
+    if start is not None and fra < start < slutt:
         # Avregningsboken har kWh per time. Ved en grense inne i timen
         # fordeles den energien jevnt, slik boken ellers fordeler målerdelta.
-        forbruk_for = intervall.kwh * ((start - intervall.start_utc) / (slutt - intervall.start_utc))
+        forbruk_for = intervall.kwh * ((start - fra) / (slutt - fra))
         for_avtale = kroner_for_intervall(
             replace(intervall, kwh=forbruk_for), replace(satser, har_norgespris=False), kwh_for=kwh_for
         )
@@ -64,7 +64,7 @@ def med_avtale(
         )
         return replace(for_avtale, norgespris_kompensasjon_kr=0.0) + med_norgespris
 
-    aktiv = start is not None and start <= intervall.start_utc
+    aktiv = start is not None and start <= fra
     kroner = kroner_for_intervall(intervall, replace(satser, har_norgespris=aktiv), kwh_for=kwh_for)
     # Med en avtale i måneden viser kompensasjonslinjen de faktiske
     # avtaletimene. En måned uten avtale kan fortsatt vise sammenligningen.
@@ -88,6 +88,7 @@ class Kraftpost:
     norgespristak: float
     bokfort: Kroner
     observert_til: datetime | None = None
+    observert_fra: datetime | None = None
 
     @classmethod
     def fra_intervall(
@@ -95,7 +96,6 @@ class Kraftpost:
         intervall: AvregnetIntervall,
         satser: Satser,
         bokfort: Kroner,
-        observert_til: datetime | None = None,
     ) -> Kraftpost:
         return cls(
             intervall.start_utc,
@@ -108,7 +108,8 @@ class Kraftpost:
             satser.stromstotte_max_kwh,
             satser.norgespris_max_kwh,
             kraftdeler(bokfort),
-            observert_til,
+            intervall.observert_til,
+            intervall.observert_fra,
         )
 
     def satser(self, norgespris: float | None) -> Satser:
@@ -130,8 +131,10 @@ class Kraftpost:
             "",
             pris.kvalitet,
             False,
+            observert_fra=self.observert_fra,
+            observert_til=self.observert_til,
         )
-        return kraftdeler(med_avtale(intervall, self.satser(sats), kwh_for, start, self.observert_til))
+        return kraftdeler(med_avtale(intervall, self.satser(sats), kwh_for, start))
 
     def til_lagring(self) -> list[object]:
         # Faste posisjoner holder januararkivet lite når Store skriver det.
@@ -151,6 +154,7 @@ class Kraftpost:
             self.bokfort.norgespris_differanse_kr,
             self.bokfort.kwh_uten_norgespris_sats,
             self.observert_til.timestamp() if self.observert_til is not None else None,
+            self.observert_fra.timestamp() if self.observert_fra is not None else None,
         ]
 
     @classmethod
@@ -171,7 +175,8 @@ class Kraftpost:
             diff,
             uten,
             til,
-        ) = rad
+            fra,
+        ) = [*rad, None] if len(rad) == 15 else rad
         start = datetime.fromtimestamp(_tall(tid), UTC)
         if start != intervallstart(start) or type(prover) is not int or not 0 <= prover <= 4:
             raise ValueError("Ugyldig time eller antall prisprøver")
@@ -180,6 +185,9 @@ class Kraftpost:
         observert_til = datetime.fromtimestamp(_tall(til), UTC) if til is not None else None
         if observert_til is not None and not start < observert_til < start + AVREGNINGSINTERVALL:
             raise ValueError("Ugyldig avslutning for delvis time")
+        observert_fra = datetime.fromtimestamp(_tall(fra), UTC) if fra is not None else None
+        if observert_fra and not start < observert_fra < (observert_til or start + AVREGNINGSINTERVALL):
+            raise ValueError("Ugyldig start for delvis time")
         mengde = _tall(kwh)
         if mengde < 0:
             raise ValueError("Negativt forbruk")
@@ -201,6 +209,7 @@ class Kraftpost:
                 kwh_uten_norgespris_sats=_tall(uten),
             ),
             observert_til,
+            observert_fra,
         )
 
 
@@ -288,22 +297,56 @@ class Avtalegrunnlag:
         self.start = start
         self.ukjent = False
         self._satser: list[tuple[float, float, float, float, float | None]] = []
-        # Indeksen er antall faktiske timer etter månedens start, også ved
-        # sommertid. Vanlige timer trenger bare to tall i Store.
-        self._timer: list[tuple[float, float | None] | None] = []
-        self._avvik: dict[str, tuple[int, float | None]] = {}
+        # UTC-timeindeks skiller begge kl. 02 ved vintertid. Ferdige
+        # rader kan gjenbrukes uten å serialisere alle postene i hver poll.
+        self.poster: dict[datetime, Kraftpost] = {}
+        self._timer: list[tuple[float | None, ...] | None] = []
+        self._avvik: dict[str, tuple[int, float | None, float | None]] = {}
+
+    def stemmer_med_eldre_belop(self, stotte: float, komp: float | None, diff: float | None) -> bool:
+        """Godta bare summer som passer med én ordning for hele måneden."""
+        if komp is None or diff is None:
+            return False
+        # Spot: alternativet er Norgespris, faktisk pris er spot minus støtte.
+        spot = abs(diff - (komp + stotte)) < 1e-6
+        # Norgespris: diff + komp er den negative, hypotetiske støtten.
+        norgespris = abs(stotte) < 1e-6 and diff + komp <= 1e-6
+        if spot == norgespris:
+            return False
+        return spot if self.start is None else norgespris and self.start == self._foerste
+
+    def _nr(self, tid: datetime) -> int:
+        return (tid - self._foerste) // AVREGNINGSINTERVALL
+
+    def sats(self, tid: datetime) -> float | None:
+        indeks, _, _ = self._avvik.get(str(self._nr(tid)), (0, None, None))
+        return self._satser[indeks][-1]
 
     def registrer(self, post: Kraftpost, sats: float | None) -> None:
         satser = (post.mva, post.stotteterskel, post.stottetak, post.norgespristak, sats)
         if satser not in self._satser:
             self._satser.append(satser)
         indeks = self._satser.index(satser)
-        nr = (post.start - self._foerste) // AVREGNINGSINTERVALL
+        nr = self._nr(post.start)
         if nr >= len(self._timer):
             self._timer.extend([None] * (nr + 1 - len(self._timer)))
-        self._timer[nr] = (post.kwh, post.spot)
-        if indeks or post.observert_til:
-            self._avvik[str(nr)] = (indeks, post.observert_til.timestamp() if post.observert_til else None)
+        self.poster[post.start] = post
+        kr = post.bokfort
+        self._timer[nr] = (
+            post.kwh,
+            post.spot,
+            kr.strom_kr,
+            kr.stromstotte_kr,
+            kr.norgespris_kompensasjon_kr,
+            kr.norgespris_differanse_kr,
+            kr.kwh_uten_norgespris_sats,
+        )
+        if indeks or post.observert_til or post.observert_fra:
+            self._avvik[str(nr)] = (
+                indeks,
+                post.observert_til.timestamp() if post.observert_til else None,
+                post.observert_fra.timestamp() if post.observert_fra else None,
+            )
         else:
             self._avvik.pop(str(nr), None)
 
@@ -325,73 +368,61 @@ class Avtalegrunnlag:
             raise ValueError("Ugyldig avtalestart")
         grunnlag = cls(maned, start)
         grunnlag.ukjent = raw["ukjent"] is not False
-        for mva, terskel, stotte, tak, sats in raw["satser"]:
-            grunnlag._satser.append(
-                (
-                    _tall(mva),
-                    _tall(terskel),
-                    _tall(stotte),
-                    _tall(tak),
-                    _tall(sats) if sats is not None else None,
-                )
-            )
-        timer = raw["timer"]
-        if not isinstance(timer, list) or not isinstance(raw["avvik"], dict):
-            raise ValueError("Ugyldige timer")
+        timer, avvik, satser = raw["timer"], raw["avvik"], raw["satser"]
+        if not isinstance(timer, list) or not isinstance(avvik, dict) or not isinstance(satser, list):
+            raise ValueError("Ugyldig timegrunnlag")
         if timer and lokal_maned(grunnlag._foerste + (len(timer) - 1) * AVREGNINGSINTERVALL) != maned:
             raise ValueError("Timer utenfor måneden")
-        for rad in timer:
-            if rad is None:
-                grunnlag._timer.append(None)
-                continue
-            kwh, spot = rad
-            if not grunnlag._satser or _tall(kwh) < 0:
-                raise ValueError("Ugyldig time")
-            grunnlag._timer.append((_tall(kwh), None if spot is None else _tall(spot)))
-        for nokkel, (indeks, til) in raw["avvik"].items():
+        for nokkel in avvik:
             nr = int(nokkel)
             if not 0 <= nr < len(timer) or timer[nr] is None or str(nr) != nokkel:
                 raise ValueError("Ukjent time")
-            if type(indeks) is not int or not 0 <= indeks < len(grunnlag._satser):
+        for nr, rad in enumerate(timer):
+            if rad is None:
+                continue
+            indeks, til, fra = avvik.get(str(nr), (0, None, None))
+            if type(indeks) is not int or not 0 <= indeks < len(satser):
                 raise ValueError("Ukjent sats")
-            tid = (grunnlag._foerste + nr * AVREGNINGSINTERVALL).timestamp()
-            if til is not None and not tid < _tall(til) < tid + 3600:
-                raise ValueError("Ugyldig observasjonstid")
-            grunnlag._avvik[nokkel] = (indeks, til)
+            mva, terskel, stotte, tak, sats = satser[indeks]
+            tid = grunnlag._foerste + nr * AVREGNINGSINTERVALL
+            kwh, spot, strom, bidrag, komp, diff, uten = rad
+            post = Kraftpost.fra_lagring(
+                [
+                    tid.timestamp(),
+                    kwh,
+                    spot,
+                    int(spot is not None),
+                    False,
+                    mva,
+                    terskel,
+                    stotte,
+                    tak,
+                    strom,
+                    bidrag,
+                    komp,
+                    diff,
+                    uten,
+                    til,
+                    fra,
+                ]
+            )
+            grunnlag.registrer(post, None if sats is None else _tall(sats))
         return grunnlag
 
     def korriger(self, start: datetime | None, total_kwh: float) -> list[tuple[datetime, Kroner]]:
-        """Før bare differansen for kraft, støtte og sammenligning, én gang."""
-        gammel = self.start
-        self.start = start
-        if self.ukjent or gammel == start:
+        """Før bare differansen fra det som faktisk ble bokført, én gang."""
+        if self.ukjent or self.start == start:
             return []
-        if abs(sum(rad[0] for rad in self._timer if rad is not None) - total_kwh) > 1e-6:
+        self.start = start
+        if abs(sum(post.kwh for post in self.poster.values()) - total_kwh) > 1e-6:
             self.ukjent = True
             return []
         endringer = []
         kwh_for = 0.0
-        for nr, rad in enumerate(self._timer):
-            if rad is None:
-                continue
-            kwh, spot = rad
-            indeks, til = self._avvik.get(str(nr), (0, None))
-            mva, terskel, stotte, tak, sats = self._satser[indeks]
-            time = self._foerste + nr * AVREGNINGSINTERVALL
-            post = Kraftpost(
-                time,
-                kwh,
-                spot,
-                int(spot is not None),
-                False,
-                mva,
-                terskel,
-                stotte,
-                tak,
-                Kroner(),
-                datetime.fromtimestamp(til, UTC) if til is not None else None,
-            )
-            diff = post.regn(sats, start, kwh_for) - post.regn(sats, gammel, kwh_for)
-            endringer.append((time, diff))
-            kwh_for += kwh
+        for tid, post in sorted(self.poster.items()):
+            sats = self.sats(tid)
+            nye = post.regn(sats, start, kwh_for)
+            endringer.append((tid, nye - post.bokfort))
+            self.registrer(replace(post, bokfort=nye), sats)
+            kwh_for += post.kwh
         return endringer

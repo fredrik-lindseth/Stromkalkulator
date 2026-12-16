@@ -79,4 +79,6 @@ test("Alle timer kan ha data mens sluttmålingen mangler", () => {
     forrige_dekning: { bokforte_intervaller: 720, timer_i_maaneden: 720, sluttmaaling: false },
   };
   assert.match(panel.invoiceWarning(d), /venter på en målerstand/);
+  d.forrige_dekning.avregning_ufullstendig = true;
+  assert.match(panel.invoiceWarning(d), /ikke bekrefte forbruket/);
 });

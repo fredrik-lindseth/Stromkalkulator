@@ -466,6 +466,8 @@ class AvregnetIntervall:
     kvalitet: Intervallkvalitet
     apen: bool
     energikvalitet: Energikvalitet = Energikvalitet.MALT
+    observert_fra: datetime | None = None
+    observert_til: datetime | None = None
 
     @property
     def nok_per_kwh_eks_mva(self) -> float | None:
@@ -503,6 +505,7 @@ class Manedssum:
     #: fjerner flagget i det den arkiverer, og da er summen det eneste som
     #: fortsatt vet at måneden manglet intervallhistorikk.
     ufullstendig: bool = False
+    sluttmaaling: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -705,6 +708,8 @@ class _Post:
 
     kwh: float = 0.0
     energikvalitet: Energikvalitet = Energikvalitet.MALT
+    observert_fra: datetime | None = None
+    observert_til: datetime | None = None
 
 
 class Avregningsbok:
@@ -774,6 +779,7 @@ class Avregningsbok:
         self._aktiv_maned: str | None = None
         self._arkiv: dict[str, Manedssum] = {}
         self._avvist_kwh: float = 0.0
+        self._sluttmaaling = False
 
     # -- tilstand ----------------------------------------------------------
 
@@ -848,6 +854,14 @@ class Avregningsbok:
         forrige = self._sist_observert
         if forrige is None or forrige.source_identity != avlesning.source_identity:
             # Ny bok eller ny kilde: deltaet er 0 og baselinen flyttes (C5, K1).
+            # En startstand fra ny kilde dekker ikke gapet mellom målerne.
+            if (
+                forrige is not None
+                and forrige.observed_at < avlesning.observed_at
+                and self._aktiv_maned
+                and not self._sluttmaaling
+            ):
+                self.ufullstendig = True
             self._flytt_baseline(avlesning)
             return Bokforing(Utfall.BASELINE)
 
@@ -945,6 +959,8 @@ class Avregningsbok:
             # Baselinen flyttes her også. Uten det ville hver senere avlesning
             # også ligget over grensen, og boken stått stille for godt (C1).
             self._flytt_baseline(avlesning)
+            if self._aktiv_maned is None:
+                self._aktiv_maned = lokal_maned(forrige.observed_at)
             self._avvist_kwh += delta
             return Bokforing(Utfall.AVVIST_SPRANG, avvist_kwh=delta)
         self._sist_okning = avlesning.observed_at if delta > 0 else vindu_fra
@@ -990,12 +1006,18 @@ class Avregningsbok:
                 avvist += kwh
                 continue
             if start not in self._poster:
-                self._poster[start] = _Post()
+                self._poster[start] = _Post(observert_fra=fra if fra > start else None)
                 self._sorterte = None
             post = self._poster[start]
             self._bygget.pop(start, None)
             self._skitne.add(start)
             post.kwh += kwh
+            slutt = start + AVREGNINGSINTERVALL
+            post.observert_til = avlesning.observed_at if avlesning.observed_at < slutt else None
+            # Bare en fordelt avlesning kan avslutte måneden. En ny
+            # startstand ved midnatt sier ingenting om forrige måler.
+            if post.observert_til is None and lokal_maned(slutt) != maned:
+                self._sluttmaaling = True
             if avlesning.er_estimert:
                 post.energikvalitet = Energikvalitet.ESTIMERT
             bokfort += kwh
@@ -1027,6 +1049,7 @@ class Avregningsbok:
         self._sum_uten = self._sum_delvis = 0.0
         self._ferdige_intervaller = 0
         self._avvist_kwh = 0.0
+        self._sluttmaaling = False
         self._aktiv_maned = naa_maned
         self.ufullstendig = False  # flagget fjernes ved første månedsskifte (D)
         self.pris.glem_for(_maanedsstart_utc(naa_maned))
@@ -1085,6 +1108,8 @@ class Avregningsbok:
                 kvalitet=kvalitet,
                 apen=False,
                 energikvalitet=post.energikvalitet,
+                observert_fra=post.observert_fra,
+                observert_til=post.observert_til,
             )
             self._bygget[start] = lukket
         if naa is not None and naa < lukket.slutt_utc:
@@ -1152,6 +1177,7 @@ class Avregningsbok:
             avvist_kwh=self._avvist_kwh,
             intervaller=self._ferdige_intervaller + len(self._poster),
             ufullstendig=self.ufullstendig,
+            sluttmaaling=self._sluttmaaling,
         )
 
     def _trekk_bidrag(self, start: datetime) -> None:
@@ -1277,6 +1303,7 @@ class Avregningsbok:
             "aktiv_maned": self._aktiv_maned,
             "ufullstendig": self.ufullstendig,
             "avvist_kwh": self._avvist_kwh,
+            "sluttmaaling": self._sluttmaaling,
             "ferdige_sum": ferdige,
             "sist_observert": self._sist_observert.til_lagring() if self._sist_observert else None,
             "pris": self.pris.til_lagring(fra=beholde, ekstra_time=ekstra),
@@ -1285,6 +1312,8 @@ class Avregningsbok:
                     "start_utc": start.isoformat(),
                     "kwh": self._poster[start].kwh,
                     "energikvalitet": str(self._poster[start].energikvalitet),
+                    **({"fra": fra.isoformat()} if (fra := self._poster[start].observert_fra) else {}),
+                    **({"til": til.isoformat()} if (til := self._poster[start].observert_til) else {}),
                 }
                 for start in beholdte
             ],
@@ -1298,6 +1327,7 @@ class Avregningsbok:
                     "avvist_kwh": sum_.avvist_kwh,
                     "intervaller": sum_.intervaller,
                     "ufullstendig": sum_.ufullstendig,
+                    "sluttmaaling": sum_.sluttmaaling,
                 }
                 for maned, sum_ in sorted(self._arkiv.items())
             },
@@ -1315,6 +1345,7 @@ class Avregningsbok:
         migrert = migrer_lagring(raa)
         bok = cls(**kwargs)
         bok.ufullstendig = bool(migrert["ufullstendig"])
+        bok._sluttmaaling = migrert["sluttmaaling"]
         bok._aktiv_maned = migrert["aktiv_maned"]
         bok._avvist_kwh = float(migrert["avvist_kwh"])
         ferdige = migrert["ferdige_sum"]
@@ -1329,7 +1360,19 @@ class Avregningsbok:
         if migrert["pris"] and kwargs.get("prisadapter") is None:
             bok.pris = Prisadapter.fra_lagring(migrert["pris"])
         for rad in migrert["intervaller"]:
-            bok._poster[datetime.fromisoformat(str(rad["start_utc"]))] = _Post(
+            start = datetime.fromisoformat(str(rad["start_utc"]))
+            fra = datetime.fromisoformat(rad["fra"]) if rad.get("fra") else None
+            til = datetime.fromisoformat(rad["til"]) if rad.get("til") else None
+            if (
+                not start
+                <= (fra or start)
+                < (til or start + AVREGNINGSINTERVALL)
+                <= start + AVREGNINGSINTERVALL
+            ):
+                raise ValueError("Ugyldig målevindu")
+            bok._poster[start] = _Post(
+                observert_fra=fra,
+                observert_til=til,
                 kwh=float(rad["kwh"]),
                 energikvalitet=Energikvalitet(rad.get("energikvalitet", Energikvalitet.MALT)),
             )
@@ -1346,6 +1389,7 @@ class Avregningsbok:
                 intervaller=int(sum_["intervaller"]),
                 # Additivt felt: et arkiv fra før det fantes, var ikke merket.
                 ufullstendig=sum_.get("ufullstendig") is True,
+                sluttmaaling=sum_.get("sluttmaaling") is True,
             )
         return bok
 
@@ -1363,6 +1407,7 @@ def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
         "skjema_versjon",
         "aktiv_maned",
         "ufullstendig",
+        "sluttmaaling",
         "avvist_kwh",
         "ferdige_sum",
         "sist_observert",
@@ -1375,6 +1420,7 @@ def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
         "skjema_versjon": SKJEMA_VERSJON,
         "aktiv_maned": None,
         "ufullstendig": True,
+        "sluttmaaling": False,
         "avvist_kwh": 0.0,
         "ferdige_sum": {},
         "sist_observert": None,
@@ -1398,6 +1444,7 @@ def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
         "skjema_versjon": versjon,
         "aktiv_maned": raa.get("aktiv_maned"),
         "ufullstendig": bool(raa.get("ufullstendig", False)),
+        "sluttmaaling": raa.get("sluttmaaling") is True,
         "avvist_kwh": float(raa.get("avvist_kwh", 0.0)),
         "ferdige_sum": dict(raa.get("ferdige_sum", {})),
         "sist_observert": raa.get("sist_observert"),

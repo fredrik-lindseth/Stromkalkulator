@@ -276,13 +276,15 @@ tallets absoluttverdi, så en negativ pris passerer den.
 | `regelkilde`     | str                   | `{tariffmodus}:{dso_id}:{avgiftsaar}`, for eksempel `catalog:bkk:2027`. Alle tre leddene avgjøres av `start_utc`, og avgiftsåret er året i Europe/Oslo (C3). |
 | `kvalitet`       | enum                  | `komplett`, `delvis_pris`, `uten_pris`, `ufullstendig`. Priskvaliteten, med `ufullstendig` som overstyring. Se under.                                        |
 | `energikvalitet` | enum                  | `malt` eller `estimert`. Hvor energien i intervallet kom fra, samme enum som B1. Se under.                                                                   |
+| `observert_fra` | datetime UTC eller None | Første målte tidspunkt når målingen begynner inne i timen. Ellers gjelder `start_utc`. |
+| `observert_til` | datetime UTC eller None | Siste målte tidspunkt når målingen slutter inne i timen. Ellers gjelder `slutt_utc`. |
 | `apen`           | bool                  | `True` så lenge `slutt_utc` ligger fram i tid. Se C6.                                                                                                        |
 
 **Når `kvalitet` er `ufullstendig`.** De tre første verdiene er priskvaliteten
 etter A2.1 og C4, og de utelukker hverandre. `ufullstendig` er ikke en fjerde
 priskvalitet, den er en overstyring: **et intervall skal ha `ufullstendig` når,
-og bare når, boken står i måneden som krysset migreringen** (`ufullstendig`-
-flagget i D), uansett hvor mange prisprøver intervallet fikk. Flagget fjernes
+og bare når, måneden mangler historikk etter migreringen eller et opphold
+ved bytte av målekilde**, uansett hvor mange prisprøver intervallet fikk. Flagget fjernes
 ved første månedsskifte, og intervaller bokført etter det får priskvaliteten
 sin som ellers. Overstyringen gjelder også et intervall som får ny pris i en
 replay: `ufullstendig` blir stående, for det som mangler er historikk, ikke
@@ -636,9 +638,8 @@ Migrering v2 til v3 er enveis og gjør dette:
 - Måneden migreringen skjer i merkes `avregning_ufullstendig: true`. Flagget
   ligger i data-dicten, vises i diagnostikken, og fjernes ved første
   månedsskifte etter migreringen. Så lenge flagget står, skal hvert intervall
-  boken leverer ha `kvalitet = ufullstendig` (B3). Det er den eneste kilden til
-  den verdien: et intervall blir aldri `ufullstendig` av noe som gjelder
-  intervallet alene.
+  boken leverer ha `kvalitet = ufullstendig` (B3). Det samme gjelder ved
+  et opphold mellom siste måling og startstand på en ny målekilde.
 - Første avlesning etter migrering blir baseline. Ingen intervaller bokføres
   bakover.
 - v2-feltene skrives videre uendret i v3-filen så lenge 1.17-serien lever, slik
@@ -672,9 +673,13 @@ løftet over om at v2-feltene overlever i v3-filen blir innfridd.
 
 ### Omregning ved avtaleendring
 
-For inneværende og forrige måned lagres bokført avtalestart sammen med beløpene i anleggets Store-fil. Hver bokførte time har et forbruk, en eventuell gjennomsnittspris, satsene som gjaldt og eventuell slutt på en delvis målt time. Grunnlaget følger UTC slik at begge timene ved overgang til vintertid kan regnes om. Dette utvider ikke lagringstiden for kvarterpriser som venter på måledata.
+For inneværende og forrige måned lagres bokført avtalestart og kraftbidrag per time i anleggets Store-fil. Hver time har forbruk, eventuell gjennomsnittspris, kraftvilkårene ved første bokførte forbruk og målevinduet for en delvis time. UTC skiller de to timene ved overgang til vintertid. Lagringstiden for kvarterpriser som venter på måledata er uendret.
 
-Ved endret avtale regnes bidragene med gammel og ny avtalestart i tidsrekkefølge. Bare differansen føres. Hvis summen av lagrede kWh avviker fra månedens bokførte forbruk, vises berørte beløp som ukjente. En fakturamåned kan ha data i alle timer før siste måling er mottatt. Full dekning krever også en avlesning ved eller etter månedsskiftet.
+Ved avtaleendring regnes timene om i tidsrekkefølge med felles forbrukstak. Korreksjonen er forskjellen mellom nytt beløp og faktisk bokført bidrag. Det nye bidraget lagres sammen med de korrigerte summene. Ved forsinket måling over midnatt fordeles hele den berørte timens forbruk jevnt over det utvidede målevinduet ved avtalebytte. Bare nye kWh legges til nettleiens energiledd.
+
+Ved manglende timegrunnlag for en rettelse vises berørte beløp som ukjente. Eldre månedsbeløp beholdes på disk selv om avtalen ikke kan bekreftes.
+
+Full dekning for en avsluttet måned krever at en godkjent måling dekker siste intervall fram til månedsskiftet (`sluttmaaling`). Startstanden på en ny målekilde kan aldri avslutte den forrige målerens siste time. Manglende sluttmåling i eldre filer gir heller ingen bekreftelse.
 
 ### Omregning av januar ved avtaleendring
 
@@ -691,7 +696,7 @@ Data-dicten inneholder blant annet disse feltene:
 | Felt                                  | Type          | Betydning                                                                                                                                                                                                                       |
 | ------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `avregning_skjema`                    | int           | Store-skjemaversjon boken ble lest fra (3).                                                                                                                                                                                     |
-| `avregning_ufullstendig`              | bool          | Måneden mangler intervallhistorikk fordi den krysset migreringen.                                                                                                                                                               |
+| `avregning_ufullstendig`              | bool          | Måneden mangler historikk etter migrering eller kildebytte.                                                                                                                                                               |
 | `avregning_sist_observert`            | str \| None   | ISO UTC for siste behandlede avlesnings `observed_at`.                                                                                                                                                                          |
 | `avregning_kilde`                     | str \| None   | `source_identity` for energikilden boken er ført mot.                                                                                                                                                                           |
 | `avregning_siste_intervall`           | str \| None   | ISO UTC-start for siste lukkede intervall.                                                                                                                                                                                      |
@@ -708,7 +713,7 @@ Data-dicten inneholder blant annet disse feltene:
 | `previous_month_toppgrunnlag`         | list \| None  | Toppene metoden bruker, hver med `dato`, `time` og `kw`: tre døgnmakser for `TRE_DØGNMAX_MND` og `UKJENT`, én for `MND_MAX`, de fem høyeste vektede ukestoppene med `vektet_kw` for `FEM_VEKTET_ÅR`, og ingen for `OV_TREFASE`. |
 | `previous_month_sikringstrinn`        | dict \| None  | Sikringsraden en `OV_TREFASE`-måned ble regnet med: `nummer`, `id`, `label` og `kr_mnd`. `None` for andre metoder og uten gyldig valg.                                                                                          |
 | `previous_month_satser`               | dict \| None  | Satsene uten mva ved månedens slutt: energiledd dag og natt, forbruksavgift, Enova, strømstøtteterskel og Norgespris (`None` uten vedtatt sats), pluss `mva_sats`, `tariffmodus` og `sats_byttet`.                              |
-| `previous_month_datakvalitet`         | dict \| None  | `timer_i_maaneden`, `bokforte_intervaller`, `kwh_uten_pris`, `kwh_delvis_pris`, `avvist_kwh` og `avregning_ufullstendig` for måneden, slik boken hadde dem da den lukket måneden.                                               |
+| `previous_month_datakvalitet`         | dict \| None  | `timer_i_maaneden`, `bokforte_intervaller`, `kwh_uten_pris`, `kwh_delvis_pris`, `avvist_kwh`, `sluttmaaling` og `avregning_ufullstendig` for måneden, slik boken hadde dem da den lukket måneden.                                               |
 | `previous_month_fastledd_segmenter`   | list \| None  | Tariffsegmentene i forrige måneds fastledd når tariffen byttet i måneden, hvert med `fra`, `til` (dagen etter siste dag), `dager`, `andel`, `metode`, `grunnlag_kw` (`None` for `OV_TREFASE`), `trinn` og `kr_mnd` (`None` når beløpet er ukjent). `None` for en måned med én tariff. Fakturarapporten viser delingen.                                    |
 
 Kronefeltene deler opp den samlede kostnaden for energiledd og avgifter.

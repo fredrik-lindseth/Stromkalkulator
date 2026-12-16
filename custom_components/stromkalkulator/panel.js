@@ -639,6 +639,8 @@ function invoiceSummary(d) {
 }
 function invoiceWarning(d) {
   const q = d.forrige_dekning;
+  if (q?.sluttmaaling === false && q.avregning_ufullstendig)
+    return "Måledataene er ufullstendige. Vi kan ikke bekrefte forbruket fram til månedsskiftet.";
   if (q?.sluttmaaling === false)
     return "Beløpene er foreløpige. Vi venter på en målerstand som dekker hele måneden.";
   if (!d.forrige_ledd?.bokforte_kroner) return "Mangler bokførte beløp eller bekreftet fastledd.";

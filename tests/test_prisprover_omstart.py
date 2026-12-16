@@ -303,10 +303,12 @@ def test_korrigert_siste_kvarter_overlever_stroembrudd(coord_module, omstart):
         {"start": "2026-05-01T00:00:00+02:00"},
         {"timer": {}},
         {"timer": [None] * 721},
-        {"timer": [[-1, 0.5]]},
-        {"avvik": {"999": [0, None]}},
-        {"timer": [[1, 0.5]], "avvik": {"0": [99, None]}},
-        {"timer": [[1, 0.5]], "avvik": {"0": [0, 0]}},
+        {"timer": [[1, 0.5]]},
+        {"timer": [[-1, 0.5, 0, 0, 0, 0, 0]]},
+        {"avvik": {"999": [0, None, None]}},
+        {"timer": [[1, 0.5, 0, 0, 0, 0, 0]], "avvik": {"0": [99, None, None]}},
+        {"timer": [[1, 0.5, 0, 0, 0, 0, 0]], "avvik": {"0": [0, 0, None]}},
+        {"timer": [[1, 0.5, 0, 0, 0, 0, 0]], "avvik": {"0": [0, None, 0]}},
     ],
 )
 def test_manglende_timegrunnlag_ved_avtalebytte_gir_ukjente_belop(coord_module, skade):

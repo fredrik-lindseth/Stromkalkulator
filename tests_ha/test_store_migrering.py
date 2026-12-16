@@ -62,7 +62,7 @@ async def test_gammel_store_bevarer_maaned_og_migrerer_en_gang(hass, freezer, ga
     assert coordinator.data["monthly_consumption_dag_kwh"] == 100.0
     assert coordinator.data["monthly_consumption_natt_kwh"] == 50.0
     assert coordinator.data["previous_month_consumption_total_kwh"] == 280.0
-    assert coordinator.data["previous_month_cost_kr"] == 321.0
+    assert coordinator.data["previous_month_cost_kr"] is None
     assert coordinator.data["avregning_ufullstendig"] is True
     if gammel_dso_nokkel:
         assert await old_store.async_load() is None
@@ -82,6 +82,9 @@ async def test_gammel_store_bevarer_maaned_og_migrerer_en_gang(hass, freezer, ga
     assert saved["current_month"] == "2026-06"
     assert saved["daily_max_power"]["2026-06-12"] == {"kw": 4.5, "hour": None}
     assert saved["previous_month_top_3"]["2026-05-10"] == {"kw": 4.0, "hour": None}
+    # Bevar eldre kroner på disk selv om avtalen som ga beløpet er ukjent.
+    assert saved["previous_month_cost"] == 321.0
+    assert saved["avtalegrunnlag"]["2026-05"]["ukjent"]
     assert saved["monthly_energiledd_apning"] == 45.0
     assert saved["energi_baseline"]["schema_version"] == 2
     assert saved["energi_baseline"]["value_kwh"] == 9000.1
@@ -98,10 +101,12 @@ async def test_gammel_store_bevarer_maaned_og_migrerer_en_gang(hass, freezer, ga
     async_fire_time_changed(hass, later)
     await hass.async_block_till_done()
     assert entry.runtime_data.data["monthly_consumption_total_kwh"] == pytest.approx(150.2)
-    assert entry.runtime_data.data["previous_month_cost_kr"] == 321.0
+    assert entry.runtime_data.data["previous_month_cost_kr"] is None
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    assert (await store.async_load())["monthly_energiledd_apning"] == 45.0
+    lagret = await store.async_load()
+    assert lagret["previous_month_cost"] == 321.0
+    assert lagret["monthly_energiledd_apning"] == 45.0
 
 
 @pytest.mark.parametrize("lagret", [[1, 2, 3], {"current_month": ["feil"], "eksportbok": {"pris": []}}])

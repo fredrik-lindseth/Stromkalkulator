@@ -14,6 +14,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from tests.conftest import _make_entry, _make_hass, _make_state, _run_update
 
 _real_datetime = datetime
@@ -343,7 +345,8 @@ class TestExportStorage:
         assert "monthly_cost" in saved_data
         assert saved_data["monthly_export_kwh"] > 0
 
-    def test_loads_export_fields(self, coord_module):
+    @pytest.mark.parametrize("kjent_avtale", [True, False])
+    def test_loads_export_fields(self, coord_module, kjent_avtale):
         """Export data should be restored from storage."""
         stored = {
             "daily_max_power": {},
@@ -370,6 +373,12 @@ class TestExportStorage:
             "previous_month_cost": 180.0,
         }
 
+        if kjent_avtale:
+            # Spot etter støtte kostet 200 kr. 150 kWh med Norgespris ville kostet 75 kr.
+            stored.update(
+                monthly_norgespris_compensation=-150, monthly_stromstotte=25, monthly_norgespris_diff=-125
+            )
+
         def make_store(hass, version, key):
             store = MagicMock()
             store.async_load = AsyncMock(return_value=stored)
@@ -388,7 +397,10 @@ class TestExportStorage:
         # Loaded values should be present (plus any small accumulation from the update)
         assert result["monthly_export_kwh"] >= 42.5
         assert result["monthly_export_revenue_kr"] >= 51.0
-        assert result["monthly_cost_kr"] >= 200.0
+        if kjent_avtale:
+            assert result["monthly_cost_kr"] >= 200.0
+        else:
+            assert result["monthly_cost_kr"] is None
         assert result["previous_month_export_kwh"] == 30.0
         assert result["previous_month_export_revenue_kr"] == 36.0
         assert result["previous_month_cost_kr"] == 180.0

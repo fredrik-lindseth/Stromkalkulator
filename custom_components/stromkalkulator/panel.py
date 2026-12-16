@@ -214,7 +214,7 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
     result["kompensasjon"], result["kompensasjon_status"] = fakturakompensasjon(
         sensor.MaanedligNorgesprisKompensasjonSensor(*args).native_value if data["har_norgespris"] else None,
         data["monthly_consumption_total_kwh"],
-        {**kvalitet, "kwh_uten_pris": data["kwh_uten_pris"]},
+        {**kvalitet, "kwh_uten_pris": data["kwh_uten_pris"], "kwh_delvis_pris": data["kwh_delvis_pris"]},
         byttet=result["byttet_i_maaneden"],
         sen_start=result["opprettet_i_maaneden"],
     )

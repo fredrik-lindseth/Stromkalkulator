@@ -2,6 +2,13 @@
 
 Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Ikke sluppet]
+
+### Endret
+
+- Mangler det satser etter nyttår? **Reparasjoner** viser hvilke satser som mangler og hva det betyr for beløpene du ser. <!--kort-->
+- Varselet nevner bare Norgespris hvis et aktivt anlegg har avtale for året. Det forsvinner når alle relevante [satser](docs/aarsskifte.md#hva-brukeren-ser) er på plass.
+
 ## [1.21.0]
 
 ### Lagt til

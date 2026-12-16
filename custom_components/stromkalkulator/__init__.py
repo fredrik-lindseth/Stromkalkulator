@@ -33,7 +33,6 @@ from .const import (
     DSO_EGENDEFINERT,
     EGENDEFINERT_ISSUE_PREFIX,
     ENOVA_AVGIFT,
-    SATSER_GJELDER_AAR,
     TARIFF_ISSUE_PREFIX,
     TARIFFMODUS_CATALOG,
     TARIFFMODUS_LEGACY,
@@ -42,9 +41,12 @@ from .const import (
     energiledd_avviker,
     get_forbruksavgift,
     get_mva_sats,
+    get_norgespris_eks_mva_ved,
     har_lagret_energiledd,
     les_tariffmodus,
+    nasjonale_avgifter_kjent,
     resolve_avgiftssone,
+    stromstotte_terskel_kjent,
 )
 from .coordinator import NettleieCoordinator
 from .dso import (
@@ -57,7 +59,13 @@ from .dso import (
     parse_kapasitetstrinn,
 )
 from .nordpool_mva import async_nordpool_mva_konflikt
-from .norgespris_avtale import CONF_NORGESPRIS_AVTALER, CONFIG_ENTRY_VERSION, norgespris_avtaler, norsk_tid
+from .norgespris_avtale import (
+    CONF_NORGESPRIS_AVTALER,
+    CONFIG_ENTRY_VERSION,
+    norgespris_avtaler,
+    norgespris_start_ved,
+    norsk_tid,
+)
 from .tariff import Tariffoppslag, tariff_ved
 
 if TYPE_CHECKING:
@@ -867,16 +875,23 @@ def _sjekk_norgespris(hass: HomeAssistant, entry: ConfigEntry, aar: int) -> None
         ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
-def _sjekk_satsvakt(hass: HomeAssistant, naa: datetime | None = None) -> None:
-    """Varsle via Repairs hvis satsene kan være utdaterte eller Norgespris har opphørt.
+def _manglende_satser(entries: list[ConfigEntry], lokal_tid: datetime) -> list[str]:
+    """Bruk samme dato og oppslag som avregningen for anleggene i drift."""
+    dato = lokal_tid.date()
+    mangler = []
+    if not nasjonale_avgifter_kjent(dato):
+        mangler.append("avgifter")
+    if not stromstotte_terskel_kjent(dato):
+        mangler.append("stromstotte")
+    if get_norgespris_eks_mva_ved(dato) is None and any(
+        norgespris_start_ved(entry.data, lokal_tid) is not None for entry in entries
+    ):
+        mangler.append("norgespris")
+    return mangler
 
-    Satsene i const.py og dso.py er verifisert for et bestemt år. Forbruksavgiften
-    settes av Stortinget i statsbudsjettet og skifter 1. januar, og mange
-    nettselskap bytter tariff samtidig, så årsskiftet er tidspunktet der satsene
-    faktisk blir gale. Ruller kalenderen over uten at satsene er oppdatert, regner
-    integrasjonen videre på fjorårets tall, stikk i strid med presisjonsløftet.
-    Varselet er informativt (ikke fiksbart): det ber brukeren se etter en
-    oppdatering, og forsvinner automatisk når satsene er oppdatert.
+
+def _sjekk_satsvakt(hass: HomeAssistant, naa: datetime | None = None) -> None:
+    """Varsle via Repairs om manglende årssatser eller utløpt Norgespris.
 
     Året leses av lokal tid, aldri UTC. Skatteåret skifter ved midnatt norsk tid,
     og i norsk vintertid ligger UTC en time bak: `utcnow().year` ville sagt 2026
@@ -889,20 +904,22 @@ def _sjekk_satsvakt(hass: HomeAssistant, naa: datetime | None = None) -> None:
     har entry_id i id-en. Et deaktivert anlegg regner ingenting og varsles ikke,
     se `_anlegg_brukeren_har_paa`.
     """
-    aar = norsk_tid(naa or dt_util.now()).year
+    lokal_tid = norsk_tid(naa or dt_util.now())
+    aar = lokal_tid.year
     entries = _anlegg_brukeren_har_paa(hass)
 
     # Rest fra da Norgespris-varselet var domenevidt. Det kan ligge igjen hos
     # brukere som oppgraderer, og det finnes ingen som kan rydde det utenom oss.
     ir.async_delete_issue(hass, DOMAIN, "norgespris_utlopt")
 
-    if entries and aar > SATSER_GJELDER_AAR:
+    mangler = _manglende_satser(entries, lokal_tid) if entries else []
+    if mangler:
         _reis_med_aarsdemping(
             hass,
             SATSER_ISSUE_ID,
             aar=aar,
-            translation_key="satser_utdatert",
-            plassholdere={"aar": str(SATSER_GJELDER_AAR)},
+            translation_key=f"mangler_{'_'.join(mangler)}",
+            plassholdere={"aar": str(aar)},
         )
     else:
         ir.async_delete_issue(hass, DOMAIN, SATSER_ISSUE_ID)

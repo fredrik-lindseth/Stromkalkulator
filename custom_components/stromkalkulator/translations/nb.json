@@ -396,9 +396,33 @@
         }
       }
     },
-    "satser_utdatert": {
-      "title": "Nettleie- og avgiftssatsene kan være utdaterte",
-      "description": "Satsene i Strømkalkulator er verifisert for {aar}. Kalenderen har rullet videre, og integrasjonen regner fortsatt med {aar}-satser. Sjekk om det finnes en oppdatert versjon i Marketplace, ellers kan nettleie, avgifter og strømstøtte være feil for inneværende år."
+    "mangler_avgifter": {
+      "title": "Satsene for {aar} er ufullstendige",
+      "description": "Avgiftene beregnes med de siste kjente satsene. Se etter en oppdatering av Strømkalkulator i Marketplace."
+    },
+    "mangler_stromstotte": {
+      "title": "Satsene for {aar} er ufullstendige",
+      "description": "Strømstøtten beregnes med den siste kjente terskelen. Se etter en oppdatering av Strømkalkulator i Marketplace."
+    },
+    "mangler_norgespris": {
+      "title": "Satsene for {aar} er ufullstendige",
+      "description": "Satsen for Norgespris mangler. Beløp som avhenger av den, vises som ukjente. Se etter en oppdatering av Strømkalkulator i Marketplace."
+    },
+    "mangler_avgifter_stromstotte": {
+      "title": "Satsene for {aar} er ufullstendige",
+      "description": "Avgiftene beregnes med de siste kjente satsene. Strømstøtten beregnes med den siste kjente terskelen. Se etter en oppdatering av Strømkalkulator i Marketplace."
+    },
+    "mangler_avgifter_norgespris": {
+      "title": "Satsene for {aar} er ufullstendige",
+      "description": "Avgiftene beregnes med de siste kjente satsene. Satsen for Norgespris mangler. Beløp som avhenger av den, vises som ukjente. Se etter en oppdatering av Strømkalkulator i Marketplace."
+    },
+    "mangler_stromstotte_norgespris": {
+      "title": "Satsene for {aar} er ufullstendige",
+      "description": "Strømstøtten beregnes med den siste kjente terskelen. Satsen for Norgespris mangler. Beløp som avhenger av den, vises som ukjente. Se etter en oppdatering av Strømkalkulator i Marketplace."
+    },
+    "mangler_avgifter_stromstotte_norgespris": {
+      "title": "Satsene for {aar} er ufullstendige",
+      "description": "Avgiftene beregnes med de siste kjente satsene. Strømstøtten beregnes med den siste kjente terskelen. Satsen for Norgespris mangler. Beløp som avhenger av den, vises som ukjente. Se etter en oppdatering av Strømkalkulator i Marketplace."
     },
     "norgespris_utlopt": {
       "title": "Norgespris for {aar} er avsluttet",

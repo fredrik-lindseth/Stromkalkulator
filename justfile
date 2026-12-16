@@ -119,7 +119,10 @@ test-ha target="current" *args:
         current) python=3.14 ;;
         *) echo "Ukjent target '$mal'. Bruk minimum eller current." >&2; exit 2 ;;
     esac
-    UV_PROJECT_ENVIRONMENT=".venv-ha-$mal" uv run --frozen --python "$python" \
+    # Bare uv sine egne Python-bygg. Med Homebrews 3.14.10 segfaultet tolkeren
+    # under avslutningen etter hver kjøring (desember 2026), og fordi den starter
+    # som Python.app, ga hver krasj en macOS-dialog.
+    UV_PROJECT_ENVIRONMENT=".venv-ha-$mal" uv run --frozen --managed-python --python "$python" \
         --group "ha-$mal" pytest tests_ha -o asyncio_mode=auto {{args}}
 
 # Isolert HA-server fra release-ZIP + anonymiserte timeverdier. Krever Docker.

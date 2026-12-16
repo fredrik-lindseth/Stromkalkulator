@@ -38,6 +38,8 @@ After setup, open **Strøm** in the Home Assistant sidebar. See your estimated m
 3. Select a **power meter** (W) from your electricity meter and a **spot price sensor** (NOK/kWh), such as **Current price** from [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Add an **energy meter** (kWh) for a better invoice comparison. [How to choose sensors (Norwegian).](docs/input-sensorer.md)
 4. Open **Strøm** in the sidebar. If you have several properties, select one at the top of the page.
 
+With the built-in Nord Pool integration, leave **Spot price sensor delivers prices incl. VAT** off. [Check VAT settings for other price sources (Norwegian).](docs/input-sensorer.md#spotpris-og-mva)
+
 ## Using the integration
 
 Select **Vis prisledd** under **Pris nå med nettleie** to see the electricity price, variable grid charge, electricity tax and Enova levy per kWh.
@@ -100,6 +102,7 @@ Check which sensors supply consumption and prices. Partially measured hours coun
 - Starting mid-month or missing data can prevent the panel from showing a monthly estimate.
 - If spot prices are missing, the panel shows a provisional Norgespris adjustment or “Ukjent” (unknown) when there is no basis for a calculation.
 - Switching to Norgespris mid-month hides the adjustment for that month. If you [enter the agreement later](docs/beregninger.md), the integration recalculates costs for the current and previous months when hourly records are available.
+- If the hourly archive is missing after a restore, affected amounts appear as “Ukjent” (unknown). Check **Settings > Repairs** and the [restore instructions (Norwegian)](docs/development.md#sikkerhetskopi-og-gjenoppretting-av-ett-anlegg).
 
 </details>
 

@@ -6,16 +6,17 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ### Lagt til
 
-- Åpne **Strøm** i sidemenyen. Se hva én kWh koster nå og hva strøm og nettleie har kostet i dag. <!--kort-->
-- **Norgespris eller spotpris med strømstøtte?** Se hva som var billigst for deg og hvor mange kroner det skilte. <!--kort-->
-- Sjekk forrige måneds nettleiefaktura post for post under **Fakturakontroll**. <!--kort-->
-- Bestiller du Norgespris 5.–20. januar 2027, velger du **Gjelder fra 1. januar**. <!--kort-->
+- Den nye **Strøm**-siden vises automatisk i sidemenyen. Se hva én kWh koster nå med nettleie og avgifter. <!--kort-->
+- Se hva nettleien ligger an til å bli denne måneden og hvor mye neste kapasitetstrinn koster ekstra. <!--kort-->
+- Bruk **Fakturakontroll** til å sjekke forrige måneds nettleiefaktura post for post. <!--kort-->
+- **Strømstøtte eller Norgespris?** Sammenlign begge med ditt eget forbruk og se hvor mange kroner det skilte. <!--kort-->
+- Bestiller du Norgespris 5.–20. januar 2027, velger du **Gjelder fra 1. januar**.
 - [Energidepartementet har utvidet fristen](https://www.regjeringen.no/no/aktuelt/regjeringen-utvider-pameldingsfristen-for-norgespris/id3197219/). **Gjelder fra nå** blir tilgjengelig 21. januar 2027.
 - [Area Nett](https://www.area.no/kunde-og-nettleie/priser-og-nettleie/) får samme tariff for bolig og hytte i alle tre områder fra 1. januar 2027. Sommertariffen gjelder fra mai til september.
-- Bruker du den innebygde Nord Pool-integrasjonen? Du får varsel i **Reparasjoner** hvis feil mva.-valg kan gi feil strømpris. <!--kort-->
+- Bruker du den innebygde Nord Pool-integrasjonen? Du får varsel i **Reparasjoner** hvis mva.-valget er feil. <!--kort-->
 - Velg **Vis poster** under **I dag** eller **Hittil i måneden** for å se hvordan strøm, energiledd og fastledd gir beløpet i oversikten.
 - **Datakvalitet** viser hvor mye av forbruket som er beregnet fra effektmålinger når målegrunnlaget er kjent. Endrer du mva.-valget for spotpris, får du et forbehold ved berørte beløp.
-- Panelet vises automatisk etter oppsett og viser også kostnadene hittil i måneden. Trykk på **Pris nå** for å se strømpris, nettleie og avgifter per kWh. Fastleddet vises separat.
+- Velg **Vis prisledd** under **Pris nå med nettleie** for å se strømpris, energiledd og avgifter per kWh. Fastleddet vises separat.
 - **Datakvalitet** viser hvor mange timer som har måledata og hvor mange kWh som mangler spotpris, også for tidligere måneder med lagret historikk.
 - Har du flere anlegg, velger du anlegg øverst i [Strøm-panelet](README.md#bruk). Panelet krever lesetilgang til alle entiteter. Påslag og abonnement hos strømleverandøren kommer i tillegg til beløpene som vises.
 - Hvis panelet bruker siste kjente spotpris, ser du hvor gammel den er. Panelet varsler om hull i prishistorikken først når timen er avsluttet.
@@ -24,12 +25,16 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ### Endret
 
+- Med målinger hvert minutt skrev Strømkalkulator 94 % mindre til disk i testen med to anlegg. <!--kort-->
+- Avsluttede døgn lagres i et eget timearkiv. Målerstand og priser lagres like ofte som før. Ved manuell [sikkerhetskopiering og gjenoppretting](docs/development.md#sikkerhetskopi-og-gjenoppretting-av-ett-anlegg) må hovedfil og arkivfiler høre sammen.
+- [Satsene ved årsskiftet](docs/aarsskifte.md#hva-brukeren-ser) er delvis på plass. Denne versjonen mangler Norgespris og strømstøtteterskel for 2027. Fra nyttår vises berørte Norgespris-beløp som ukjente, og strømstøtte beregnes med sist kjente terskel.
 - [Forbruksavgiften](docs/aarsskifte.md#nasjonale-avgifter-fra-1-januar-2027) går fra 7,13 til 7,32 øre/kWh før mva. fra 1. januar 2027 der avgiften gjelder.
 - Nye nettleiesatser for 12 nettselskaper fra 1. januar 2027 og for Everket fra 1. november 2026. <!--kort-->
 - Januarendringene gjelder Area Nett, Arva, Elvia, Etna Nett, Glitre Nett, KE Nett, Lnett, Nettselskapet, Noranett Hadsel, Norgesnett (Glitre Nett), Rakkestad Energi og Straumnett.
 
 ### Fikset
 
+- Ved oppgradering fra eldre oppsett kontrollerer Strømkalkulator at målerhistorikken er lagret på det nye stedet før den gamle filen fjernes.
 - Hvis energimåleren er forsinket når Home Assistant starter på nytt, beholder Strømkalkulator opptil ett døgn med innleste priser før den pågående timen.
 - Hvis spotprisen korrigeres i løpet av et kvarter, blir den nye prisen nå lagret med én gang.
 - En delvis bokført time ved siste målerstand beholdes også med prisene sine. Ved lengre utfall kan en omstart gi hull i [prisgrunnlaget](docs/input-sensorer.md).
@@ -39,6 +44,11 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - Ved månedsskiftet føres manglende priser og avvist forbruk på riktig måned selv om energimåleren ennå ikke har meldt ny stand.
 - [Kapasitetsvarselet](docs/sensorer.md#kapasitet) viser hva neste trinn koster ekstra per måned. Ved tariffbytte sammenlignes begge trinnene med dagens satser.
 - «Test: Forrige måned nettleie beregning» tar nå med avgiftene. Før kunne testen vise FEIL selv om nettleien stemte. Bruker du [testpakken](packages/stromkalkulator_test.yaml), kopier den til Home Assistant på nytt for å få rettingen.
+
+### Verifisert
+
+- I [lagringstesten](docs/testing.md#ekte-home-assistant) med to anlegg og minuttmålinger skrev Strømkalkulator 55–61 MB per døgn mot 1 006–1 140 MB før. Testen omfattet tre døgn med minuttmålinger og 61 døgn uten nye målerstander. Kontrollsummene for alle 20 350 gjenleste tilstander stemte med tidligere lagring.
+- Hvis timearkivet mangler eller er skadet, beholder Strømkalkulator målerstanden og kjente nettleieposter. Berørte beløp vises som ukjente, og du får beskjed under **Reparasjoner**.
 
 ## [1.20.0]
 

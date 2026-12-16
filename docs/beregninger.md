@@ -119,7 +119,9 @@ Kilde: [Regjeringens strømtiltak](https://www.regjeringen.no/no/tema/energi/str
 - **Velg starttidspunkt** åpner et eget felt for dato og klokkeslett. Bruk norsk tid.
 - **Behold registrert starttidspunkt** er standard når avtalen allerede er registrert. Velg **Av** for å deaktivere Norgespris.
 
-I 2027 gir bestilling 5.–20. januar virkning fra 1. januar. En avtale som gjaldt ut 2026, går over til vanlig strømstøtte fra januar der vilkårene er oppfylt, fram til en ny avtale registreres. [Energidepartementets overgangsregel](https://www.regjeringen.no/no/aktuelt/regjeringen-utvider-pameldingsfristen-for-norgespris/id3197219/) · [Elhub om virkningsdato](https://elhub.no/artikler/status-norgespris-2027)
+Bestiller du Norgespris 5.–20. januar 2027, gjelder avtalen fra 1. januar. [Energidepartementet utvidet fristen til 20. januar](https://www.regjeringen.no/no/aktuelt/regjeringen-utvider-pameldingsfristen-for-norgespris/id3197219/) etter at [Elhub beskrev den opprinnelige fristen](https://elhub.no/artikler/status-norgespris-2027).
+
+Hadde du Norgespris i 2026, må du bestille på nytt for 2027. Fram til den nye avtalen gjelder, får du vanlig strømstøtte hvis du oppfyller vilkårene. Registrerer du avtalen i Strømkalkulator senere, bruk **Velg starttidspunkt** og oppgi når avtalen faktisk begynte å gjelde.
 
 Hvis du endrer starttidspunktet for Norgespris, regner Strømkalkulator om denne og forrige måned fra lagret timeforbruk og timepris. Du får strømstøtte for kvalifisert forbruk før avtalen starter og Norgespris fra avtalestart. Ved avtalebytte midt i en time fordeles forbruket jevnt over den delen av timen som måleren har dekket. En forsinket måling kan derfor endre fordelingen.
 

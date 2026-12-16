@@ -38,6 +38,8 @@ Etter oppsett finner du **Strøm** i sidemenyen i Home Assistant. Se hva nettlei
 3. Velg en **effektmåler** (W) fra strømmåleren og en **spotpris-sensor** (NOK/kWh), for eksempel **Current price** fra [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Legg gjerne til en **energimåler** (kWh) for bedre fakturakontroll. [Slik velger du sensorer.](docs/input-sensorer.md)
 4. Åpne **Strøm** i sidemenyen. Har du flere anlegg, velger du anlegg øverst på siden.
 
+Med den innebygde Nord Pool-integrasjonen skal **Spotpris-sensor leverer priser inkl. mva** stå av. [Sjekk mva. for andre priskilder.](docs/input-sensorer.md#spotpris-og-mva)
+
 ## Bruk
 
 Trykk på **Vis prisledd** under **Pris nå med nettleie** for å se hvor mye du betaler for strøm, energiledd, forbruksavgift og Enova-avgift per kWh.
@@ -100,6 +102,7 @@ Se hvilke sensorer som gir forbruk og spotpris. En delvis målt time teller som 
 - Starter du midt i måneden eller mangler det data, kan månedsanslaget være skjult.
 - Ved manglende spotpris viser panelet et foreløpig delbeløp for Norgespris eller «Ukjent» hvis grunnlaget mangler helt.
 - Bytter du til Norgespris midt i en måned, skjules kompensasjonen for den måneden. [Etterregistrerer du avtalen](docs/beregninger.md), regnes kostnadene om for denne og forrige måned når timegrunnlaget finnes.
+- Mangler timearkivet etter gjenoppretting, vises berørte beløp som «Ukjent». Se **Innstillinger > Reparasjoner** og [veiledningen for gjenoppretting](docs/development.md#sikkerhetskopi-og-gjenoppretting-av-ett-anlegg).
 
 </details>
 

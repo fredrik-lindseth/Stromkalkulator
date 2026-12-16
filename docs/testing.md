@@ -31,7 +31,7 @@ Før publisering må full unit-suite med evidens, `just check`, begge HA-målene
 
 ## Docker-testlab
 
-`just test-e2e target=current` bygger HACS-ZIP fra en committet SHA, starter en separat HA-instans og prøver oppsett, målerbytte, omstart, inputfeil og komprimert avspilling av juni. Laben bruker dagens klokke. Historiske kroner, tariffer og kalendergrenser kontrolleres med deterministisk fakturareplay.
+`just test-e2e target=current` bygger integrasjonspakken fra en committet SHA, starter en separat HA-instans og prøver oppsett, målerbytte, omstart, inputfeil og komprimert avspilling av juni. Laben bruker dagens klokke. Historiske kroner, tariffer og kalendergrenser kontrolleres med deterministisk fakturareplay.
 
 ### Verifiser Norgespris med målte data
 

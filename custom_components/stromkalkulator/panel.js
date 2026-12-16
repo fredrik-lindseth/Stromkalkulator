@@ -4,8 +4,8 @@ const routeEvents = ["location-changed", "popstate", "hashchange"];
 const pages = {
   oversikt: "Oversikt",
   nettleie: "Nettleie",
-  norgespris: "Norgespris",
   faktura: "Fakturakontroll",
+  norgespris: "Sammenlign",
   datakvalitet: "Datakvalitet",
 };
 const shortNames = { faktura: "Faktura", datakvalitet: "Data" };
@@ -91,17 +91,22 @@ function capacity(d, summary = false) {
       d.kapasitet_varsel,
     );
   else detail = note("Ingen kjent prisøkning til et høyere trinn.");
-  if (summary && d.fastledd == null)
-    return impact("Hva koster fastleddet?", "gauge", detail, "datakvalitet", "Sjekk datagrunnlaget");
   if (summary) {
-    const message =
-      trinn && peaks.length && method !== "UKJENT" && d.trinnforskjell_kr_mnd > 0
-        ? `Med dagens tariff koster neste trinn <b>${kr(d.trinnforskjell_kr_mnd)} mer per måned</b>.`
-        : detail;
+    const title = "Hva er fastleddet?";
+    const intro = "Fastleddet er månedsbeløpet i nettleien. Det kommer i tillegg til prisen per kWh.";
+    if (d.fastledd == null)
+      return impact(title, "gauge", intro + detail, "datakvalitet", "Sjekk datagrunnlaget");
+    const measured = peaks.length && trinn && method !== "UKJENT";
+    const amountText = measured
+      ? `${avg ? "De høyeste forbrukstimene dine gir" : "Den høyeste forbrukstimen din gir"} foreløpig et fastledd på <b>${kr(d.fastledd)}</b>.`
+      : `Foreløpig er det <b>${kr(d.fastledd)}</b> denne måneden.`;
+    const message = measured && d.trinnforskjell_kr_mnd > 0
+      ? `Neste trinn koster <b>${kr(d.trinnforskjell_kr_mnd)} mer per måned</b> med dagens tariff.`
+      : detail;
     return impact(
-      "Hva koster fastleddet?",
+      title,
       "gauge",
-      `Fastleddet er foreløpig <b>${kr(d.fastledd)}</b> for hele måneden. ${message}`,
+      `${intro} ${amountText} ${message}`,
       "nettleie",
       trinn ? "Se grunnlaget for trinnet" : "Se fastleddet",
     );
@@ -132,7 +137,22 @@ function missingHours(d) {
 function incomplete(d) {
   return !d.komplett;
 }
-function comparison(d) {
+function supportSummary(d, summary = false) {
+  const value = d.monthly_stromstotte_kr;
+  if (!d.monthly_consumption_total_kwh) return "Vi venter på månedens første forbruksmåling.";
+  if (!Number.isFinite(value) || !d.stromstotte_sats_kjent || d.kwh_uten_pris >= d.monthly_consumption_total_kwh)
+    return "Vi mangler grunnlag for å beregne strømstøtten.";
+  const provisional = incomplete(d) || d.kwh_delvis_pris > 0 || d.kwh_uten_pris > 0;
+  if (provisional && !value) return "Strømstøtten er foreløpig ukjent.";
+  const amount = summary ? wholeKroner(value) : kr(value);
+  if (provisional) return `Foreløpig strømstøtte for forbruk med prisgrunnlag er <b>${amount}</b>.`;
+  if (!value) return "Det målte forbruket har ikke gitt strømstøtte hittil i måneden.";
+  return `Strømstøtten gir <b>${amount} i fradrag</b> på nettleiefakturaen hittil i måneden.`;
+}
+
+const wholeKroner = (value) => value < 1 ? "under 1 kr" : fmt(value, 0) + " kr";
+
+function comparison(d, summary = false) {
   if (!d.monthly_consumption_total_kwh)
     return { answer: "Vi kan sammenligne så snart vi har målt forbruk denne måneden." };
   if (d.kwh_uten_pris > 0 && d.monthly_consumption_total_kwh - d.kwh_uten_pris < 0.0005)
@@ -152,8 +172,10 @@ function comparison(d) {
   if (d.avregning_ufullstendig || d.avregning_avvist_kwh > 0)
     return { answer: "Forbruket er ufullstendig. Se Datakvalitet før du sammenligner." };
   // Positiv differanse betyr alltid at den valgte ordningen var billigst.
+  const spot = d.stromstotte_tak === 0 ? "spotpris" : "spotpris med strømstøtte";
   const difference = d.besparelse;
-  const saving = `<b>${kr(Math.abs(difference))}</b>`;
+  const value = Math.abs(difference);
+  const saving = `<b>${summary ? wholeKroner(value) : kr(value)}</b>`;
   if (d.kwh_uten_pris > 0) {
     // Differansen utelater timer uten pris. Kraftkostnaden kan inkludere
     // Norgespris for disse timene, så ikke utled to månedsbeløp fra den.
@@ -161,7 +183,7 @@ function comparison(d) {
     const result =
       difference === 0
         ? "Ordningene kostet like mye"
-        : `Norgespris var ${saving} ${difference > 0 === d.har_norgespris ? "billigere" : "dyrere"} enn spotpris med strømstøtte`;
+        : `Norgespris var ${saving} ${difference > 0 === d.har_norgespris ? "billigere" : "dyrere"} enn ${spot}`;
     return {
       answer: `Foreløpig beregning. ${result} for de ${energyLabel(covered)} med prisgrunnlag. ${energyLabel(d.kwh_uten_pris)} uten spotpris er utelatt.`,
     };
@@ -169,17 +191,17 @@ function comparison(d) {
   const period =
     d.opprettet_i_maaneden || missingHours(d) ? "for det registrerte forbruket" : "hittil i måneden";
   let answer;
-  if (difference === 0) answer = `Norgespris og spotpris med strømstøtte har kostet like mye ${period}.`;
+  if (difference === 0) answer = `Norgespris og ${spot} har kostet like mye ${period}.`;
   else if (d.har_norgespris)
     answer =
       difference > 0
         ? `Du har spart ${saving} med Norgespris ${period}.`
-        : `Du har betalt ${saving} mer med Norgespris enn med spotpris og strømstøtte ${period}.`;
+        : `Du har betalt ${saving} mer med Norgespris enn med ${spot} ${period}.`;
   else
     answer =
       difference < 0
         ? `Du ville ha spart ${saving} med Norgespris ${period}.`
-        : `Du har spart ${saving} på å beholde spotpris med strømstøtte ${period}.`;
+        : `Du har spart ${saving} på å beholde ${spot} ${period}.`;
 
   const actual = d.kraftkostnad;
   const alternative = actual + difference;
@@ -209,10 +231,10 @@ function priceNow(d, open) {
   const parts =
     power.rate == null
       ? "Strømprisen mangler. Se Datakvalitet."
-      : `${power.name} ${kr(power.rate)} · nettleie ${kr(d.energiledd)}`;
+      : `${power.name} ${kr(power.rate)} · nettleie inkl. avgifter ${kr(d.energiledd)}`;
   return `<ha-card class="box metric price">
     <button id="price" aria-controls="price-parts" aria-expanded="${open}">
-      <span class="line"><span>Pris nå</span>${icon("flash-outline")}</span>
+      <span class="line"><span>Pris nå med nettleie</span>${icon("flash-outline")}</span>
       <strong>${total}</strong>
       <span class="sub">${parts}</span>
       ${cachedPrice(d) ? `<span class="sub">${cachedPrice(d)}</span>` : ""}
@@ -223,6 +245,7 @@ function priceNow(d, open) {
 
 function powerRows(d, power) {
   const spot = row("Spotpris", ore(d.spotpris));
+  if (!d.har_norgespris && d.stromstotte_tak === 0) return spot;
   if (!d.har_norgespris)
     return spot + row("Strømstøtte", ore(d.stromstotte ? -d.stromstotte : d.stromstotte));
   if (d.norgespris_over_tak) return row("Spotpris over forbrukstaket", ore(power.rate));
@@ -272,6 +295,7 @@ function rentSummary(d) {
 }
 
 function overview(d, open = false) {
+  const support = !d.har_norgespris && d.stromstotte_tak > 0;
   const details = d.fastledd == null ? "datakvalitet" : "nettleie";
   const partial = incomplete(d) ? "Foreløpig sum" : "Strøm og nettleie";
   return `<div class="metrics">
@@ -280,10 +304,11 @@ function overview(d, open = false) {
  ${metric("I dag", "calendar-today-outline", d.daily_cost_kr, "kr", d.daily_cost_kr == null ? "Dagskostnaden er ukjent." : `${partial} siden midnatt`)}
  ${metric("Hittil i måneden", "wallet-outline", d.kostnad, "kr", `${fmt(d.monthly_consumption_total_kwh, 1)} kWh · ${partial.toLowerCase()}`)}
  </div><div class="details">
- ${impact(question(d), "scale-balance", comparison(d).answer, "norgespris", "Sammenlign prisene")}
  ${impact("Hva blir nettleien?", "receipt-text-outline", rentSummary(d), details, details === "nettleie" ? "Se hvordan nettleien beregnes" : "Sjekk datagrunnlaget")}
  ${capacity(d, true)}
- ${invoiceSummary(d)}</div>`;
+ ${invoiceSummary(d)}
+ ${impact(support ? "Hvor mye får du i strømstøtte?" : question(d), "scale-balance",
+    support ? supportSummary(d, true) : comparison(d, true).answer, "norgespris", "Sammenlign prisene")}</div>`;
 }
 function consumption(d) {
   if (!d.monthly_consumption_total_kwh) return "Ingen målt strømbruk denne måneden ennå.";
@@ -298,11 +323,13 @@ function grid(d) {
  <p>${consumption(d)}</p><div class="list">${row("Dagtariff", fmt(d.monthly_consumption_dag_kwh) + " kWh")}${row("Natt og helg", fmt(d.monthly_consumption_natt_kwh) + " kWh")}</div></ha-card>
  <ha-card class="box rates">${priceParts(d)}</ha-card></div>`;
 }
-function cap(d) {
-  const left = d.tak - d.monthly_consumption_total_kwh;
+function cap(d, limit, support) {
+  const left = limit - d.monthly_consumption_total_kwh;
   if (d.avregning_ufullstendig || d.avregning_avvist_kwh > 0)
     return "Vi mangler målinger. Kontroller forbruket mot måleren før du vurderer hvor mye som gjenstår.";
-  if (d.norgespris_over_tak || left <= 0)
+  if (support && left <= 0)
+    return "Du har nådd taket. Du får ikke strømstøtte for mer forbruk denne måneden.";
+  if (left <= 0)
     return "Du har nådd taket. Med Norgespris betaler du spotpris for resten av månedens forbruk.";
   return `Med målt forbruk er det <b>${fmt(left, 1)} kWh</b> igjen til taket denne måneden. Forbruk over taket følger spotprisen.`;
 }
@@ -317,6 +344,9 @@ function compensation(value, status) {
   return `Norgespris gir <b>${kr(Math.abs(value))} i ${value < 0 ? "fradrag" : "tillegg"}</b> på nettleiefakturaen.`;
 }
 function norgespris(d) {
+  const support = !d.har_norgespris && d.stromstotte_tak > 0;
+  const limit = support ? d.stromstotte_tak : d.tak;
+  const scheme = support ? "strømstøtte" : "Norgespris";
   const result = comparison(d);
   const costs =
     result.spot == null
@@ -324,7 +354,7 @@ function norgespris(d) {
       : `
     <div class="list">
       ${row("Norgespris", kr(result.norgespris))}
-      ${row("Spotpris etter strømstøtte", kr(result.spot))}
+      ${row(d.stromstotte_tak === 0 ? "Spotpris" : "Spotpris etter strømstøtte", kr(result.spot))}
     </div>
     <p>Begge beløpene gjelder de samme ${fmt(d.monthly_consumption_total_kwh, 1)} kWh målt hittil i måneden, uten nettleie.</p>`;
   const partial =
@@ -335,10 +365,11 @@ function norgespris(d) {
  <div class="answer">${result.answer}</div>${costs}${partial}</ha-card>
  <ha-card class="box">${heading("flash-outline", "Kraftpris nå", "Uten nettleie")}
  ${cachedPrice(d) ? `<p>${cachedPrice(d)}</p>` : ""}
- <div class="list">${row("Med Norgespris", fmt(d.norgespris) + " kr/kWh")}${row("Spotpris etter eventuell støtte", fmt(d.spot_etter_stotte) + " kr/kWh")}</div></ha-card>
- <ha-card class="box">${heading("meter-electric-outline", "Forbrukstak for Norgespris", "Denne måneden")}${amount(d.monthly_consumption_total_kwh, "av " + fmt(d.tak, 0) + " kWh")}
- <progress aria-label="Forbruk mot taket for Norgespris" value="${d.monthly_consumption_total_kwh}" max="${d.tak}"></progress><p>${cap(d)}</p></ha-card>
- ${d.har_norgespris ? `<ha-card class="box">${heading("receipt-text-outline", "Norgespris på fakturaen", "Hittil i måneden")}<div class="answer">${compensation(d.kompensasjon, d.kompensasjon_status)}</div><p>Posten regnes mot spotpris før strømstøtte. Når vi sammenligner ordningene, trekker vi også fra støtten du ville fått med spotpris.</p></ha-card>` : ""}</div>`;
+ <div class="list">${row("Med Norgespris", fmt(d.norgespris) + " kr/kWh")}${row(d.stromstotte_tak === 0 ? "Spotpris" : "Spotpris etter eventuell støtte", fmt(d.spot_etter_stotte) + " kr/kWh")}</div></ha-card>
+ <ha-card class="box">${heading("meter-electric-outline", `Forbrukstak for ${scheme}`, "Denne måneden")}${amount(d.monthly_consumption_total_kwh, "av " + fmt(limit, 0) + " kWh")}
+ <progress aria-label="Forbruk mot taket for ${scheme}" value="${d.monthly_consumption_total_kwh}" max="${limit}"></progress><p>${cap(d, limit, support)}</p></ha-card>
+ ${support ? `<ha-card class="box">${heading("receipt-text-outline", "Strømstøtte på fakturaen", "Hittil i måneden")}<div class="answer">${supportSummary(d)}</div><p>Beregnet strømstøtte trekkes fra i nettleien på oversikten.</p></ha-card>` : ""}
+ ${d.har_norgespris ? `<ha-card class="box">${heading("receipt-text-outline", "Norgespris på fakturaen", "Hittil i måneden")}<div class="answer">${compensation(d.kompensasjon, d.kompensasjon_status)}</div><p>Posten regnes mot spotpris før strømstøtte. ${d.stromstotte_tak === 0 ? "For denne boligtypen sammenligner vi med spotpris uten støtte." : "Når vi sammenligner ordningene, trekker vi også fra støtten du ville fått med spotpris."}</p></ha-card>` : ""}</div>`;
 }
 
 const css = /* css */ `
@@ -546,6 +577,8 @@ const css = /* css */ `
     margin-top: auto;
   }
   .foot b, .line b { white-space: nowrap }
+  .line .source { white-space: normal; min-width: 0 }
+  .line:has(.source) > span { flex-shrink: 0 }
   .foot b, p b { color: var(--primary-text-color) }
   .list { display: grid; gap: var(--s2) }
   .bar, .track {
@@ -719,12 +752,12 @@ function coverageMessage(d) {
   if (missingHours(d)) {
     const missing = d.avsluttede_timer - d.bokforte_timer;
     if (d.avsluttede_timer == null || d.bokforte_timer == null || missing < 0)
-      return "Vi kan ikke bekrefte hvor mange timer som har data denne måneden.";
-    return `${missing === 1 ? "Én avsluttet time mangler" : missing + " avsluttede timer mangler"} data denne måneden. Sjekk forbruket mot måleren.`;
+      return "Vi kan ikke bekrefte hvor mange timer som har forbruksdata denne måneden.";
+    return `${missing === 1 ? "Én avsluttet time mangler" : missing + " avsluttede timer mangler"} forbruksdata denne måneden. Sjekk forbruket mot måleren.`;
   }
   if (!d.avsluttede_timer) return "Vi venter på at den første timen i måneden skal avsluttes.";
-  if (d.avsluttede_timer === 1) return "Vi har data for den første timen i måneden.";
-  return `Vi har data for alle ${d.avsluttede_timer} avsluttede timer denne måneden.`;
+  if (d.avsluttede_timer === 1) return "Vi har registrert forbruk for hele eller deler av den første timen i måneden.";
+  return `Alle ${d.avsluttede_timer} avsluttede timer denne måneden har forbruksdata. En time kan være delvis målt.`;
 }
 function previousQuality(d) {
   if (!d.previous_month_name)
@@ -764,24 +797,32 @@ function archivedMonths(d) {
     })
     .join("")}</div></ha-card>`;
 }
+function sourceRow(label, name) {
+  return `<div class="line"><span>${label}</span><b class="source">${esc(name)}</b></div>`;
+}
 function quality(d) {
   const warnings = issues(d);
   const source =
     d.fra_energimaaler == null ? "Ukjent" : d.fra_energimaaler ? "Energimåler" : "Beregnet fra effekt";
   const rate = (known) => (known ? "Bekreftet" : "Tidligere sats");
+  const age = cachedPrice(d);
+  const spot = d.spot_price_valid && Number.isFinite(d.spotpris) ? `${fmt(d.spotpris, 4)} kr/kWh` : null;
   return `<div class="details"><ha-card class="box">${heading("heart-pulse", "Måledata og satser")}
     ${warnings.map((w) => note(w, true)).join("")}
     ${!d.opprettet_i_maaneden && !missingHours(d) ? note(coverageMessage(d)) : ""}
-    <div class="list">${row("Oppsett", localTime(d.opprettet))}
-    ${row("Siste avlesning", localTime(d.avregning_sist_observert))}
-    ${row("Forbrukskilde nå", source)}
-    ${row("Spotpris nå", cachedPrice(d) || (d.spot_price_valid ? "Tilgjengelig" : "Mangler"))}</div>
+    <div class="list">${row("Strømkalkulator satt opp", localTime(d.opprettet))}
+    ${row("Siste forbruksmåling", localTime(d.avregning_sist_observert))}
+    ${sourceRow("Forbrukskilde", d.forbrukskilde_navn || source)}
+    ${d.forbrukskilde_navn && d.fra_energimaaler === false ? row("Forbruk", source) : ""}
+    ${sourceRow("Spotpriskilde", d.spotpriskilde_navn || "Ukjent")}
+    ${row(age || "Spotpris nå", spot ?? "Mangler")}</div>
+    ${spot ? "<p>Spotprisen inkluderer mva. der den gjelder.</p>" : ""}
     </ha-card>
     <ha-card class="box">${heading("chart-timeline-variant", "Denne måneden")}
     <div class="list">${row("Timer med data", hoursLabel(d.bokforte_timer, d.avsluttede_timer))}
     ${row("Registrert forbruk", fmt(d.monthly_consumption_total_kwh, 1) + " kWh")}
     ${qualityRows(d.lukket_uten_pris, d.lukket_delvis_pris, d.avregning_avvist_kwh)}</div>
-    <p>Vi teller avsluttede timer med registrert forbruk. En time teller også når vi bare har data for deler av den.</p>
+    <p>Vi teller timer med registrert forbruk, også delvis målte timer. Den pågående timen telles først når den er avsluttet.</p>
     </ha-card>
     ${previousQuality(d)}
     <ha-card class="box">${heading("file-document-check-outline", "Satser for året")}
@@ -912,7 +953,7 @@ class StromPanel extends HTMLElement {
     const missing = unavailable
       ? `<option selected disabled value="${esc(this.selected)}">${esc(this.siteLabel)} (utilgjengelig)</option>`
       : "";
-    const toolbar = `<header><button id="menu" aria-label="Vis sidemeny">${icon("menu")}</button><div><h1>Strøm</h1>${d?.dso ? `<div class="sub">${esc(d.dso)} · ${d.har_norgespris ? "Norgespris" : "Spotpris"}</div>` : ""}</div>${sites.length ? `<select id="site" aria-label="Velg anlegg">${missing}${options}</select>` : ""}`;
+    const toolbar = `<header><button id="menu" aria-label="Vis sidemeny">${icon("menu")}</button><div><h1>Strøm</h1>${d?.dso ? `<div class="sub">${esc(d.dso)} · ${d.har_norgespris ? "Norgespris" : d.stromstotte_tak > 0 ? "Strømstøtte" : "Spotpris"}</div>` : ""}</div>${sites.length ? `<select id="site" aria-label="Velg anlegg">${missing}${options}</select>` : ""}`;
     let navigation = "";
     let body;
     if (!d?.dso) {

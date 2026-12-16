@@ -391,7 +391,7 @@
     },
     "satser_utdatert": {
       "title": "Nettleie- og avgiftssatsene kan være utdaterte",
-      "description": "Satsene i Strømkalkulator er verifisert for {aar}. Kalenderen har rullet videre, og integrasjonen regner fortsatt med {aar}-satser. Sjekk om det finnes en oppdatert versjon i HACS, ellers kan nettleie, avgifter og strømstøtte være feil for inneværende år."
+      "description": "Satsene i Strømkalkulator er verifisert for {aar}. Kalenderen har rullet videre, og integrasjonen regner fortsatt med {aar}-satser. Sjekk om det finnes en oppdatert versjon i Marketplace, ellers kan nettleie, avgifter og strømstøtte være feil for inneværende år."
     },
     "norgespris_utlopt": {
       "title": "Norgespris for {aar} er avsluttet",

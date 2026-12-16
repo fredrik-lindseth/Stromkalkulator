@@ -1,4 +1,4 @@
-name: HACS (nattlig)
+name: Pakkekontroll (nattlig)
 
 # Den samme valideringen kjøres i ci.yml for hver PR og hver releasekandidat.
 # Denne kjører den om igjen om natten, fordi `hacs/action@main` og HACS' egne

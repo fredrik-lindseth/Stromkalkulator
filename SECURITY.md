@@ -2,7 +2,7 @@
 
 ## Verifiser en utgivelse
 
-Last ned `stromkalkulator.zip` fra [utgivelsen på GitHub](https://github.com/fredrik-lindseth/Stromkalkulator/releases/latest). Dette er filen HACS installerer. Verifiser [byggattestasjonen](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds) med GitHub CLI.
+Last ned `stromkalkulator.zip` fra [utgivelsen på GitHub](https://github.com/fredrik-lindseth/Stromkalkulator/releases/latest). Dette er filen Marketplace installerer. Verifiser [byggattestasjonen](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds) med GitHub CLI.
 
 ```bash
 gh attestation verify stromkalkulator.zip --repo fredrik-lindseth/Stromkalkulator

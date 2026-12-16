@@ -37,7 +37,7 @@ async function checkPanel(browser, port, width, colorScheme) {
   const panel = page.getByRole("main", { name: "Strøm", exact: true });
   const nav = panel.getByRole("navigation");
   const site = panel.getByRole("combobox", { name: "Velg anlegg" });
-  const question = /Har du spart med Norgespris|Ville Norgespris lønt seg/;
+  const question = /Har du spart med Norgespris|Ville Norgespris lønt seg|Hvor mye får du i strømstøtte/;
   const tab = (name) => nav.getByRole("link", { name });
   await panel.getByRole("heading", { name: "Strøm", exact: true }).waitFor();
   await nav.waitFor();
@@ -50,8 +50,9 @@ async function checkPanel(browser, port, width, colorScheme) {
       monthly_consumption_total_kwh: 100,
       kwh_uten_pris: 2,
       kwh_delvis_pris: 3,
-      besparelse: 25,
+      besparelse: 24.66,
       kraftkostnad: 50,
+      stromstotte_tak: 0,
       byttet_i_maaneden: false,
       norgespris_sats_kjent: true,
       stromstotte_sats_kjent: true,
@@ -67,15 +68,15 @@ async function checkPanel(browser, port, width, colorScheme) {
       ].map((change) => {
         host.sites = [{ ...sample, ...change }];
         host.render();
-        return main.querySelector(".details .answer").textContent;
+        return main.querySelector('.details a[href="#norgespris"]').closest("ha-card").querySelector(".answer").textContent;
       });
     } finally {
       host.sites = original;
       host.render();
     }
   });
-  assert.match(answers[0], /25,00 kr billigere.*98,000 kWh.*2,000 kWh uten spotpris er utelatt/);
-  assert.match(answers[1], /25,00 kr dyrere/);
+  assert.match(answers[0], /25 kr billigere.*98,000 kWh.*2,000 kWh uten spotpris er utelatt/);
+  assert.match(answers[1], /25 kr dyrere/);
   assert.match(answers[2], /like mye/);
   assert.match(answers[3], /mangler spotpris for hele/);
   const parts = panel.locator("#price-parts");
@@ -103,7 +104,7 @@ async function checkPanel(browser, port, width, colorScheme) {
 
   await tab("Nettleie").click();
   await check("#nettleie", "Forbruk");
-  await tab("Norgespris").press("Enter");
+  await tab("Sammenlign").press("Enter");
   await check("#norgespris", "Kraftpris nå");
   await page.goBack();
   await check("#nettleie", "Forbruk");
@@ -129,7 +130,7 @@ async function checkPanel(browser, port, width, colorScheme) {
   await check("#faktura", /Fakturakontroll|Ingen avsluttet måned/);
   await tab("Datakvalitet").click();
   await check("#datakvalitet", "Måledata og satser");
-  for (const label of ["Timer med data", "Siste avlesning", "Forbrukskilde nå", "Satser for året"])
+  for (const label of ["Timer med data", "Strømkalkulator satt opp", "Siste forbruksmåling", "Forbrukskilde", "Spotpriskilde", "Satser for året"])
     assert.ok(await panel.getByText(label, { exact: true }).first().isVisible());
   assert.doesNotMatch(await panel.innerText(), /Startet du midt|NaN|undefined/);
   await tab("Oversikt").click();

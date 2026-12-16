@@ -391,7 +391,7 @@
     },
     "satser_utdatert": {
       "title": "Grid tariff and tax rates may be outdated",
-      "description": "The rates in Strømkalkulator are verified for {aar}. The calendar has rolled over and the integration is still using {aar} rates. Check HACS for an updated version, otherwise grid tariffs, taxes and subsidy may be wrong for the current year."
+      "description": "The rates in Strømkalkulator are verified for {aar}. The calendar has rolled over and the integration is still using {aar} rates. Check Marketplace for an updated version, otherwise grid tariffs, taxes and subsidy may be wrong for the current year."
     },
     "norgespris_utlopt": {
       "title": "Norgespris for {aar} has ended",

@@ -59,6 +59,26 @@ async def test_to_anlegg_og_reload(hass, med_frontend):
     assert DOMAIN not in hass.data[frontend.DATA_PANELS]
 
 
+async def test_kildenavn_folger_sensorene_uten_aa_dele_entitets_id(hass, med_frontend):
+    entry = await _last(hass, "bolig", 100)
+    for felt, navn in (("energi", "AMS Total"), ("effekt", "AMS Effekt"), ("spot", "Nord Pool NO5")):
+        entity_id = f"sensor.bolig_{felt}"
+        state = hass.states.get(entity_id)
+        hass.states.async_set(entity_id, state.state, {**state.attributes, "friendly_name": navn})
+    d = panel._anlegg(entry)
+    assert d["stromstotte_tak"] == 5000
+    assert d["forbrukskilde_navn"] == "AMS Total"
+    assert d["spotpriskilde_navn"] == "Nord Pool NO5"
+    entry.runtime_data.energy_sensor = None
+    hass.states.async_set("sensor.bolig_spot", "unavailable", {"friendly_name": "Dagens pris"})
+    d = panel._anlegg(entry)
+    assert d["forbrukskilde_navn"] == "AMS Effekt"
+    assert d["spotpriskilde_navn"] == "Dagens pris"
+    hass.states.async_remove("sensor.bolig_spot")
+    assert panel._anlegg(entry)["spotpriskilde_navn"] is None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_lesetilgang(hass, med_frontend):
     await _last(hass, "bolig", 100)
     conn = MagicMock()

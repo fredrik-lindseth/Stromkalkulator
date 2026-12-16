@@ -16,7 +16,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 
 from . import sensor
-from .const import DOMAIN, get_norgespris_max_kwh
+from .const import DOMAIN, get_norgespris_max_kwh, get_stromstotte_max_kwh
 from .norgespris_avtale import OSLO, norgespris_start_ved
 from .panelgrunnlag import byttet_etter_oppsett, fakturakompensasjon, full_dekning, lukkede_prishull
 
@@ -92,6 +92,15 @@ def _oversikt(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     connection.send_result(msg["id"], anlegg)
 
 
+def _sensornavn(hass: HomeAssistant, entity_id: str | None) -> str | None:
+    """Les gjeldende visningsnavn uten å sende en entitets-ID som reserve."""
+    state = hass.states.get(entity_id) if entity_id else None
+    navn = state.attributes.get("friendly_name") if state is not None else None
+    if not isinstance(navn, str) or not navn.strip() or navn.strip() == entity_id:
+        return None
+    return navn.strip()
+
+
 def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
     """Hent bare visningsfelt. Sensorenes egenskaper ivaretar samme vilkår for ukjente beløp."""
     coordinator = entry.runtime_data
@@ -157,6 +166,10 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
         avsluttede_timer=elapsed
         if updated.astimezone(OSLO).strftime("%Y-%m") == data["current_month"]
         else None,
+        forbrukskilde_navn=_sensornavn(
+            coordinator.hass, coordinator.energy_sensor or coordinator.power_sensor
+        ),
+        spotpriskilde_navn=_sensornavn(coordinator.hass, coordinator.spot_price_sensor),
         fra_energimaaler=report["siste_energistand_kwh"] is not None
         if data["avregning_sist_observert"]
         else None,
@@ -172,6 +185,7 @@ def _anlegg(entry: ConfigEntry) -> dict[str, Any]:
             data["energiledd"] - data["forbruksavgift_inkl_mva"] - data["enova_inkl_mva"], 4
         ),
         spot_etter_stotte=sensor.SpotprisEtterStotteSensor(*args).native_value,
+        stromstotte_tak=get_stromstotte_max_kwh(data["boligtype"]),
         tak=get_norgespris_max_kwh(data["boligtype"]),
         norgespris=sensor.StromprisNorgesprisSensor(*args).native_value,
         besparelse=sensor.MaanedligNorgesprisDifferanseSensor(*args).native_value,

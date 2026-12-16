@@ -4,12 +4,12 @@
 
 Kjør `gh release list` før du skriver. Er øverste CHANGELOG-seksjon publisert, opprett `## [Ikke sluppet]`. Hent siste brukertekst med `gh release view <tagg> --json body -q .body` for å se formatet. Manifestversjonen alene avgjør ikke hvor en ny endring hører hjemme.
 
-## Skriv for HACS i Home Assistant
+## Skriv for Marketplace i Home Assistant
 
-`CHANGELOG.md` er kilden til både full endringslogg og HACS-noten. Bruk vanlig språk og ett punkt per konkret endring. Ta med det brukeren merker, og krediter feilrapporter med `@brukernavn` og sak. Legg tekniske detaljer i full logg eller lenk til dokumentasjonen.
+`CHANGELOG.md` er kilden til både full endringslogg og Marketplace-noten. Bruk vanlig språk og ett punkt per konkret endring. Ta med det brukeren merker, og krediter feilrapporter med `@brukernavn` og sak. Legg tekniske detaljer i full logg eller lenk til dokumentasjonen.
 
 - Merk brukerrettede punkter med `<!--kort-->` på slutten. En ny seksjon må ha minst ett merket punkt, og høyst åtte. De merkede punktene er det brukeren leser i oppdateringsvarselet i Home Assistant, så hvert av dem er én eller to setninger på høyst 200 tegn om hva som blir annerledes. Detaljer, grenseverdier og attributtnavn står i et eget, umerket punkt.
-- Bruk `### Dette må du gjøre selv` når oppgraderingen krever en handling. Punktene her blir med først i HACS uten merke. Utelat overskriften hvis ingen handling kreves.
+- Bruk `### Dette må du gjøre selv` når oppgraderingen krever en handling. Punktene her blir med først i Marketplace uten merke. Utelat overskriften hvis ingen handling kreves.
 - Bruk kategoriene **Fikset**, **Lagt til**, **Endret**, **Verifisert** og **Dokumentert** etter behov. Skriv avsnitt og punkter på én linje.
 - Legg relative lenker til filer som finnes. Generatoren binder dem til releasetaggen. En lenke som bare har et anker, peker på endringsloggen for taggen.
 
@@ -20,7 +20,7 @@ python3 scripts/release_notes.py "Ikke sluppet" --kort
 python3 scripts/release_notes.py X.Y.Z
 ```
 
-Uten `--kort` vises hele seksjonen. HACS får de merkede punktene, oppgraderingshandlinger og lenke til full logg. Manglende eller tom seksjon, ugyldig relativ lenke eller tom handlingskategori stopper genereringen.
+Uten `--kort` vises hele seksjonen. Marketplace får de merkede punktene, oppgraderingshandlinger og lenke til full logg. Manglende eller tom seksjon, ugyldig relativ lenke eller tom handlingskategori stopper genereringen.
 
 ## Publisering
 

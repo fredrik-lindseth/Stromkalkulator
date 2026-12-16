@@ -82,3 +82,106 @@ test("Alle timer kan ha data mens sluttmålingen mangler", () => {
   d.forrige_dekning.avregning_ufullstendig = true;
   assert.match(panel.invoiceWarning(d), /ikke bekrefte forbruket/);
 });
+
+test("Bare oversikten runder av besparelsen, uten å miste små forskjeller", () => {
+  const d = {
+    monthly_consumption_total_kwh: 597,
+    har_norgespris: true,
+    norgespris_sats_kjent: true,
+    stromstotte_sats_kjent: true,
+    kraftkostnad: 299,
+    besparelse: 266.66,
+    topper: [],
+  };
+  assert.match(panel.overview(d), /spart <b>267 kr<\/b>/);
+  assert.match(panel.norgespris(d), /spart <b>266,66 kr<\/b>/);
+  assert.match(panel.overview({ ...d, besparelse: -3.49 }), /betalt <b>3 kr<\/b> mer/);
+  assert.match(panel.overview({ ...d, besparelse: 0.01 }), /spart <b>under 1 kr<\/b>/);
+  assert.match(panel.overview({ ...d, besparelse: 0 }), /kostet like mye/);
+});
+
+test("Fastleddet forklares også når beløpet er ukjent eller følger hovedsikringen", () => {
+  const d = { topper: [{ dato: "2026-07-13", kw: 5 }], fastledd: 250, trinnforskjell_kr_mnd: 165 };
+  const peaks = panel.capacity({ ...d, fastledd_metode: "TRE_DØGNMAX_MND" }, true);
+  assert.match(peaks, /Hva er fastleddet\?/);
+  assert.match(peaks, /månedsbeløpet i nettleien.*forbrukstimene.*250,00 kr.*165,00 kr/);
+  const fuse = panel.capacity({ ...d, fastledd_metode: "OV_TREFASE" }, true);
+  assert.match(fuse, /månedsbeløpet i nettleien.*hovedsikringen/);
+  assert.doesNotMatch(fuse, /forbrukstime|Neste trinn/);
+  assert.match(panel.capacity({ topper: [] }, true), /månedsbeløpet i nettleien.*ukjent/);
+});
+
+test("Datakvalitet viser kildenavn som tekst ved siden av prisstatus", () => {
+  const d = {
+    problemer: [],
+    forbrukskilde_navn: "AMS <Hjemme>",
+    spotpriskilde_navn: "Nord Pool & NO5",
+    spot_price_valid: true,
+    spotpris: 1.3854,
+    spotpris_alder_minutter: 47,
+    fra_energimaaler: true,
+  };
+  const html = panel.quality(d);
+  assert.match(html, /AMS &#60;Hjemme&#62;/);
+  assert.match(html, /Nord Pool &#38; NO5/);
+  assert.match(html, /Siste kjente spotpris, 47 min gammel.*1,3854 kr\/kWh/);
+  assert.doesNotMatch(html, /Spotpris nå/);
+  assert.match(html, /inkluderer mva. der den gjelder/);
+  assert.match(panel.quality({ ...d, fra_energimaaler: false }), /Beregnet fra effekt/);
+});
+
+test("Forbruksdata i hver time betyr ikke at alle timene er fullt målt", () => {
+  const d = {
+    problemer: [],
+    avsluttede_timer: 450,
+    bokforte_timer: 450,
+    spot_price_valid: true,
+    spotpris: 0,
+  };
+  const html = panel.quality(d);
+  assert.match(html, /Alle 450 avsluttede timer denne måneden har forbruksdata.*delvis målt/);
+  assert.match(html, /Spotpris nå.*0,0000 kr\/kWh/);
+  assert.match(panel.quality({ ...d, spot_price_valid: false }), /Spotpris nå.*Mangler/);
+  assert.match(panel.coverageMessage({ ...d, bokforte_timer: 449 }), /Én avsluttet time mangler forbruksdata/);
+});
+
+test("Nettleie og faktura kommer først, og oversikten viser valgt ordning", () => {
+  const d = {
+    har_norgespris: false,
+    stromstotte_tak: 5000,
+    monthly_stromstotte_kr: 24.66,
+    monthly_consumption_total_kwh: 100,
+    komplett: true,
+    stromstotte_sats_kjent: true,
+    norgespris_sats_kjent: true,
+    tak: 5000,
+    kraftkostnad: 80,
+    besparelse: 12,
+    topper: [],
+    energiledd: 0.23,
+    spot_etter_stotte: 0.5,
+    pris: 0.73,
+  };
+  const html = panel.overview(d);
+  assert.match(html, /Pris nå med nettleie.*0,73.*nettleie inkl. avgifter 0,23 kr/s);
+  assert.match(html, /Hva blir nettleien.*Hva er fastleddet.*#faktura.*Hvor mye får du i strømstøtte.*25 kr i fradrag/s);
+  assert.doesNotMatch(html, /Ville Norgespris lønt seg/);
+  assert.match(panel.norgespris(d), /Ville Norgespris lønt seg.*Forbrukstak for strømstøtte.*24,66 kr i fradrag/s);
+  const cabin = { ...d, stromstotte_tak: 0, tak: 1000 };
+  assert.doesNotMatch(panel.overview(cabin) + panel.norgespris(cabin), /strømstøtte/i);
+  assert.match(panel.overview({ ...d, har_norgespris: true }), /Har du spart med Norgespris/);
+});
+
+test("Ukjent eller foreløpig strømstøtte skilles fra bekreftet null", () => {
+  const d = {
+    monthly_stromstotte_kr: 0,
+    monthly_consumption_total_kwh: 100,
+    stromstotte_sats_kjent: true,
+    komplett: true,
+  };
+  assert.match(panel.supportSummary(d), /ikke gitt strømstøtte/);
+  assert.match(panel.supportSummary({ ...d, kwh_uten_pris: 100 }), /mangler grunnlag/);
+  assert.match(panel.supportSummary({ ...d, kwh_delvis_pris: 2 }), /foreløpig ukjent/);
+  assert.match(panel.supportSummary({ ...d, monthly_stromstotte_kr: null }), /mangler grunnlag/);
+  assert.match(panel.supportSummary({ ...d, komplett: false, monthly_stromstotte_kr: 0.4 }, true), /Foreløpig.*under 1 kr/);
+});

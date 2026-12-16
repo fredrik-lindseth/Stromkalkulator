@@ -1,34 +1,13 @@
-"""Vakt for tallene dokumentasjonen oppgir om DSO_LIST.
+"""Kontroller dokumenterte priser og eksempler mot koden.
 
-Antall nettselskap sto skrevet for hånd i sju dokumenter og hadde drevet fra
-hverandre: 74, «70 av 75», «70 av 76» og en fotnote med 68, alle om det samme.
-Her telles det ut av `DSO_LIST` og `docs/fakturaer/`, og hver påstand plukkes
-ut med regex og sammenlignes. Endrer du et nettselskap, feller denne testen
-tekstene som ikke er oppdatert. Den dekker også AGENTS.md og docstringene i
-tests/test_fastledd_metoder.py, som drev fra hverandre på samme vis.
-
-Tellemåten er den samme som [^antall] i docs/galskapen.md beskriver:
-
-- *oppføringer*: alt i `DSO_LIST`.
-- *valgbare*: uten `Egendefinert` og uten utfasede samleoppføringer
-  (`supported: False`, som står igjen bare for å gi et repair-varsel).
-- *nettselskap*: valgbare, der et selskap som er delt i flere prisområder
-  (`delt_i`) teller som ett.
-
-Lenger ned voktes antall entiteter i docs/sensorer.md på samme vis, talt ut av
-plattformfilene. Overskriften der sa 53 sensorer mens HA registrerte 50, og
-det er samme slags drift.
-
-Nederst voktes satstabellene i docs/beregninger.md mot oppslagene i const.py
-for hvert år som er ført, og at lenkene til beregninger.md treffer en
-overskrift.
+Veiledningene skal ikke trenge nye opptellinger hver gang katalogen,
+sensorene eller testsuiten endrer seg. Publisert historikk beholdes.
 """
 
 from __future__ import annotations
 
 import ast
 import re
-from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -67,21 +46,11 @@ ROT = Path(__file__).parent.parent
 VALGBARE = {
     dso_id: entry for dso_id, entry in DSO_LIST.items() if dso_id != "custom" and entry.get("supported", True)
 }
-# Et selskap som er delt i prisområder ligger som én oppføring per område.
-DELTE_EKSTRAOPPFORINGER = sum(len(entry["delt_i"]) - 1 for entry in DSO_LIST.values() if "delt_i" in entry)
-
-ANTALL_OPPFORINGER = len(DSO_LIST)
-ANTALL_VALGBARE = len(VALGBARE)
-ANTALL_SELSKAP = ANTALL_VALGBARE - DELTE_EKSTRAOPPFORINGER
-AVVIKERE = [e for e in VALGBARE.values() if "fastledd_metode" in e]
-ANTALL_NVE_MODELL = ANTALL_VALGBARE - len(AVVIKERE)
 MED_KW_TRINN = {
     dso_id: entry
     for dso_id, entry in VALGBARE.items()
     if hent_fastledd_metode(entry) in FASTLEDD_TRINNBASERTE
 }
-
-_SONER = Counter(resolve_avgiftssone(entry) for entry in VALGBARE.values())
 
 ANTALL_FAKTURARAPPORTER = len(list((ROT / "docs" / "fakturaer").glob("bkk-*.md")))
 
@@ -100,106 +69,44 @@ def _tall(sti: str, monster: str) -> tuple[int, ...]:
     return tuple(int(t) for t in funn)
 
 
-# (sti, regex, ventede tall) - regexen skal treffe nøyaktig én gang i filen.
-PASTANDER: list[tuple[str, str, tuple[int, ...]]] = [
-    (
+@pytest.mark.parametrize(
+    "sti",
+    [
+        "CHANGELOG.md",
+        "README.md",
+        "README.en.md",
         "docs/contributing.md",
-        r"Nettselskapslisten har (\d+) oppføringer med satser, som dekker (\d+) norske",
-        (ANTALL_VALGBARE, ANTALL_SELSKAP),
-    ),
-    (
-        "docs/galskapen.md",
-        r"`DSO_LIST` i `dso\.py` har (\d+) oppføringer",
-        (ANTALL_OPPFORINGER,),
-    ),
-    (
-        "docs/galskapen.md",
-        r"Igjen står (\d+) valgbare oppføringer",
-        (ANTALL_VALGBARE,),
-    ),
-    (
-        "docs/galskapen.md",
-        r"De dekker (\d+) nettselskap",
-        (ANTALL_SELSKAP,),
-    ),
-    (
-        "docs/galskapen.md",
-        r"(\d+) av de (\d+) oppføringene bruker den",
-        (ANTALL_NVE_MODELL, ANTALL_VALGBARE),
-    ),
-    (
-        "docs/galskapen.md",
-        r"`TRE_DØGNMAX_MND` \((\d+) av de (\d+)",
-        (ANTALL_NVE_MODELL, ANTALL_VALGBARE),
-    ),
-    (
-        "docs/galskapen.md",
-        r"Av de (\d+) oppføringene ligger (\d+) i standardsonen, "
-        r"(\d+) i Nord-Norge og (\d+) i tiltakssonen",
-        (
-            ANTALL_VALGBARE,
-            _SONER["standard"],
-            _SONER["nord_norge"],
-            _SONER["tiltakssone"],
-        ),
-    ),
-    (
-        "docs/beregninger.md",
-        r"(\d+) av de (\d+) valgbare oppføringene i `dso\.py` bruker den",
-        (ANTALL_NVE_MODELL, ANTALL_VALGBARE),
-    ),
-    (
-        "docs/beregninger.md",
-        r"\(default\) \| (\d+) oppføringer",
-        (ANTALL_NVE_MODELL,),
-    ),
-    (
         "docs/begrensninger.md",
-        r"(\d+) av de (\d+) valgbare oppføringene i `dso\.py` bruker den",
-        (ANTALL_NVE_MODELL, ANTALL_VALGBARE),
-    ),
-    (
+        "docs/beregninger.md",
         "docs/sensorer.md",
-        r"For de (\d+) oppføringene som bruker NVE-modellen",
-        (ANTALL_NVE_MODELL,),
-    ),
-    (
-        "docs/begrensninger.md",
-        r"BKK \(NO5\), verifisert mot (\d+) fakturaer",
-        (ANTALL_FAKTURARAPPORTER,),
-    ),
-    (
-        "AGENTS.md",
-        r"hvorfor (\d+) nettselskap tolker samme NVE-regel på (\d+) måter",
-        (ANTALL_SELSKAP, ANTALL_SELSKAP),
-    ),
-    (
-        "tests/test_fastledd_metoder.py",
-        r"dekker (\d+) av de (\d+) valgbare oppføringene",
-        (ANTALL_NVE_MODELL, ANTALL_VALGBARE),
-    ),
-    (
-        "tests/test_fastledd_metoder.py",
-        r"(\d+) oppføringer skal oppføre seg helt som før",
-        (ANTALL_NVE_MODELL,),
-    ),
-    (
-        "docs/fakturaer/referanse.md",
-        r"\| BKK +\| NO5 +\| Standard +\| (\d+) ",
-        (ANTALL_FAKTURARAPPORTER,),
-    ),
-]
+        "docs/sensors.en.md",
+        "docs/galskapen.md",
+        "docs/fakturaer/bkk-februar-2026.md",
+        "docs/fakturaer/bkk-mars-2026.md",
+    ],
+)
+def test_veiledninger_uten_loepende_opptelling(sti: str) -> None:
+    tekst = _flat(sti)
+    if sti == "CHANGELOG.md":
+        tekst = re.split(r"## \[\d+\.", tekst, maxsplit=1)[0]
+    assert not re.findall(
+        r"\b\d+ (?:norske |valgbare )?(?:nettselskap(?:er)?|tester|tests|grid companies|"
+        r"devices|entiteter|sensorer|oppføringer)\b",
+        tekst,
+        re.IGNORECASE,
+    )
 
 
-@pytest.mark.parametrize(("sti", "monster", "ventet"), PASTANDER, ids=lambda v: str(v)[:60])
-def test_dokumenttall_stemmer_med_dso_list(sti: str, monster: str, ventet: tuple[int, ...]) -> None:
-    """Tallet i dokumentet er det samme som en telling av kilden gir."""
-    assert _tall(sti, monster) == ventet
+def test_fakturareferansen_stemmer_med_arkivet() -> None:
+    assert _tall("docs/fakturaer/referanse.md", r"\| BKK +\| NO5 +\| Standard +\| (\d+) ") == (
+        ANTALL_FAKTURARAPPORTER,
+    )
 
 
-def test_fem_avvikere_fra_nve_modellen() -> None:
-    """Dokumentene sier «de fem andre» flere steder. Her er de fem."""
-    assert len(AVVIKERE) == 5
+def test_fastleddmetodene_er_dokumentert() -> None:
+    tekst = _flat("docs/galskapen.md")
+    for entry in VALGBARE.values():
+        assert f"`{hent_fastledd_metode(entry)}`" in tekst
 
 
 def _husholdningssum(entry: dict[str, Any]) -> float:
@@ -219,34 +126,19 @@ def _husholdningssum(entry: dict[str, Any]) -> float:
     return round(energiledd + fastledd, 2)
 
 
-def test_unike_husholdningssummer_i_galskapen() -> None:
-    """«65 av de 71 oppføringene med kW-trinn gir sin egen unike sum.»"""
-    summer = [_husholdningssum(entry) for entry in MED_KW_TRINN.values()]
-    teller = Counter(summer)
-    unike = sum(1 for sum_kr in summer if teller[sum_kr] == 1)
-
-    assert _tall(
-        "docs/galskapen.md",
-        r"(\d+) av de (\d+) oppføringene med kW-trinn gir sin egen unike sum",
-    ) == (unike, len(summer))
-    assert _tall("docs/galskapen.md", r"så N = (\d+)") == (len(summer),)
-    # Overskriften teller ulike priser, ikke oppføringer: tre par deler sum.
-    assert _tall("docs/galskapen.md", r"## Én husholdning, (\d+) priser") == (len(set(summer)),)
-    assert _tall("docs/galskapen.md", r"(\d+) av de (\d+) summene er unike") == (
-        unike,
-        len(summer),
-    )
+def test_husholdningseksemplet_i_galskapen() -> None:
+    """Kontroller prisene og forholdet mellom dem direkte mot katalogen."""
+    tekst = _flat("docs/galskapen.md")
+    priser = {}
+    for selskap in ("stram", "kystnett"):
+        sum_kr = _husholdningssum(MED_KW_TRINN[selskap])
+        priser[selskap] = sum_kr
+        belop = f"{sum_kr:.2f}".replace(".", ",")
+        assert re.search(rf"\| {selskap} \| [^|]+ \| [^|]+ \| {belop} kr \|", tekst, re.I)
+    forhold = f"{priser['kystnett'] / priser['stram']:.2f}".replace(".", ",")
+    assert f"{forhold} ganger" in tekst
 
 
-# ---------------------------------------------------------------------------
-# Antall entiteter i docs/sensorer.md
-#
-# Samme drift som nettselskapstallene: overskriften sa 53 sensorer, mens ekte
-# HA registrerer 50 sensorer, 4 binærsensorer og 1 knapp. Her telles det ut av
-# plattformfilene, slik at en ny sensor feller teksten som ikke ble oppdatert.
-
-
-PLATTFORMER = {"sensor": "sensor.py", "binary_sensor": "binary_sensor.py", "button": "button.py"}
 KOMPONENT = ROT / "custom_components" / "stromkalkulator"
 
 
@@ -288,29 +180,16 @@ def _arvet(klasser: dict[str, ast.ClassDef], navn: str, felt: str) -> ast.expr |
     return None
 
 
-ANTALL_SENSORER = len(_klassetre("sensor.py")[1])
-ANTALL_BINARSENSORER = len(_klassetre("binary_sensor.py")[1])
-ANTALL_KNAPPER = len(_klassetre("button.py")[1])
-
-
-def _sensorer_per_device() -> dict[str, tuple[int, int]]:
-    """Device-gruppe til (aktive, totalt), talt ut av `sensor.py`."""
+def _sensorgrupper() -> set[str]:
     klasser, opprettet = _klassetre("sensor.py")
-    per_device: dict[str, tuple[int, int]] = {}
+    grupper = set()
     for navn in opprettet:
         gruppe = _arvet(klasser, navn, "_device_group")
         assert isinstance(gruppe, ast.Name), f"{navn} mangler _device_group"
-        flagg = _arvet(klasser, navn, "_attr_entity_registry_enabled_default")
-        aktiv = 1 if flagg is None else int(bool(getattr(flagg, "value", True)))
-        pa, totalt = per_device.get(gruppe.id, (0, 0))
-        per_device[gruppe.id] = (pa + aktiv, totalt + 1)
-    return per_device
+        grupper.add(gruppe.id)
+    return grupper
 
 
-PER_DEVICE = _sensorer_per_device()
-ANTALL_AKTIVE = sum(pa for pa, _ in PER_DEVICE.values())
-
-# Raden i tabellen øverst i docs/sensorer.md, per device-gruppe i sensor.py.
 DEVICE_RADER = {
     "DEVICE_NETTLEIE": "Nettleie",
     "DEVICE_STROMSTOTTE": "Strømstøtte",
@@ -321,31 +200,11 @@ DEVICE_RADER = {
 }
 
 
-def test_alle_device_gruppene_har_en_rad() -> None:
-    """En ny device-gruppe uten rad ville gått upåaktet hen."""
-    assert set(PER_DEVICE) == set(DEVICE_RADER)
-
-
-def test_overskriften_i_sensorer_md_teller_riktig() -> None:
-    """«53 sensorer totalt» var feil i begge retninger: 50 sensorer, og 4 binære."""
-    assert _tall(
-        "docs/sensorer.md",
-        r"(\d+) devices og (\d+) entiteter: (\d+) sensorer, (\d+) binærsensorer "
-        r"og (\d+) knapp\. (\d+) av sensorene",
-    ) == (
-        len(DEVICE_RADER),
-        ANTALL_SENSORER + ANTALL_BINARSENSORER + ANTALL_KNAPPER,
-        ANTALL_SENSORER,
-        ANTALL_BINARSENSORER,
-        ANTALL_KNAPPER,
-        ANTALL_AKTIVE,
-    )
-
-
-@pytest.mark.parametrize(("gruppe", "rad"), sorted(DEVICE_RADER.items()))
-def test_device_tabellen_stemmer_med_sensor_py(gruppe: str, rad: str) -> None:
-    """Hver rad i tabellen telles ut av `sensor.py`, ikke skrevet av for hånd."""
-    assert _tall("docs/sensorer.md", rf"\| {rad} +\| (\d+) +\| (\d+) +\|") == PER_DEVICE[gruppe]
+def test_alle_sensorgruppene_er_dokumentert() -> None:
+    assert _sensorgrupper() == set(DEVICE_RADER)
+    tekst = (ROT / "docs/sensorer.md").read_text(encoding="utf-8")
+    for gruppe in DEVICE_RADER.values():
+        assert re.search(rf"^## {re.escape(gruppe)}\b", tekst, re.MULTILINE)
 
 
 # ---------------------------------------------------------------------------

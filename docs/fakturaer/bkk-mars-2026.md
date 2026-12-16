@@ -82,7 +82,7 @@ Norgespris-kompensasjonslinjen (-1550.68 kr) beregnes av BKK basert på time-for
 
 ## Tester
 
-17 tester verifiserer alle fakturalinjer: `tests/test_faktura_mars_2026.py`
+Testene i `tests/test_faktura_mars_2026.py` verifiserer alle fakturalinjene.
 
 ## Konklusjon
 

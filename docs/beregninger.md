@@ -36,11 +36,11 @@ Trinn-tabell og priser ligger per nettselskap i [`dso.py`](../custom_components/
 
 #### Nettselskap med en annen metode
 
-69 av de 74 valgbare oppføringene i `dso.py` bruker den. RME gir nettselskapene rom til å velge hvordan de beregner fastleddet. Se [RME om nettleie for forbruk](https://www.nve.no/reguleringsmyndigheten/regulering/nettvirksomhet/nettleie/nettleie-for-forbruk/).
+RME gir nettselskapene rom til å velge hvordan de beregner fastleddet. Se [RME om nettleie for forbruk](https://www.nve.no/reguleringsmyndigheten/regulering/nettvirksomhet/nettleie/nettleie-for-forbruk/).
 
 | Metode            | Grunnlag                                            | Nettselskap       |
 | ----------------- | --------------------------------------------------- | ----------------- |
-| `TRE_DØGNMAX_MND` | Snitt av tre høyeste døgnmakser i måneden (default) | 69 oppføringer    |
+| `TRE_DØGNMAX_MND` | Snitt av tre høyeste døgnmakser i måneden (default) | De fleste         |
 | `MND_MAX`         | Månedens enkeltstående høyeste time                 | Sør Aurdal Energi |
 | `OV_TREFASE`      | Hovedsikringens størrelse, ikke målt effekt         | Alut, Netera      |
 | `FEM_VEKTET_ÅR`   | Fem sesongvektede ukestopper, løpende tolv måneder  | Fjellnett         |

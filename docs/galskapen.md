@@ -2,7 +2,7 @@
 
 Nettselskapene beregner fastleddet etter ulike regler. RME åpner blant annet for månedens høyeste time, snitt av flere døgnmaks og hovedsikring.[^rme] Forskjellene gjelder også energiledd, avgifter og når satsene endres.
 
-## Én husholdning, 68 priser
+## Samme forbruk, ulik nettleie
 
 Eksemplet bruker 5,0 kW i snitt av tre døgnmaks, 600 kWh dag og 400 kWh natt. Katalogsatsene ble kontrollert 27. oktober 2026 med novemberjusteringer for Føie og Romsdalsnett. Juli avgjør sesongsatsen i eksemplet.[^husholdning]
 
@@ -17,14 +17,12 @@ Eksemplet bruker 5,0 kW i snitt av tre døgnmaks, 600 kWh dag og 400 kWh natt. K
 | Elmea            | 411,10 kr  | 747 kr   | 1158,10 kr |
 | Kystnett         | 251,30 kr  | 916 kr   | 1167,30 kr |
 
-Dyreste er 2,28 ganger billigste, og 65 av de 71 oppføringene med kW-trinn gir sin egen unike sum. Energileddet utgjør 74 % hos Modalen og 14 % hos Noranett.[^andel]
+Med samme forbruk blir nettleien hos Kystnett 2,28 ganger så høy som hos Stram. Energileddet utgjør 74 % hos Modalen og 14 % hos Noranett.[^andel]
 
 ## Fastleddet følger flere forskjellige modeller
 
-Snitt av de tre høyeste døgnmaksene i måneden er den vanligste innretningen, og
-69 av de 74 oppføringene bruker den.[^antall] Fire har andre kjente
-beregningsregler, og for Tinfos er metoden ukjent. To av de fire måler ikke
-effekt i det hele tatt.[^metoder]
+De fleste nettselskapene bruker snittet av de tre høyeste døgnmaksene i måneden.[^antall]
+Andre bruker en annen beregningsregel. For Tinfos er metoden ukjent.[^metoder]
 
 Alut og Netera setter fastleddet etter hovedsikringen. Alut har to satser, over og
 under 3 x 125 A, og skriver det rett ut i prislisten.[^alut] Netera har fem rader,
@@ -122,28 +120,17 @@ Fakturaer viser hvilke regler og satser som slo inn i praksis. [Bidra med en fak
     NVE-modellen i kode og dokumentasjon, fordi det er navnet bransjen bruker,
     men navnet er upresist.
 
-[^antall]: `DSO_LIST` i `dso.py` har 76 oppføringer. Én er `Egendefinert` for
-    dem som vil legge inn tall manuelt, og én er den utfasede
-    Area Nett-samleoppføringen, som står med `supported: False` og bare finnes
-    for å gi eksisterende brukere et repair-varsel. Igjen står 74 valgbare
-    oppføringer, og det er dem tallene i dette dokumentet teller. De dekker 72
-    nettselskap, siden Area Nett har tre prisområder med hver sin tariff.
-    Fri-nettleie har 74 tarifffiler, hvorav 73 har en aktiv husholdningstariff
-    (den fjerde Area-filen dekker bare fritidsbolig), lest 29. juli 2026.
-    Tallene om `DSO_LIST` holdes i takt av `tests/test_dokumenttall.py`; resten
-    av tallene i dette dokumentet er lest ut av fri-nettleie samme dag, eller
-    fra nettselskapets egen side der det står i teksten.
+[^antall]: I `DSO_LIST` i `dso.py` kan samme nettselskap ha egne tariffer for ulike
+    prisområder. Eksemplene utelater `Egendefinert` og utfasede oppføringer.
+    Opplysninger fra fri-nettleie er hentet 29. juli 2026 der annet ikke er oppgitt.
 
 [^husholdning]: Regnet med satsene i `dso.py`: `600 × dagsats + 400 × nattsats`
     inkl. forbruksavgift, Enova og mva for selskapets avgiftssone, pluss
     fastleddet for 5,0 kW. Juli er valgt fordi det skiller sesongselskapene fra de
-    andre. Tre oppføringer er utelatt fordi de ikke har en kW-trinntabell i det
-    hele tatt (Alut, Netera, Fjellnett), så N = 71. Billigst er Stram med
-    512,40 kr og dyrest Kystnett med 1167,30 kr, begge i Nord-Norge uten mva. 65 av
-    de 71 summene er unike; tre par deler sum. Tallene bruker katalogsatsene
+    andre. Alut, Netera og Fjellnett er utelatt fordi de mangler kW-trinn.
+    Stram og Kystnett ligger begge i Nord-Norge uten mva. Tallene bruker katalogsatsene
     kontrollert 27. oktober 2026, med Føie og Romsdalsnett oppdatert 4. november
-    til tariffene fra 1. november, og juli som sesongvalg. Ingen av de to står i
-    tabellen, og tellingene og ytterpunktene over er de samme etter oppdateringen.
+    til tariffene fra 1. november, og juli som sesongvalg. Ingen av dem står i tabellen.
 
 [^andel]: Energileddets andel av nettleien i samme regnestykke: Modalen Kraftlag
     73,9 %, Havnett 59,7 %, Elvia 49,0 %, BKK 47,1 %, Stram 35,6 %, Vang
@@ -151,7 +138,7 @@ Fakturaer viser hvilke regler og satser som slo inn i praksis. [Bidra med en fak
     delt på 14,4 er 5,1.
 
 [^metoder]: Fri-nettleies navn brukes i `fastledd_metode`:
-    `TRE_DØGNMAX_MND` (69 av de 74, og `Egendefinert` bruker den også),
+    `TRE_DØGNMAX_MND` (også for `Egendefinert`),
     `OV_TREFASE` (Alut, Netera), `FEM_VEKTET_ÅR` (Fjellnett), `MND_MAX`
     (Sør Aurdal Energi) og `UKJENT` (Tinfos, som ikke publiserer metoden sin,
     og der fri-nettleie har en åpen forespørsel til selskapet). De kjente
@@ -251,9 +238,8 @@ Fakturaer viser hvilke regler og satser som slo inn i praksis. [Bidra med en fak
 
 [^soner]: Mva-fritaket følger av merverdiavgiftsloven § 6-6 og gjelder Nordland,
     Troms og Finnmark. Tiltakssonen har i tillegg fritak for forbruksavgift.
-    Enova-avgiften på 1,00 øre gjelder overalt, også der alt annet er fritatt. Av
-    de 74 oppføringene ligger 56 i standardsonen, 11 i Nord-Norge og 7 i
-    tiltakssonen. Sonen flytter mer enn nettleien: strømstøtte-terskelen er 96,25
+    Enova-avgiften på 1,00 øre gjelder overalt, også der alt annet er fritatt.
+    Sonen flytter mer enn nettleien: strømstøtte-terskelen er 96,25
     øre inkl. mva i sør og 77 øre der det ikke er mva, og Norgespris er 50 øre mot
     40. NO3-bommen står i
     [incident 003](incidents/003-no3-mva-feilklassifisering.md).

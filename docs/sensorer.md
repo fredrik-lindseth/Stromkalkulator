@@ -1,16 +1,5 @@
 # Sensorer
 
-6 devices og 55 entiteter: 50 sensorer, 4 binærsensorer og 1 knapp. 32 av sensorene er på som standard.
-
-| Device           | Aktive | Totalt |
-| ---------------- | ------ | ------ |
-| Nettleie         | 10     | 18     |
-| Strømstøtte      | 5      | 6      |
-| Norgespris       | 3      | 3      |
-| Månedlig forbruk | 8      | 12     |
-| Forrige måned    | 6      | 6      |
-| Eksport          | 0      | 5      |
-
 Sensorer merket _(valgfri)_ er deaktivert som standard. Du kan slå dem på i enhetens entitetsliste.
 
 [Energy Dashboard](#energy-dashboard) · [Fakturakontroll](fakturaer/verifiser-din-faktura.md) · [Eksempler](dashboard-eksempler.md) · [English](sensors.en.md)
@@ -64,7 +53,7 @@ Toppforbruk #1-3 har attributtene `dato` (YYYY-MM-DD) og `time` (0-23).
 
 **Margin til neste trinn** måles fra det grunnlaget nettselskapet bruker, vanligvis snittet av månedens tre høyeste døgnmakser. Marginen sier ingenting om hvor mye mer inneværende time tåler. Attributtene `naavarende_trinn_pris` og `neste_trinn_pris` følger begge dagens tariff, også når månedens fastledd bygger på flere tariffer.
 
-Kapasitetstrinn bærer `fastledd_metode` (nettselskapets modell) og `fastledd_grunnlag_kw` (kW-verdien den modellen faktisk slår opp med). For de 69 oppføringene som bruker NVE-modellen er `fastledd_grunnlag_kw` det samme som `gjennomsnitt_kw`. To attributter dukker opp bare når de gjelder:
+Kapasitetstrinn bærer `fastledd_metode` (nettselskapets modell) og `fastledd_grunnlag_kw` (kW-verdien den modellen faktisk slår opp med). Med NVE-modellen er `fastledd_grunnlag_kw` det samme som `gjennomsnitt_kw`. To attributter dukker opp bare når de gjelder:
 
 | Attributt                   | Når                                                         |
 | --------------------------- | ----------------------------------------------------------- |

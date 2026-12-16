@@ -12,7 +12,7 @@ Ved eksport viser integrasjonen spotverdien av strømmen. Nettselskapets tariff 
 
 ## Egendefinert nettselskap
 
-Nettselskapslisten har 74 oppføringer med satser, som dekker 72 norske nettselskap. Velg **Egendefinert** for å bruke egen prisliste. [Slik oppgir du satsene.](begrensninger.md#egendefinert-nettselskap)
+Finner du ikke nettselskapet ditt i listen, velg **Egendefinert** og legg inn satsene selv. [Slik oppgir du satsene.](begrensninger.md#egendefinert-nettselskap)
 
 ## Oppdatere priser (PR)
 

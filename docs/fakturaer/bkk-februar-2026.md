@@ -77,7 +77,7 @@ Under denne verifiseringen ble en feil i reverse-beregningen av `eks_avgifter_mv
 
 ## Tester
 
-17 tester verifiserer alle fakturalinjer: `tests/test_faktura_februar_2026.py`
+Testene i `tests/test_faktura_februar_2026.py` verifiserer alle fakturalinjene.
 
 > Note: konsolidert inn i `tests/test_faktura_bkk.py` (fixture `FAKTURA_FEBRUAR_2026`). Historisk referanse over, ikke omskrevet.
 

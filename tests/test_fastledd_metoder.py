@@ -1,8 +1,7 @@
 """Tester for fastledd-metoder som ikke er snitt av tre døgnmakser.
 
-NVE-modellen (`TRE_DØGNMAX_MND`) dekker 69 av de 74 valgbare oppføringene. Fem
-gjør noe annet, og for dem var beregningen vår feil uansett hvor riktige
-trinnprisene var. Se [incident 006](../docs/incidents/006-kapasitetstrinn-uten-kilde.md)
+For nettselskap med andre metoder enn NVE-modellen (`TRE_DØGNMAX_MND`)
+var beregningen vår feil uansett hvor riktige trinnprisene var. Se [incident 006](../docs/incidents/006-kapasitetstrinn-uten-kilde.md)
 og [fastleddbegrensningene](../docs/begrensninger.md#ulike-fastleddmodeller).
 
 Metodenavnene er fri-nettleies, slik at drift-vakten kan sammenligne dem direkte.
@@ -80,7 +79,7 @@ class TestFastleddMetodeIDsoData:
             assert metode in FASTLEDD_METODER, f"{dso_id}: ukjent fastledd-metode {metode!r}"
 
     def test_default_er_nve_modellen(self):
-        """69 oppføringer skal oppføre seg helt som før, uten å nevne metoden."""
+        """Uten eksplisitt metode skal NVE-modellen brukes."""
         assert hent_fastledd_metode(DSO_LIST["bkk"]) == FASTLEDD_TRE_DOGNMAX_MND
         assert "fastledd_metode" not in DSO_LIST["bkk"]
 

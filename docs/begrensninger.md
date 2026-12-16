@@ -4,7 +4,7 @@ Strømkalkulator er laget for husholdninger med egen strømmåler. Næring, fjer
 
 ## Fakturadekning
 
-BKK (NO5), verifisert mot 13 fakturaer, er foreløpig eneste nettselskap med fakturadekning. Nord-Norge, tiltakssonen, negative spotpriser og forbruk over Norgespris-taket har testdekning uten bekreftelse fra fakturaene i arkivet. Se [målegrunnlag og avvik per måned](fakturaer/referanse.md) og [bidra med en faktura](fakturaer/bidra-med-faktura.md).
+BKK (NO5) er verifisert mot fakturaer. Nord-Norge, tiltakssonen, negative spotpriser og forbruk over Norgespris-taket har testdekning uten bekreftelse fra fakturaene i arkivet. Se [målegrunnlag og avvik per måned](fakturaer/referanse.md) og [bidra med en faktura](fakturaer/bidra-med-faktura.md).
 
 ## Forbruk ved lang nedetid
 
@@ -24,7 +24,7 @@ En justering i inneværende måned vises i Energy Dashboard når den registreres
 
 ## Ulike fastleddmodeller
 
-69 av de 74 valgbare oppføringene i `dso.py` bruker den vanligste modellen, snittet av tre døgnmaks. Se [metodene per nettselskap](beregninger.md#nettselskap-med-en-annen-metode).
+De fleste nettselskapene bruker snittet av de tre høyeste døgnmaksene i måneden. Se [metodene per nettselskap](beregninger.md#nettselskap-med-en-annen-metode).
 
 - Hos **Alut** og **Netera** må du velge riktig hovedsikring. Fastleddet er **Ukjent** inntil du velger.
 - Hos **Fjellnett** bygges grunnlaget opp over tolv måneder. Integrasjonen runder beløpet til hele kroner.

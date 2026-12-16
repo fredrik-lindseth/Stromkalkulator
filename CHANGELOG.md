@@ -18,28 +18,30 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - **Datakvalitet** viser hvor mye av forbruket som er beregnet fra effektmålinger når målegrunnlaget er kjent. Endrer du mva.-valget for spotpris, får du et forbehold ved berørte beløp.
 - Velg **Vis prisledd** under **Pris nå med nettleie** for å se strømpris, energiledd og avgifter per kWh. Fastleddet vises separat.
 - **Datakvalitet** viser hvor mange timer som har måledata og hvor mange kWh som mangler spotpris, også for tidligere måneder med lagret historikk.
-- Har du flere anlegg, velger du anlegg øverst i [Strøm-panelet](README.md#bruk). Panelet krever lesetilgang til alle entiteter. Påslag og abonnement hos strømleverandøren kommer i tillegg til beløpene som vises.
+- Har du flere anlegg, velger du anlegg øverst i [Strøm-panelet](README.md#bruk). Eksisterende dashbord beholdes. Panelet krever lesetilgang til alle entiteter. Påslag og abonnement hos strømleverandøren kommer i tillegg til beløpene som vises.
 - Hvis panelet bruker siste kjente spotpris, ser du hvor gammel den er. Panelet varsler om hull i prishistorikken først når timen er avsluttet.
+- Små prishull vises under **Datakvalitet** og ved berørte beløp uten eget varsel. Grensen er høyst 0,5 % av månedens forbruk og høyst 5 kWh.
 - Mangler det spotpriser, viser panelet Norgespris-kompensasjonen som et foreløpig delbeløp eller «Ukjent». Byttet du til Norgespris midt i måneden, skjules kompensasjonen for den måneden fordi eldre summer kan inneholde timer før avtalestart.
 - Sensoren **Norgespris besparelse** viser forbruk uten pris og med delvis prisdekning i attributtene `kwh_uten_pris` og `kwh_delvis_pris`. [Se eksempler på kort til eget dashbord](docs/dashboard-eksempler.md#strøm-i-hverdagen).
 
 ### Endret
 
-- Med målinger hvert minutt skrev Strømkalkulator 94 % mindre til disk i testen med to anlegg. <!--kort-->
+- Strømkalkulator skriver mindre til disk, særlig når måleren oppdateres ofte. <!--kort-->
 - Avsluttede døgn lagres i et eget timearkiv. Målerstand og priser lagres like ofte som før. Ved manuell [sikkerhetskopiering og gjenoppretting](docs/development.md#sikkerhetskopi-og-gjenoppretting-av-ett-anlegg) må hovedfil og arkivfiler høre sammen.
 - [Satsene ved årsskiftet](docs/aarsskifte.md#hva-brukeren-ser) er delvis på plass. Denne versjonen mangler Norgespris og strømstøtteterskel for 2027. Fra nyttår vises berørte Norgespris-beløp som ukjente, og strømstøtte beregnes med sist kjente terskel.
 - [Forbruksavgiften](docs/aarsskifte.md#nasjonale-avgifter-fra-1-januar-2027) går fra 7,13 til 7,32 øre/kWh før mva. fra 1. januar 2027 der avgiften gjelder.
-- Nye nettleiesatser for 12 nettselskaper fra 1. januar 2027 og for Everket fra 1. november 2026. <!--kort-->
+- Flere nettselskaper får nye nettleiesatser fra 1. januar 2027. For Everket gjelder nye satser fra 1. november 2026. <!--kort-->
 - Januarendringene gjelder Area Nett, Arva, Elvia, Etna Nett, Glitre Nett, KE Nett, Lnett, Nettselskapet, Noranett Hadsel, Norgesnett (Glitre Nett), Rakkestad Energi og Straumnett.
 
 ### Fikset
 
 - Ved oppgradering fra eldre oppsett kontrollerer Strømkalkulator at målerhistorikken er lagret på det nye stedet før den gamle filen fjernes.
+- Ved omstart husker Strømkalkulator den første målerstanden, tidspunktet for siste avlesning selv om telleren sto stille, og et mulig tellerfall som venter på neste avlesning.
 - Hvis energimåleren er forsinket når Home Assistant starter på nytt, beholder Strømkalkulator opptil ett døgn med innleste priser før den pågående timen.
 - Hvis spotprisen korrigeres i løpet av et kvarter, blir den nye prisen nå lagret med én gang.
 - En delvis bokført time ved siste målerstand beholdes også med prisene sine. Ved lengre utfall kan en omstart gi hull i [prisgrunnlaget](docs/input-sensorer.md).
 - Månedsanslaget kunne bli svært høyt rett etter midnatt den første i måneden. Nå beregnes anslaget med samme tidspunkt som kostnadene.
-- Registrerer du Norgespris i etterkant, regnes strømstøtte, kraftkostnad og kompensasjon om fra avtalestart for denne og forrige måned. Mangler timegrunnlaget for omregningen, vises berørte beløp som ukjente.
+- Registrerer du Norgespris i etterkant, regnes strømstøtte, kraftkostnad, besparelse og kompensasjon om fra avtalestart for denne og forrige måned. Mangler timegrunnlaget for omregningen, vises berørte beløp som ukjente.
 - Fakturakontrollen viser foreløpige beløp mens den venter på siste målerstand, selv om alle timene har måledata.
 - Ved månedsskiftet føres manglende priser og avvist forbruk på riktig måned selv om energimåleren ennå ikke har meldt ny stand.
 - [Kapasitetsvarselet](docs/sensorer.md#kapasitet) viser hva neste trinn koster ekstra per måned. Ved tariffbytte sammenlignes begge trinnene med dagens satser.
@@ -47,7 +49,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ### Verifisert
 
-- I [lagringstesten](docs/testing.md#ekte-home-assistant) med to anlegg og minuttmålinger skrev Strømkalkulator 55–61 MB per døgn mot 1 006–1 140 MB før. Testen omfattet tre døgn med minuttmålinger og 61 døgn uten nye målerstander. Kontrollsummene for alle 20 350 gjenleste tilstander stemte med tidligere lagring.
+- [Lagringstesten](docs/testing.md#ekte-home-assistant) bekreftet at målinger og beløp ble bevart både ved hyppige oppdateringer og lange målerutfall.
 - Hvis timearkivet mangler eller er skadet, beholder Strømkalkulator målerstanden og kjente nettleieposter. Berørte beløp vises som ukjente, og du får beskjed under **Reparasjoner**.
 
 ## [1.20.0]

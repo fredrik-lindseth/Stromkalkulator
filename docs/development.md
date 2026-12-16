@@ -20,6 +20,17 @@ Se [testguiden](testing.md#testmiljøer) for fulltesten, ekte Home Assistant og 
 
 Lagringen er isolert per `entry.entry_id`. `CONF_DSO` bruker fortsatt nøkkelen `"tso"` av hensyn til eldre oppsett. Se [avregningskontrakten](kontrakter/avregning.md) og [inputkontrakten](kontrakter/input-og-konfig.md) for tidsgrenser, målerbytte, priser og migrering.
 
+### Sikkerhetskopi og gjenoppretting av ett anlegg
+
+Bruk en full sikkerhetskopi fra Home Assistant. Ved manuell kopiering må Home Assistant være stoppet. Ta vare på hele settet i `.storage` for samme `entry_id` fra samme tidspunkt.
+
+- `stromkalkulator_<entry_id>` er hovedfilen.
+- `stromkalkulator_<entry_id>_avtale_a` og `stromkalkulator_<entry_id>_avtale_b` er de to arkivplassene. Ta med begge hvis de finnes. Nye anlegg kan mangle én eller begge.
+
+Ta en kopi av nåværende data før gjenoppretting. Gjenopprett hele settet sammen med tilhørende konfigurasjon. Hovedfilen velger riktig arkiv. Ved tilbakeføring til en eldre integrasjon brukes sikkerhetskopien fra før oppgraderingen. Målinger etter sikkerhetskopien følger ikke med ved tilbakeføring.
+
+Når et anlegg fjernes fra Home Assistant, blir lagringsfilene liggende. Hvis historikken også skal slettes, kontroller anleggets `entry_id` før fjerning, stopp Home Assistant og fjern bare filene i dette settet. Flere anlegg kan ha samme nettselskap.
+
 ## Prøv en lokal versjon
 
 Bruk [Docker-laben](../tests_e2e/README.md) for egne testdata og oppgradering. For å prøve arbeidstreet på en eksisterende testinstans kan du speile komponentkatalogen og starte Home Assistant på nytt.

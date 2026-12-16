@@ -184,7 +184,8 @@ def prisrutestart(tidspunkt: datetime, opplosning_minutter: int = PRISRUTE_MINUT
 
 def lokal_maned(start_utc: datetime) -> str:
     """Fakturamåneden intervallet hører til, `YYYY-MM` i Europe/Oslo (A1, C3)."""
-    return f"{krev_aware(start_utc, 'intervallstart').astimezone(OSLO):%Y-%m}"
+    lokalt = krev_aware(start_utc, "intervallstart").astimezone(OSLO)
+    return f"{lokalt.year:04d}-{lokalt.month:02d}"
 
 
 def lokal_dato(start_utc: datetime) -> str:

@@ -322,6 +322,8 @@ class Avtalegrunnlag:
         self.poster: dict[datetime, Kraftpost] = {}
         self._timer: list[tuple[float | None, ...] | None] = []
         self._avvik: dict[str, tuple[int, float | None, float | None]] = {}
+        self._arkiverte = 0
+        self._rettelser: set[int] = set()
 
     def stemmer_med_eldre_belop(
         self, stotte: float, komp: float | None, diff: float | None, *, kraft: float | None, fastpris: float
@@ -359,7 +361,7 @@ class Avtalegrunnlag:
             self._timer.extend([None] * (nr + 1 - len(self._timer)))
         self.poster[post.start] = post
         kr = post.bokfort
-        self._timer[nr] = (
+        rad = (
             post.kwh,
             post.spot,
             kr.strom_kr,
@@ -368,6 +370,9 @@ class Avtalegrunnlag:
             kr.norgespris_differanse_kr,
             kr.kwh_uten_norgespris_sats,
         )
+        if nr < self._arkiverte and self._timer[nr] != rad:
+            self._rettelser.add(nr)
+        self._timer[nr] = rad
         if indeks or post.observert_til or post.observert_fra:
             self._avvik[str(nr)] = (
                 indeks,
@@ -377,14 +382,32 @@ class Avtalegrunnlag:
         else:
             self._avvik.pop(str(nr), None)
 
-    def til_lagring(self) -> dict[str, object]:
-        return {
+    def koble_arkiv(self, antall: int, rettelser: set[int]) -> bool:
+        """Koble bare hvis alle de arkiverte timene ble lest inn."""
+        if antall > len(self._timer):
+            return False
+        self._arkiverte = antall
+        self._rettelser = rettelser
+        return True
+
+    def bekreft_arkiv(self, rader: list) -> None:
+        """Ta vare på observasjoner som kom mens arkivbyttet ventet på disk."""
+        self._arkiverte = len(rader)
+        self._rettelser = {nr for nr, rad in enumerate(rader) if self._timer[nr] != rad}
+
+    def til_lagring(self, *, delt: bool = False) -> dict[str, object]:
+        data: dict[str, object] = {
             "start": self.start.isoformat() if self.start else None,
             "ukjent": self.ukjent,
             "satser": list(self._satser),
-            "timer": self._timer.copy(),
             "avvik": self._avvik.copy(),
         }
+        if delt and self._arkiverte:
+            data["dagstimer"] = self._timer[self._arkiverte :]
+            data["rettelser"] = {str(nr): self._timer[nr] for nr in self._rettelser}
+        else:
+            data["timer"] = self._timer.copy()
+        return data
 
     @classmethod
     def fra_lagring(cls, raw: object, maned: str) -> Avtalegrunnlag:

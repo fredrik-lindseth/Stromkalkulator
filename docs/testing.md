@@ -19,6 +19,10 @@ Kjør begge HA-målene ved endringer i setup, config-flow, entiteter, migrering 
 
 `tests_ha/` dekker registrering og oppsett, config-flow, entiteter, migrering, reparasjoner og lagring med ekte HA. Stubmiljøet i `tests/` må holdes separat. Ved feil i minimumsmålet må kompatibiliteten rettes eller minimumsversjonen endres med begrunnelse i `hacs.json` og CHANGELOG.
 
+Kjør `just test-ha target=current -k arkivbytte` og gjenta med `target=minimum` for å teste timearkivet med ekte filer. Separate prosesser avbrytes før og etter skriving av arkiv og hovedfil. Testene dekker også feil under lagring, gjenoppretting og ordnet stopp. Fysisk strømbrudd krever en egen kontroll på testutstyr.
+
+Etter at HA-miljøet er installert, måler `.venv-ha-current/bin/python -m tests_ha._storebelastning` skrivevolum for to anlegg i midlertidige mapper. Velg eventuelt én periode med `-k august`, `-k januar` eller `-k februar`. Hele forsøket skriver flere GB. Sammenlign antall hovedlagringer og kontrollsummene for gjenleste data før du sammenligner byte og tidsbruk. Summen av filstørrelser viser hvor mye integrasjonen skriver, men sier ikke hvor mye lagringsmediet slites.
+
 ## Testbevis fra fakturaavstemmingen
 
 `just test-evidence` kjører hele unit-suiten og skriver JSON, JUnit og logg til `dist/domain-evidence/`. Fakturainventaret krever at hver obligatoriske test er kjørt, bestått og har numeriske resultater. CI laster opp rapporten som `domain-evidence-<SHA>`.

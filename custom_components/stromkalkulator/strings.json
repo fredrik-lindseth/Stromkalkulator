@@ -442,6 +442,14 @@
       "title": "Strømkalkulator kan ikke regne på {input}",
       "description": "Enheten hver sensor rapporterer nå, og som kalkulatoren ikke kan regne om:\n\n{detaljer}\n\nSå lenge en sensor står slik kommer det ingen tall fra den, og det som er avhengig av den står stille. Sjekk integrasjonen som eier sensoren, eller velg en annen i Innstillinger > Enheter og tjenester > Strømkalkulator > Konfigurer."
     },
+    "timearkiv_skadet": {
+      "title": "Timearkivet kunne ikke leses for {anlegg}",
+      "description": "En del av avtalehistorikken mangler eller er skadet. Berørte beløp vises som ukjente. Ta vare på nåværende data. Gjenopprett hovedfilen og arkivet fra samme sikkerhetskopi hvis du vil hente tilbake historikken."
+    },
+    "timearkiv_skrivefeil": {
+      "title": "Kunne ikke lagre historikken for {anlegg}",
+      "description": "Sjekk ledig plass og skrivetilgang til Home Assistant. Behold eksisterende filer. Strømkalkulator prøver igjen ved neste lagring."
+    },
     "prisenhet_ubekreftet": {
       "title": "Bekreft enheten på prissensoren",
       "fix_flow": {

@@ -44,7 +44,7 @@ def _make_entry(**kwargs):
 def lagring(coord_module):
     lagret = {}
 
-    def store(_hass, _version, key):
+    def store(_hass, _version, key, **kwargs):
         async def last():
             return lagret.get(key)
 

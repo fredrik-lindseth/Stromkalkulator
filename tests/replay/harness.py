@@ -247,7 +247,7 @@ class Replay:
         self._loop = asyncio.new_event_loop()
         self._dt = FalskDtUtil(naa)
         self.coord_module.dt_util = self._dt
-        self.coord_module.Store = lambda hass, versjon, key: FalskStore(self.disk, key)
+        self.coord_module.Store = lambda hass, versjon, key, **kwargs: FalskStore(self.disk, key)
         self.hass = MagicMock()
         self.hass.states.get = self._state
         self._bygg()

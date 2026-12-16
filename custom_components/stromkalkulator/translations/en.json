@@ -442,6 +442,14 @@
       "title": "Strømkalkulator cannot compute from {input}",
       "description": "The unit each sensor now reports, which the calculator cannot convert:\n\n{detaljer}\n\nWhile a sensor stays that way it delivers no numbers, and everything that depends on it stands still. Check the integration that owns the sensor, or pick another one under Settings > Devices and services > Strømkalkulator > Configure."
     },
+    "timearkiv_skadet": {
+      "title": "Cannot read the hourly archive for {anlegg}",
+      "description": "Part of the contract history is missing or damaged. Affected amounts are unknown. Keep a copy of your current data. To recover the history, restore the main file and archive from the same backup."
+    },
+    "timearkiv_skrivefeil": {
+      "title": "Cannot save the history for {anlegg}",
+      "description": "Check available space and write permissions in Home Assistant. Keep the existing files. Strømkalkulator will retry on the next save."
+    },
     "prisenhet_ubekreftet": {
       "title": "Confirm the unit on the price sensor",
       "fix_flow": {

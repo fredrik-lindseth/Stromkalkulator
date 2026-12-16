@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 from collections.abc import Mapping
@@ -10,6 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any, cast
 
+from homeassistant.core import CoreState
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -157,6 +159,7 @@ from .norgespris_etterberegning import (
 )
 from .spotpris_mva import SpotprisMva
 from .tariff import Tariffoppslag
+from .timearkiv import Timearkiv
 from .visningspris import Visningspris, beregn_visningspris
 
 if TYPE_CHECKING:
@@ -867,6 +870,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Persistent storage - keyed by entry_id for multi-instance isolation
         self._store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
         self._store_loaded = False
+        self._lagringslaas = asyncio.Lock()
+        self._timearkiv = Timearkiv(entry.entry_id, self._arkivfil)
+        self._arkivvarsel: str | None = None
 
     def _ny_bok(self, raa: Any = None) -> Avregningsbok:
         """Bygg boken, eventuelt fra en lagret Store-fil (kontrakt D).
@@ -1396,6 +1402,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _korriger_avtaler(self, naa: datetime) -> bool:
         endret = self._korriger_januar(naa)
         for maned, grunnlag in self._avtalegrunnlag.items():
+            if maned in self._timearkiv.skadet:
+                grunnlag.ukjent = True
+                continue
             aktiv = maned == self._current_month
             total = self._monthly_consumption.total if aktiv else self._previous_month_consumption.total
             januararkiv = self._januargrunnlag if maned == januar(naa) else None
@@ -1416,6 +1425,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         maned = januar(naa)
         if maned is None:
             self._januargrunnlag.poster.clear()
+            return False
+        if maned in self._timearkiv.skadet:
             return False
         arkivert = maned == self._arkivert_forrige_maaned(naa)
         if not arkivert and maned != self._current_month:
@@ -3473,8 +3484,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._spotpris_mva = SpotprisMva.fra_lagring(
             data.get("spotpris_mva") if data else None, _aware(dt_util.now())
         )
+        samlet = await self._timearkiv.les(data) if data else {}
         self._januargrunnlag = Januargrunnlag.fra_lagring(
-            data.get("norgespris_januargrunnlag") if data else None, _aware(dt_util.now())
+            samlet.get("norgespris_januargrunnlag"), _aware(dt_util.now())
         )
 
         if data:
@@ -3728,7 +3740,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Bare lagrede beløp trenger kontroll mot tidligere avtale.
         if data:
-            self._les_avtalegrunnlag(data)
+            self._les_avtalegrunnlag(samlet)
+            self._timearkiv.koble(self._avtalegrunnlag, data)
+            self._oppdater_arkivvarsel()
             # Et usikkert månedsbeløp smitter bare over på det lagrede
             # døgnet. Nytt døgn starter med egne, kjente bidrag.
             self._daily_avtale_ukjent = self._grunnlag_for(self._current_month).ukjent and (
@@ -4016,8 +4030,42 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await super().async_shutdown()
         await self.async_lagre()
 
+    def _arkivfil(self, plass: str) -> Store[dict[str, Any]]:
+        """En uavhengig leser unngår ventende data fra skriverens minne."""
+        nokkel = f"{DOMAIN}_{self.entry.entry_id}"
+        if not plass:
+            return Store(self.hass, 1, nokkel)
+        return Store(self.hass, 1, f"{nokkel}_avtale_{plass}", atomic_writes=True)
+
+    def _oppdater_arkivvarsel(self) -> None:
+        grunn = (
+            "timearkiv_skadet"
+            if self._timearkiv.skadet
+            else ("timearkiv_skrivefeil" if self._timearkiv.skrivefeil else "")
+        )
+        if grunn == self._arkivvarsel:
+            return
+        issue_id = f"timearkiv_{self.entry.entry_id}"
+        if grunn:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key=grunn,
+                translation_placeholders={"anlegg": self.entry.title},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        self._arkivvarsel = grunn
+
     async def _save_stored_data(self) -> None:
-        """Save data to disk."""
+        """Poll, stopp og unload skriver i samme rekkefølge."""
+        async with self._lagringslaas:
+            await self._skriv_lagringsdata()
+
+    async def _skriv_lagringsdata(self) -> None:
         eksportsum, forrige_eksportsum = self._eksportsummer()
         data: dict[str, Any] = {
             # Boken skriver `skjema_versjon` selv, og den er én teller for hele
@@ -4081,7 +4129,6 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "monthly_stromstotte": self._monthly_stromstotte,
             "monthly_uten_norgespris_sats": self._monthly_uten_norgespris_sats,
             "previous_month_uten_norgespris_sats": self._previous_month_uten_norgespris_sats,
-            "avtalegrunnlag": {m: g.til_lagring() for m, g in self._avtalegrunnlag.items()},
             "norgespris_januargrunnlag": self._januargrunnlag.til_lagring(_aware(dt_util.now())),
             "monthly_energiledd_dag": self._monthly_energiledd_dag,
             "monthly_energiledd_natt": self._monthly_energiledd_natt,
@@ -4097,10 +4144,13 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "last_energy_increase": _iso_utc(self._last_energy_increase),
         }
         try:
-            await self._store.async_save(data)
+            await self._timearkiv.lagre(
+                self._store, data, self._avtalegrunnlag.copy(), stopper=self.hass.state is CoreState.stopping
+            )
         except OSError:
+            self._timearkiv.skrivefeil = True
             _LOGGER.warning("Failed to save storage data (disk full?)")
-            return
+        self._oppdater_arkivvarsel()
         if _LOGGER.isEnabledFor(logging.DEBUG):
             # Redigeringen går gjennom hele filen, og filen er ikke liten.
             # Den skal bare koste noe når noen faktisk leser loggen.

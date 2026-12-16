@@ -266,7 +266,7 @@ def coord_module():
         tidspunkt if tidspunkt.tzinfo is None else tidspunkt.astimezone(ZoneInfo("Europe/Oslo"))
     )
 
-    def make_store(hass, version, key):
+    def make_store(hass, version, key, **kwargs):
         store = MagicMock()
         store.async_load = AsyncMock(return_value=None)
         store.async_save = AsyncMock()

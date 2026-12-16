@@ -665,6 +665,27 @@ Store-filen, mens `Store(hass, 1, ...)` blir stående. Se
 eies der, og gjelder hele filen, ikke bare baselinen. Det er én teller for hele
 filen: baseline bruker versjon 2, og avregningsboken bruker versjon 3.
 
+**Timearkiv for avtalegrunnlaget.** Hovedfilen beholder målerstand, åpne
+intervaller, prisprøver, summer, satser, avvik og dagens timeposter. Ved første
+lagring på ny lokal dato flyttes endrede timeposter fra avsluttede døgn til
+et eget arkiv. Indeksene regnes i timer fra månedens start i UTC. Begge
+kl. 02 ved overgang til vintertid har hver sin plass. En rettelse i hovedfilen
+erstatter posten med samme indeks. Januargrunnlaget for satsendringer beholder
+egne poster med prisprøver og målekvalitet. Avsluttede januartimer følger
+samme arkivbytte, også når januar er forrige måned.
+
+En eldre fil med `timer` leses samlet. Etter deling inneholder måneden
+`dagstimer` og `rettelser`. Referansen `timearkiv` i hovedfilen bestemmer
+hvilken arkivplass som gjelder. Integrasjonen skriver først til den ledige
+plassen med synkronisering og leser tilbake filen før referansen byttes.
+Den kontrollerer eierskap, formatversjon, antall timer og SHA-256 ved
+innlesing. Før en plass kan brukes om igjen må hovedfilen på disk bekrefte
+byttet. Ved stopp eller mislykket arkivskriving beholder hovedfilen
+endringene sammen med den gamle referansen eller hele timehistorikken.
+Mangler arkivet eller er det skadet, beholdes målerstand og kjent nettleie.
+Berørte avtaleavhengige beløp blir ukjente og Home Assistant viser et varsel
+under Reparasjoner.
+
 **Fastledd-snapshotet.** `previous_month_fastledd_snapshot` fryser tariffen den
 lukkede måneden ble regnet med. Toppnivået har samme form som før, med
 tariffen ved månedens slutt, så en eldre utgave kan lese det. Den additive

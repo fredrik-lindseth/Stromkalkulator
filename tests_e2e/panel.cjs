@@ -91,11 +91,13 @@ async function checkPanel(browser, port, width, colorScheme) {
         lukket_uten_pris: 0.833, lukket_delvis_pris: 2.182,
       };
       return [true, false].map((spot_price_valid) => {
-        host.sites = [{ ...d, spot_price_valid }];
+        host.sites = [{ ...d, title: `Strømkalkulator (${d.dso})`, spot_price_valid }];
         host.render();
         return [
           main.querySelector('nav a[href="#datakvalitet"]').getAttribute("aria-label"),
           Boolean(main.querySelector(".warning-link")),
+          main.querySelector("header select") === null,
+          main.querySelector("header h1").textContent,
         ];
       });
     } finally {
@@ -103,7 +105,7 @@ async function checkPanel(browser, port, width, colorScheme) {
       host.render();
     }
   });
-  assert.deepEqual(gap, [["Datakvalitet", false], ["Datakvalitet (1)", true]]);
+  assert.deepEqual(gap, [["Datakvalitet", false, true, "Strøm"], ["Datakvalitet (1)", true, true, "Strøm"]]);
   const parts = panel.locator("#price-parts");
   const price = panel.getByRole("button", { name: /Pris nå/ });
   await price.click();

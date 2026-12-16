@@ -273,3 +273,20 @@ test("Små historiske prishull vises i Datakvalitet uten å skjule aktive feil",
   assert.match(panel.issues({ ...edge, monthly_consumption_total_kwh: 3000, lukket_delvis_pris: 3.01 })[0], /delvis/);
   assert.match(panel.issues({ ...edge, monthly_consumption_total_kwh: null })[0], /mangler spotpris/);
 });
+
+test("Ett anlegg trenger ingen velger, og nettselskapet vises på Nettleie", () => {
+  const home = { id: "123456", title: "Strømkalkulator (BKK)", dso: "BKK" };
+  assert.equal(panel.siteControl([home], home), "");
+  assert.match(panel.breakdown(home), /Nettleie fra BKK/);
+  const cabin = { ...home, title: "Hytte & naust" };
+  assert.equal(panel.siteControl([cabin], cabin), '<span class="site-name">Hytte &#38; naust</span>');
+});
+
+test("Like anlegg kan skilles fra hverandre også når ett er utilgjengelig", () => {
+  const home = { id: "123456", title: "Strømkalkulator (BKK)", dso: "BKK" };
+  const cabin = { ...home, id: "234567" };
+  const both = [home, cabin];
+  assert.match(panel.siteControl(both, cabin), /BKK \(…123456\).*selected.*BKK \(…234567\)/);
+  const selected = { id: cabin.id, name: panel.siteLabel(cabin, both) };
+  assert.match(panel.siteControl([home], undefined, selected), /BKK \(…234567\) \(utilgjengelig\).*BKK/);
+});

@@ -54,7 +54,8 @@ function breakdown(d, previous = false) {
   const bar = gross
     ? rows.map(([, x], i) => `<i class="p${i}" style="width:${(100 * x) / gross}%"></i>`).join("")
     : "";
-  return `<ha-card class="box">${heading("receipt-text-outline", grossOnly ? "Nettleie før strømstøtte" : "Nettleie", previous ? esc(d.previous_month_name) : "Hittil i måneden")}
+  const title = !previous && d.dso ? `Nettleie fra ${esc(d.dso)}` : "Nettleie";
+  return `<ha-card class="box">${heading("receipt-text-outline", grossOnly ? "Nettleie før strømstøtte" : title, previous ? esc(d.previous_month_name) : "Hittil i måneden")}
  ${amount(total)}${bar ? `<div class="bar" aria-hidden="true">${bar}</div>` : ""}
  ${support ? "<p>Beløpet er etter strømstøtte. Fargene viser fordelingen før fradraget.</p>" : ""}<div class="list">${rows.map(([s, x], i) => row(`<i class="dot p${i}"></i>${s}`, kr(x))).join("")}
  ${support ? row("Fradrag for strømstøtte", kr(-support)) : ""}</div>
@@ -458,7 +459,13 @@ const css = /* css */ `
     max-width: min(30%, 13em);
   }
   option { color: var(--primary-text-color); background: var(--card-background-color) }
-  header .sub { font-size: var(--small); margin-top: var(--s1) }
+  .site-name {
+    color: var(--muted);
+    max-width: min(50%, 16em);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   nav {
     position: relative;
     flex: 1;
@@ -653,7 +660,7 @@ const css = /* css */ `
     ha-tab:not(:defined) { padding: 0 var(--s1); flex-direction: column; gap: var(--s1) }
     [aria-current] ha-tab[narrow] { box-shadow: inset 0 -2px 0 var(--primary-color) }
     .peak { font-size: var(--small) }
-    #site { padding: var(--s2); max-width: 28% }
+    #site { padding: var(--s2); max-width: 55% }
     h1 { font-size: var(--ha-font-size-l, 16px) }
   }
   @container (max-width: 360px) {
@@ -781,7 +788,10 @@ function coverageMessage(d) {
     const percent = 100 * (d.lukket_uten_pris + d.lukket_delvis_pris) / d.monthly_consumption_total_kwh;
     const share = percent < 0.01 ? "under 0,01" : fmt(percent);
     const hours = d.avsluttede_timer === 1 ? "Den første timen" : `Alle ${d.avsluttede_timer} avsluttede timer`;
-    return `${hours} denne måneden har forbruksdata. Det mangler én eller flere spotpriser for ${share} % av forbruket.`;
+    const effect = d.har_norgespris
+      ? "Det kan påvirke Norgespris-justeringen på fakturaen."
+      : "Det kan påvirke beregnet strømpris og eventuell strømstøtte.";
+    return `${hours} denne måneden har forbruksdata. Det mangler én eller flere spotpriser for ${share} % av forbruket. ${effect}`;
   }
   if (d.avsluttede_timer === 1) return "Vi har registrert forbruk for hele eller deler av den første timen i måneden.";
   return `Alle ${d.avsluttede_timer} avsluttede timer denne måneden har forbruksdata. En time kan være delvis målt.`;
@@ -857,6 +867,29 @@ function quality(d) {
     ${row("Grense for strømstøtte", rate(d.stromstotte_sats_kjent))}
     ${row("Norgespris", d.norgespris_sats_kjent ? "Bekreftet" : "Mangler")}</div></ha-card>
     ${archivedMonths(d)}</div>`;
+}
+function siteName(site) {
+  return site.dso && site.title === `Strømkalkulator (${site.dso})` ? site.dso : site.title;
+}
+function siteLabel(site, sites) {
+  const name = siteName(site);
+  return sites.some((s) => s !== site && siteName(s) === name)
+    ? `${name} (…${site.id.slice(-6)})`
+    : name;
+}
+function siteControl(sites, selected, lastLabel) {
+  if (!sites.length) return "";
+  if (selected && sites.length === 1) {
+    const name = siteName(selected);
+    return name === selected.dso ? "" : `<span class="site-name">${esc(name)}</span>`;
+  }
+  const missing = selected
+    ? ""
+    : `<option selected disabled value="${esc(lastLabel.id)}">${esc(lastLabel.name)} (utilgjengelig)</option>`;
+  const options = sites
+    .map((s) => `<option value="${esc(s.id)}" ${s === selected ? "selected" : ""}>${esc(siteLabel(s, sites))}</option>`)
+    .join("");
+  return `<select id="site" aria-label="Velg anlegg">${missing}${options}</select>`;
 }
 function retryButton() {
   const tag = customElements.get("ha-button") ? "ha-button" : "button";
@@ -963,24 +996,12 @@ class StromPanel extends HTMLElement {
     this.selected ??= sites[0]?.id;
     const d = sites.find((s) => s.id === this.selected);
     const unavailable = this.sites && this.selected && !d;
-    const label = (item) =>
-      sites.some((s) => s !== item && s.title === item.title)
-        ? `${item.title} (…${item.id.slice(-6)})`
-        : item.title;
-    if (d) this.siteLabel = label(d);
+    if (d) this.siteLabel = siteLabel(d, sites);
     this.lastHash = location.hash;
     const route = this.lastHash.slice(1);
     const page = Object.hasOwn(pages, route) ? route : "oversikt";
-    const options = sites
-      .map(
-        (item) =>
-          `<option value="${esc(item.id)}" ${d === item ? "selected" : ""}>${esc(label(item))}</option>`,
-      )
-      .join("");
-    const missing = unavailable
-      ? `<option selected disabled value="${esc(this.selected)}">${esc(this.siteLabel)} (utilgjengelig)</option>`
-      : "";
-    const toolbar = `<header><button id="menu" aria-label="Vis sidemeny">${icon("menu")}</button><div><h1>Strøm</h1>${d?.dso ? `<div class="sub">${esc(d.dso)} · ${d.har_norgespris ? "Norgespris" : d.stromstotte_tak > 0 ? "Strømstøtte" : "Spotpris"}</div>` : ""}</div>${sites.length ? `<select id="site" aria-label="Velg anlegg">${missing}${options}</select>` : ""}`;
+    const control = siteControl(sites, d, { id: this.selected, name: this.siteLabel });
+    const toolbar = `<header><button id="menu" aria-label="Vis sidemeny">${icon("menu")}</button><h1>Strøm</h1>${control}`;
     let navigation = "";
     let body;
     if (!d?.dso) {

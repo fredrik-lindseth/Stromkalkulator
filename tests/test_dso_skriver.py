@@ -1040,14 +1040,15 @@ class TestNyVersjon:
         ]
 
     def test_sesongperioder_og_desimaler_fra_prislisten(self):
-        res = _skriv(EKTE, _syntetisk_versjon("nettselskapet"))
+        forslag = _syntetisk_versjon("nettselskapet")
+        res = _skriv(EKTE, forslag)
         tillagt = _bare_tillegg_i(EKTE, res.tekst, "nettselskapet")
         assert '                "energiledd_perioder": [' in tillagt
-        # Trinnene som ikke er endret, beholder skrivemåten fra prislisten, som
-        # 512.50 med null til slutt. Teksten leses fra filen, så testen ikke
-        # har satsen skrevet inn.
+        # Uendrede trinn skal beholde skrivemåten fra tariffen forslaget bygger på,
+        # også når det er en datert versjon med en annen pris enn på toppnivået.
         katalog = skriver.Katalog.les(EKTE)
-        trinn = skriver.node_ved(katalog.oppforing("nettselskapet")[1], ("kapasitetstrinn", 2))
+        sti = (*forslag["tariff_sti"], "kapasitetstrinn", 2)
+        trinn = skriver.node_ved(katalog.oppforing("nettselskapet")[1], sti)
         assert trinn is not None
         assert f"                    {katalog.utsnitt(trinn)}," in tillagt
         # Kommentarene i den gamle tariffen beskriver den, ikke den nye.

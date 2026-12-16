@@ -97,28 +97,38 @@ jobs:
         with:
           enable-cache: true
 
-      # Scriptet henter tariff-YAML-filer live fra api.github.com og
-      # raw.githubusercontent.com (ingen auth), så det krever internett-
-      # tilgang. GitHub-hostede runnere har full internett-tilgang som
-      # standard, så dette er ikke et problem her - men scriptet ville
-      # feile på en self-hosted runner uten utgående nettverk.
+      # Vakten og satsforslagene leser samme commit uten kall til GitHub-API-et.
+      # Ved klonefeil skal vakten fortsatt melde en ufullstendig kontroll.
+      - name: Hent fri-nettleie
+        id: fri
+        continue-on-error: true
+        run: |
+          git clone --depth 1 --quiet https://github.com/kraftsystemet/fri-nettleie.git "$RUNNER_TEMP/fri-nettleie"
+          echo "sha=$(git -C "$RUNNER_TEMP/fri-nettleie" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Kjør sjekk mot fri-nettleie
         id: sjekk
         shell: bash
         env:
+          HENTING: ${{ steps.fri.outcome }}
           DSO_FILTER: ${{ inputs.dso }}
         run: |
-          ARGS=(--bare-avvik --json-ut resultat.json)
-          if [ -n "$DSO_FILTER" ]; then
-            ARGS+=(--dso "$DSO_FILTER")
+          if [ "$HENTING" = "success" ]; then
+            ARGS=(--mappe "$RUNNER_TEMP/fri-nettleie/tariffer" --bare-avvik --json-ut resultat.json)
+            if [ -n "$DSO_FILTER" ]; then
+              ARGS+=(--dso "$DSO_FILTER")
+            fi
+            set +e
+            uv run --frozen --python 3.13 --group unit python scripts/sjekk_mot_fri_nettleie.py "${ARGS[@]}" 2>&1 | tee avvik.txt
+            KODE="${PIPESTATUS[0]}"
+            set -e
+          else
+            echo "[!] Kunne ikke hente fri-nettleie. Se steget Hent fri-nettleie." | tee avvik.txt
+            KODE=2
           fi
-          set +e
-          uv run --frozen --python 3.13 --group unit python scripts/sjekk_mot_fri_nettleie.py "${ARGS[@]}" 2>&1 | tee avvik.txt
-          KODE="${PIPESTATUS[0]}"
-          set -e
           echo "kode=$KODE" >> "$GITHUB_OUTPUT"
 
-          # Et ugyldig filter gir exit 2 før resultat.json blir skrevet.
+          # Hentefeil og ugyldige filtre gir exit 2 uten resultat.json.
           if [ ! -f resultat.json ]; then
             echo '{"status":"ufullstendig","fullstendig":false,"avvik":[],"ufullstendig":[]}' > resultat.json
           fi
@@ -128,7 +138,7 @@ jobs:
             echo "fullstendig=$(jq -r '.fullstendig' resultat.json)"
           } >> "$GITHUB_OUTPUT"
 
-      # PR-delen er delt i to. Henting, forslag og forberedelse leser
+      # PR-delen er delt i to. Forslag og forberedelse leser
       # fri-nettleie og skriver dso.py, og har ikke tokenet. Publiseringen har
       # tokenet og kjører verken skriveren eller satsforslag, bare planen
       # forberedelsen har laget. PR-ene går mot main, så PR-delen kjører bare
@@ -136,19 +146,11 @@ jobs:
       #
       # PR-stegene har continue-on-error: feiler ett av dem, går issue-flyten
       # videre som om PR-delen sto stille, og jobben feiler til slutt.
-      - name: Hent fri-nettleie
-        id: fri
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        run: |
-          git clone --depth 1 --quiet https://github.com/kraftsystemet/fri-nettleie.git "$RUNNER_TEMP/fri-nettleie"
-          echo "sha=$(git -C "$RUNNER_TEMP/fri-nettleie" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
       # Filene er ekstern inndata: satsforslag.py kontrollerer dem før noe
       # blir et forslag.
       - name: Lag satsforslag
         id: forslag
-        if: steps.fri.outcome == 'success'
+        if: github.ref == 'refs/heads/main' && steps.fri.outcome == 'success'
         continue-on-error: true
         shell: bash
         env:

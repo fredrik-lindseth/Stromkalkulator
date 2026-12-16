@@ -1400,6 +1400,18 @@ class TestWorkflow:
             assert "token" not in tekst.lower() and "secrets." not in tekst, navn
         assert "--forbered" in steg["Forbered sats-PR-er"]["run"]
 
+    def test_vakten_og_satsforslagene_bruker_samme_klone(self, wf):
+        steg = self._steg(wf)
+        hent = steg["Hent fri-nettleie"]
+        sjekk = steg["Kjør sjekk mot fri-nettleie"]
+        forslag = steg["Lag satsforslag"]
+        assert list(steg).index("Hent fri-nettleie") < list(steg).index("Kjør sjekk mot fri-nettleie")
+        assert "if" not in hent and hent["continue-on-error"] is True
+        assert sjekk["env"]["HENTING"] == "${{ steps.fri.outcome }}"
+        for trinn in (sjekk, forslag):
+            assert '--mappe "$RUNNER_TEMP/fri-nettleie/tariffer"' in trinn["run"]
+        assert forslag["if"] == "github.ref == 'refs/heads/main' && steps.fri.outcome == 'success'"
+
     def test_ingen_upinnet_installasjon(self):
         tekst = WORKFLOW.read_text(encoding="utf-8")
         assert "pip install" not in tekst

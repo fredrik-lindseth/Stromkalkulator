@@ -42,6 +42,7 @@ Bruk:
     python scripts/sjekk_mot_fri_nettleie.py
     python scripts/sjekk_mot_fri_nettleie.py --dato 2026-07-01  # sesongprising
     python scripts/sjekk_mot_fri_nettleie.py --bare-avvik
+    python scripts/sjekk_mot_fri_nettleie.py --mappe fri-nettleie/tariffer
     python scripts/sjekk_mot_fri_nettleie.py --dso bkk,tensio_tn
     python scripts/sjekk_mot_fri_nettleie.py --json-ut resultat.json
 
@@ -351,6 +352,24 @@ def hent_yaml(slug: str) -> dict[str, Any] | None:
 def list_remote_dsoer() -> list[str]:
     items = gh_get_json(GITHUB_API)
     return sorted(i["name"].removesuffix(".yml") for i in items if i["name"].endswith(".yml"))
+
+
+def lokale_tariffer(mappe: Path) -> tuple[set[str], Callable[[str], dict[str, Any]]]:
+    """Les fra én lokal kopi av fri-nettleie uten å følge lenker ut av kopien."""
+    if mappe.is_symlink():
+        raise OSError(f"tariffmappen er en symbolsk lenke: {mappe}")
+    filer = {sti.stem: sti for sti in mappe.iterdir() if sti.suffix == ".yml" and not sti.is_symlink()}
+
+    def hent(slug: str) -> dict[str, Any]:
+        try:
+            data = yaml.safe_load(filer[slug].read_bytes())
+        except yaml.YAMLError as feil:
+            raise OSError(f"ugyldig YAML i {slug}.yml") from feil
+        if not isinstance(data, dict):
+            raise OSError(f"ugyldig tariff i {slug}.yml")
+        return data
+
+    return set(filer), hent
 
 
 def match_dso(var_id: str, remote_slugs: set[str]) -> str | None:
@@ -1417,10 +1436,14 @@ def anvend_unntak(resultater: list[Resultat], i_dag: date) -> UnntakStatus:
 
 
 def kontroller_alle(
-    remote_slugs: set[str], paa: date, filter_ids: set[str] | None, i_dag: date
+    remote_slugs: set[str],
+    paa: date,
+    filter_ids: set[str] | None,
+    i_dag: date,
+    hent: Callable[[str], dict[str, Any] | None] | None = None,
 ) -> tuple[list[Resultat], UnntakStatus]:
     resultater = [
-        kontroller_dso(var_id, entry, remote_slugs, paa)
+        kontroller_dso(var_id, entry, remote_slugs, paa, hent=hent)
         for var_id, entry in sorted(DSO_LIST.items())
         if var_id != "custom" and (not filter_ids or var_id in filter_ids)
     ]
@@ -1534,6 +1557,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--bare-avvik", action="store_true", help="Skriv bare ut avvik, ikke OK-rader")
     p.add_argument("--dso", help="Komma-separert liste over DSO-IDer å sjekke")
+    p.add_argument("--mappe", type=Path, help="Les tariffene fra en lokal mappe med <slug>.yml uten nettverk")
     p.add_argument("--json-ut", help="Skriv maskinlesbart sammendrag til denne filen")
     args = p.parse_args(argv)
 
@@ -1551,14 +1575,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"# Delvis kjøring: kun {', '.join(sorted(filter_ids))}")
     print()
     try:
-        remote = set(list_remote_dsoer())
+        if args.mappe is None:
+            slugs, hent = set(list_remote_dsoer()), hent_yaml
+        else:
+            slugs, hent = lokale_tariffer(args.mappe)
     except OSError as feil:  # urllib.error.URLError arver OSError
         print(f"[!] fikk ikke listet tariffer hos fri-nettleie: {feil}", file=sys.stderr)
         return int(Utfall.UFULLSTENDIG)
-    print(f"# {len(remote)} DSO-er tilgjengelig i fri-nettleie")
+    print(f"# {len(slugs)} DSO-er tilgjengelig i fri-nettleie")
     print()
 
-    resultater, status = kontroller_alle(remote, args.dato, filter_ids, date.today())
+    resultater, status = kontroller_alle(slugs, args.dato, filter_ids, date.today(), hent=hent)
     skriv_rapport(resultater, status, args.bare_avvik)
 
     if args.json_ut:

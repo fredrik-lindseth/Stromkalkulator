@@ -42,6 +42,7 @@ __all__ = [
     "Fastleddsegment",
     "Fastleddtariff",
     "Maanedsfastledd",
+    "Trinnvarsel",
     "fastledd_belop_ukjent",
     "fastledd_for_grunnlag",
     "fastledd_for_maaned",
@@ -52,6 +53,7 @@ __all__ = [
     "segmenter_fra_snapshot",
     "snapshot_med_segmenter",
     "snapshottariffer",
+    "trinnvarsel",
     "ukestart",
     "utenfor_kildegrense",
     "vektet_kw",
@@ -240,6 +242,41 @@ def fastledd_for_grunnlag(tariff: Fastleddtariff, grunnlag_kw: float) -> tuple[f
         return lineart_fastledd(tariff, grunnlag_kw), None, f"{grunnlag_kw:.2f} kW vektet årstopp"
 
     return finn_kapasitetstrinn(list(tariff.trinn), grunnlag_kw, tariff.terskel_inkludert)
+
+
+@dataclass(frozen=True, slots=True)
+class Trinnvarsel:
+    grunnlag_kw: float
+    nummer: int | None
+    intervall: str
+    pris: float | None
+    margin_kw: float
+    neste_pris: float
+    forskjell: float | None
+    varsel: bool
+
+
+def trinnvarsel(tariff: Fastleddtariff, grunnlag_kw: float, terskel_kw: float) -> Trinnvarsel:
+    """Sammenlign to trinn i dagens tariff, også ved tariffbytte i måneden."""
+    pris, nummer, intervall = fastledd_for_grunnlag(tariff, grunnlag_kw)
+    margin = 0.0
+    neste_pris = pris
+    forskjell = None
+    if tariff.metode in FASTLEDD_TRINNBASERTE and nummer is not None and nummer < len(tariff.trinn):
+        # Trinnummeret starter på én. Varslingen bruker samme avrundede margin som visningen.
+        margin = round(tariff.trinn[nummer - 1][0] - grunnlag_kw, 2)
+        neste_pris = tariff.trinn[nummer][1]
+        forskjell = round(neste_pris - pris, 2)
+    return Trinnvarsel(
+        grunnlag_kw=grunnlag_kw,
+        nummer=nummer,
+        intervall=intervall,
+        pris=pris if nummer is not None else None,
+        margin_kw=margin,
+        neste_pris=neste_pris,
+        forskjell=forskjell,
+        varsel=forskjell is not None and (margin != 0 or neste_pris != pris) and margin < terskel_kw,
+    )
 
 
 @dataclass(frozen=True, slots=True)

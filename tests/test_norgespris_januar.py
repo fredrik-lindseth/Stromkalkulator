@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from stromkalkulator import const
 from stromkalkulator.avregning import OSLO
-from stromkalkulator.const import get_mva_sats
 from stromkalkulator.dso import DSO_LIST
 from stromkalkulator.norgespris_avtale import CONF_NORGESPRIS_AVTALER
 
@@ -58,18 +58,11 @@ def lagring(coord_module):
 
 
 @pytest.fixture
-def prissats(coord_module, monkeypatch):
-    """En syntetisk vedtatt sats, uten kobling til budsjettforslaget."""
-    opprinnelig = coord_module.get_norgespris_inkl_mva_ved
-    satser = {}
-
-    def sats(sone, dag):
-        if dag.year in satser:
-            return satser[dag.year] * (1 + get_mva_sats(sone))
-        return opprinnelig(sone, dag)
-
-    monkeypatch.setattr(coord_module, "get_norgespris_inkl_mva_ved", sats)
-    monkeypatch.setattr(coord_module, "get_norgespris_eks_mva_ved", lambda dag: sats("nord_norge", dag))
+def prissats(monkeypatch):
+    """La bokføring, etterberegning og visning lese samme syntetiske årstabell."""
+    satser = dict(const._NORGESPRIS_EKS_MVA_PER_AAR)
+    satser.pop(2027, None)
+    monkeypatch.setattr(const, "_NORGESPRIS_EKS_MVA_PER_AAR", satser)
     return satser
 
 

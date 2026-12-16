@@ -8,10 +8,7 @@ Three tiers of testing:
 Inspired by SQLite's approach of redundant verification across
 multiple strategies to catch bugs that any single approach would miss.
 
-Oracle: alle Hypothesis-tester går mot ekte coordinator-kode
-(NettleieCoordinator._is_day_rate, _get_kapasitetsledd,
-_calculate_stromstotte, _get_top_3_days) - ikke mot test-fil-lokale
-helpers. Dette gjør at fuzz-coverage faktisk fanger bugs i produksjon.
+Testene bruker beregningene i coordinator og kostnad direkte.
 """
 
 from __future__ import annotations
@@ -25,13 +22,13 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from custom_components.stromkalkulator.const import (
-    BOLIGTYPE_BOLIG,
     HELLIGDAGER_BEVEGELIGE,
     HELLIGDAGER_FASTE,
     STROMSTOTTE_LEVEL,
     STROMSTOTTE_RATE,
 )
 from custom_components.stromkalkulator.dso import DSO_LIST
+from custom_components.stromkalkulator.kostnad import stromstotte_per_kwh
 from tests.conftest import _make_entry, _make_hass
 from tests.test_katalogversjoner import katalogtariffer
 
@@ -182,13 +179,8 @@ def _get_kapasitetsledd_referanse(power: float) -> tuple[int, int, str]:
 
 
 def _calculate_stromstotte(spot_price: float) -> float:
-    """Oracle: ekte coordinator._calculate_stromstotte (staticmethod).
-
-    Setter monthly_total_kwh=0 og boligtype=bolig slik at strømstøtte-taket
-    aldri slår inn - vi fuzz-tester selve formel-grenen for spot > terskel.
-    Terskelen har ingen standardverdi, så den oppgis her.
-    """
-    return NettleieCoordinator._calculate_stromstotte(spot_price, 0.0, BOLIGTYPE_BOLIG, STROMSTOTTE_LEVEL)
+    """Prøv selve støtteformelen ved en fast terskel."""
+    return stromstotte_per_kwh(spot_price, STROMSTOTTE_LEVEL)
 
 
 # =============================================================================

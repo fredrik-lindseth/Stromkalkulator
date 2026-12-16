@@ -1098,3 +1098,31 @@ class TestHelgSomNatt:
         coordinator = coord_module.NettleieCoordinator(hass, entry)
         result = _run_update(coord_module, coordinator, now=nyttarsaften_noon)
         assert result["is_day_rate"] is True
+
+
+def test_visningspriser_med_fersk_bufret_og_utlopt_spotpris(coord_module):
+    """Både støtte og alternativ følger visningsprisen fram til bufferen utløper."""
+    hass = _make_hass(power_w=0, spot_price=1.23456, electricity_company_price=1.07654)
+    entry = _make_entry(electricity_company_price_sensor="sensor.elco_price")
+    coordinator = coord_module.NettleieCoordinator(hass, entry)
+    start = _real_datetime(2026, 6, 15, 12)
+    fersk = _run_update(coord_module, coordinator, now=start)
+    hass.states.get = _make_hass(power_w=0, spot_price="unavailable").states.get
+    bufret = _run_update(coord_module, coordinator, now=start + timedelta(minutes=47))
+    utlopt = _run_update(coord_module, coordinator, now=start + timedelta(hours=2))
+
+    for data, alder in ((fersk, None), (bufret, 47)):
+        assert data["spot_price_valid"] is True
+        assert data["spotpris_alder_minutter"] == alder
+        assert data["spot_price"] == 1.2346
+        assert data["stromstotte"] == 0.2449
+        assert data["total_price"] == data["total_price_inkl_avgifter"] == 1.6662
+        assert data["total_price_uten_stotte"] == 1.9111
+        assert data["electricity_company_total"] == 1.7531
+        assert data["kroner_spart_per_kwh"] == -0.4897
+
+    assert utlopt["spot_price_valid"] is False
+    assert utlopt["spotpris_alder_minutter"] is None
+    assert utlopt["spot_price"] == utlopt["stromstotte"] == 0.0
+    assert utlopt["electricity_company_total"] is None
+    assert utlopt["total_price"] == utlopt["total_price_uten_stotte"] == 0.6765

@@ -70,7 +70,6 @@ from .const import (
     MAX_POWER_CLAMP_W,
     MAX_SNITTEFFEKT_KW,
     MIN_ENERGI_FROSSEN_TIMER,
-    STROMSTOTTE_RATE,
     TARIFFMODUS_ALLE,
     TARIFFMODUS_MANUAL,
     UPDATE_INTERVAL_MINUTES,
@@ -110,6 +109,7 @@ from .fastledd import (
     Fastleddsegment,
     Fastleddtariff,
     Maanedsfastledd,
+    Trinnvarsel,
     fastledd_belop_ukjent,
     fastledd_for_grunnlag,
     fastledd_for_maaned,
@@ -118,6 +118,7 @@ from .fastledd import (
     segmenter_fra_snapshot,
     snapshot_med_segmenter,
     snapshottariffer,
+    trinnvarsel,
     ukestart,
     utenfor_kildegrense,
     vektet_kw,
@@ -156,6 +157,7 @@ from .norgespris_etterberegning import (
 )
 from .spotpris_mva import SpotprisMva
 from .tariff import Tariffoppslag
+from .visningspris import Visningspris, beregn_visningspris
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -2443,29 +2445,6 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._grunnlag_for(self._current_month)
         await self._save_stored_data()
 
-    @staticmethod
-    def _calculate_stromstotte(
-        spot_price: float,
-        monthly_total_kwh: float,
-        boligtype: str,
-        terskel: float,
-    ) -> float:
-        """Calculate strømstøtte per kWh.
-
-        Forskrift § 5: 90 % av spotpris over terskel. Terskelen er sonebevisst
-        (se get_stromstotte_terskel / incident 005) og hører til datoen, så den
-        har ingen standardverdi: en udatert terskel ville stille gitt fjorårets
-        sats i januar. Norgespris-kunder mottar ikke strømstøtte, men vi
-        beregner den alltid slik at sammenligning mellom Norgespris og
-        spot+støtte fungerer.
-        """
-        stromstotte_max = get_stromstotte_max_kwh(boligtype)
-        if stromstotte_max == 0 or monthly_total_kwh >= stromstotte_max:
-            return 0.0
-        if spot_price > terskel:
-            return (spot_price - terskel) * STROMSTOTTE_RATE
-        return 0.0
-
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data from sensors and calculate values."""
         now = dt_util.now()
@@ -2666,49 +2645,11 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._trenger_ukesmaks and self._prune_ukesmaks(now):
             dirty = True
 
-        # Get top 3 days
         top_3 = self._get_top_3_days()
-        top_3_kw_values = [entry.kw for entry in top_3.values()]
-        avg_power = sum(top_3_kw_values) / 3 if len(top_3) >= 3 else sum(top_3_kw_values) / max(len(top_3), 1)
-
-        # Effektgrunnlaget nettselskapets fastledd-metode bruker. Sammenfaller med
-        # snittet av topp-3 for NVE-modellen, men ikke for de fem som avviker.
-        # Regnes én gang per poll; alt under som trenger grunnlaget får det herfra.
-        # Grunnlaget og trinnet er segmentet som gjelder i dag. Beløpet er
-        # månedens, regnet over alle tariffsegmentene i fakturamåneden.
-        fastleddtariff = self._fastleddtariff()
-        fastledd_grunnlag_kw = self._fastledd_grunnlag()
-
-        # Calculate capacity tier
-        pris_i_dag, trinn_nummer, trinn_intervall = fastledd_for_grunnlag(
-            fastleddtariff, fastledd_grunnlag_kw
-        )
+        tariff = self._fastleddtariff()
+        trinn = trinnvarsel(tariff, self._fastledd_grunnlag(tariff), self.kapasitet_varsel_terskel)
         maanedens_fastledd = self._maanedens_fastledd()
-        kapasitetsledd = maanedens_fastledd.belop
-        fastledd_ukjent_naa = maanedens_fastledd.ukjent
-        fastledd_maaned = None if maanedens_fastledd.belop_ukjent else kapasitetsledd
-
-        # Trinnummeret starter på 1. Begge prisene må komme fra dagens
-        # tariff, selv når månedens fastledd er vektet over et tariffbytte.
-        margin_neste_trinn = 0.0
-        neste_trinn_pris = pris_i_dag
-        trinnforskjell = None
-        trinn = fastleddtariff.trinn
-        if (
-            fastleddtariff.metode in FASTLEDD_TRINNBASERTE
-            and trinn_nummer is not None
-            and trinn_nummer < len(trinn)
-        ):
-            grense = trinn[trinn_nummer - 1][0]
-            margin_neste_trinn = round(grense - fastledd_grunnlag_kw, 2)
-            neste_trinn_pris = trinn[trinn_nummer][1]
-            trinnforskjell = round(neste_trinn_pris - pris_i_dag, 2)
-
-        kapasitet_varsel = (
-            trinnforskjell is not None
-            and (margin_neste_trinn != 0 or neste_trinn_pris != pris_i_dag)
-            and margin_neste_trinn < self.kapasitet_varsel_terskel
-        )
+        fastledd_maaned = None if maanedens_fastledd.belop_ukjent else maanedens_fastledd.belop
 
         # Vaktholdet vurderes etter at energien er bokført og spot_price_valid
         # er avgjort, og før noen beregning kan skjule at inputen er borte. Det
@@ -2716,66 +2657,15 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # pollen er ikke frossen lenger.
         input_problemer = self._oppdater_vakthold(now, spot_price_valid=spot_price_valid)
 
-        # Calculate energiledd
-        energiledd = self._get_energiledd(now)
-
-        # Calculate strømstøtte (sonebevisst terskel, se incident 005)
-        monthly_total_kwh = self._monthly_consumption.total
-        stromstotte_terskel = get_stromstotte_terskel_ved(self.avgiftssone, now.date())
-        stromstotte = self._calculate_stromstotte(
-            spot_price, monthly_total_kwh, self.boligtype, stromstotte_terskel
-        )
-        stromstotte_max = get_stromstotte_max_kwh(self.boligtype)
-        stromstotte_gjenstaaende = max(0.0, stromstotte_max - monthly_total_kwh)
-
-        # Spotpris etter strømstøtte
-        spotpris_etter_stotte = spot_price - stromstotte
-
-        # Fastleddet fordelt utover månedens timer. Dette er en visningssats,
-        # den Energy Dashboard trenger for å ha én kr/kWh å gange med, og den
-        # eneste bruken den har. Ingen krone i bokføringen kommer herfra:
-        # fastledd er et periodebeløp (kostnad.py).
-        dim = days_in_month(now)
-        fastledd_per_kwh = (kapasitetsledd / dim) / 24
-
-        norgespris = get_norgespris_inkl_mva_ved(self.avgiftssone, now.date())
-        har_norgespris = har_norgespris_ved(self.entry.data, now)
-        norgespris_max = get_norgespris_max_kwh(self.boligtype)
-        norgespris_over_tak = monthly_total_kwh >= norgespris_max
-
-        strompris_norgespris = spot_price if norgespris_over_tak else norgespris
-        total_pris_norgespris = (
-            None if strompris_norgespris is None else strompris_norgespris + energiledd + fastledd_per_kwh
-        )
-        raa_kraftpris = strompris_norgespris if har_norgespris else spot_price
-        kraftpris_med_ordning = strompris_norgespris if har_norgespris else spotpris_etter_stotte
-        strompris_per_kwh = None if raa_kraftpris is None else raa_kraftpris + energiledd
-        strompris_per_kwh_etter_stotte = (
-            None if kraftpris_med_ordning is None else kraftpris_med_ordning + energiledd
-        )
-        total_price_uten_stotte = None if strompris_per_kwh is None else strompris_per_kwh + fastledd_per_kwh
-        total_price = (
-            None
-            if strompris_per_kwh_etter_stotte is None
-            else strompris_per_kwh_etter_stotte + fastledd_per_kwh
-        )
-
-        # Offentlige avgifter (for Energy Dashboard), med satsene for i dag
-        idag = _aware(now).date()
-        mva_sats = get_mva_sats_ved(self.avgiftssone, idag)
-        forbruksavgift = get_forbruksavgift_ved(self.avgiftssone, idag)
-        forbruksavgift_inkl_mva = forbruksavgift * (1 + mva_sats)
-        enova_inkl_mva = get_enova_avgift_ved(idag) * (1 + mva_sats)
-        offentlige_avgifter = forbruksavgift_inkl_mva + enova_inkl_mva
-
-        # NB: energiledd fra dso.py inkluderer allerede forbruksavgift + enova
-        total_price_inkl_avgifter = total_price
-
-        alternativ_pris = (
-            spotpris_etter_stotte + energiledd + fastledd_per_kwh if har_norgespris else total_pris_norgespris
-        )
-        kroner_spart_per_kwh = (
-            None if alternativ_pris is None or total_price is None else alternativ_pris - total_price
+        pris = beregn_visningspris(
+            dato=now.date(),
+            avgiftssone=self.avgiftssone,
+            boligtype=self.boligtype,
+            spotpris=spot_price,
+            energiledd=self._get_energiledd(now),
+            fastledd_kr_mnd=maanedens_fastledd.belop,
+            forbruk_kwh=self._monthly_consumption.total,
+            har_norgespris=har_norgespris_ved(self.entry.data, now),
         )
 
         # Kraft, energiledd, avgifter, strømstøtte og Norgespris-linjen er alt
@@ -2786,7 +2676,6 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Get electricity company price if configured
         electricity_company_price = None
-        electricity_company_total = None
         if self.electricity_company_price_sensor:
             raw_ec = self._read_price_sensor(INPUT_ROLLE_LEVERANDORPRIS)
             if raw_ec is not None:
@@ -2802,8 +2691,6 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # Samme maks-alder som spot: en død leverandørsensor skal ikke
                 # gi evig gammel pris i electricity_company_total.
                 electricity_company_price = self._last_electricity_company_price
-            if electricity_company_price is not None:
-                electricity_company_total = electricity_company_price + energiledd + fastledd_per_kwh
 
         # Single save per cycle
         if dirty:
@@ -2813,52 +2700,20 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         eksportsum, forrige_eksportsum = self._eksportsummer()
 
         return self._build_data_dict(
-            energiledd=energiledd,
-            kapasitetsledd=kapasitetsledd,
-            trinn_nummer=trinn_nummer,
-            trinn_intervall=trinn_intervall,
-            fastledd_per_kwh=fastledd_per_kwh,
+            now=now,
+            pris=pris,
+            trinn=trinn,
+            maanedens_fastledd=maanedens_fastledd,
             fastledd_i_dag=self._fastledd_i_dag(now, fastledd_maaned),
-            spot_price=spot_price,
             spot_price_valid=spot_price_valid,
             spotpris_alder_minutter=(
                 max(0, int(sekunder_mellom(self._last_spot_price_time, now) // 60))
                 if raw_spot is None and spot_price_valid and self._last_spot_price_time is not None
                 else None
             ),
-            stromstotte=stromstotte,
-            stromstotte_terskel=stromstotte_terskel,
-            spotpris_etter_stotte=spotpris_etter_stotte,
-            norgespris=norgespris,
-            har_norgespris=har_norgespris,
-            strompris_norgespris=strompris_norgespris,
-            total_pris_norgespris=total_pris_norgespris,
-            kroner_spart_per_kwh=kroner_spart_per_kwh,
-            total_price=total_price,
-            total_price_uten_stotte=total_price_uten_stotte,
-            total_price_inkl_avgifter=total_price_inkl_avgifter,
-            strompris_per_kwh=strompris_per_kwh,
-            strompris_per_kwh_etter_stotte=strompris_per_kwh_etter_stotte,
-            forbruksavgift_inkl_mva=forbruksavgift_inkl_mva,
-            enova_inkl_mva=enova_inkl_mva,
-            offentlige_avgifter=offentlige_avgifter,
-            electricity_company_price=electricity_company_price,
-            electricity_company_total=electricity_company_total,
+            ec_price=electricity_company_price,
             current_power_kw=current_power_kw,
-            avg_power=avg_power,
-            fastledd_grunnlag=fastledd_grunnlag_kw,
-            fastledd_ukjent=fastledd_ukjent_naa,
             top_3=top_3,
-            now=now,
-            stromstotte_max=stromstotte_max,
-            monthly_total_kwh=monthly_total_kwh,
-            norgespris_over_tak=norgespris_over_tak,
-            stromstotte_gjenstaaende=stromstotte_gjenstaaende,
-            margin_neste_trinn=margin_neste_trinn,
-            naavarende_trinn_pris=pris_i_dag if trinn_nummer is not None else None,
-            neste_trinn_pris=neste_trinn_pris,
-            trinnforskjell_kr_mnd=trinnforskjell,
-            kapasitet_varsel=kapasitet_varsel,
             input_problemer=input_problemer,
             eksportsum=eksportsum,
             forrige_eksportsum=forrige_eksportsum,
@@ -2868,23 +2723,35 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _rundet(belop: float | None, presisjon: int = 4) -> float | None:
         return round(belop, presisjon) if belop is not None else None
 
-    def _build_data_dict(self, **kw: Any) -> dict[str, Any]:
-        """Assemble the coordinator data dict from computed values."""
-        top_3 = kw["top_3"]
+    def _build_data_dict(
+        self,
+        *,
+        now: datetime,
+        pris: Visningspris,
+        trinn: Trinnvarsel,
+        maanedens_fastledd: Maanedsfastledd,
+        fastledd_i_dag: float,
+        spot_price_valid: bool,
+        spotpris_alder_minutter: int | None,
+        ec_price: float | None,
+        current_power_kw: float | None,
+        top_3: dict[str, DailyMaxEntry],
+        input_problemer: list[dict[str, Any]],
+        eksportsum: Eksportsum,
+        forrige_eksportsum: Eksportsum,
+    ) -> dict[str, Any]:
+        """Behold de flate feltene som sensorer, panel og diagnostikk leser."""
         prev_top_3 = self._previous_month_top_3
-        ec_price = kw["electricity_company_price"]
-        ec_total = kw["electricity_company_total"]
-        now = kw["now"]
+        avg_power = sum(entry.kw for entry in top_3.values()) / max(len(top_3), 1)
+        ec_total = pris.med_nettleie(ec_price)
         aktiv_dag, aktiv_natt = self._get_aktive_energileddsatser(now)
         perioder_meta = self._serialize_perioder(now)
         aktiv_periode = self._aktiv_periode_label(now)
-        eksportsum: Eksportsum = kw["eksportsum"]
-        forrige_eksportsum: Eksportsum = kw["forrige_eksportsum"]
         forrige_slutt = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(
             microseconds=1
         )
         forrige_sats_kjent = get_norgespris_inkl_mva_ved(self.avgiftssone, forrige_slutt.date()) is not None
-        sats_kjent = kw["norgespris"] is not None
+        sats_kjent = pris.norgespris is not None
         # Strømstøtten og avgiftene regnes med siste verifiserte år når året
         # mangler i tabellen. Flaggene gjør det synlig. En måned ligger alltid
         # i ett år, så datoen for månedens siste øyeblikk dekker hele måneden.
@@ -2910,8 +2777,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Bokens egne statusfelt (felttabellen i avregningskontrakten).
             **status,
             "bokforte_timer": bokforte_timer,
-            "avregning_grunnlag": self._avregning_rapport(_aware(now), maaned, kw["fastledd_i_dag"]),
-            "energiledd": round(kw["energiledd"], 4),
+            "avregning_grunnlag": self._avregning_rapport(_aware(now), maaned, fastledd_i_dag),
+            "energiledd": round(pris.energiledd, 4),
             "energiledd_dag": aktiv_dag,
             "energiledd_natt": aktiv_natt,
             "energiledd_perioder": perioder_meta,
@@ -2919,45 +2786,43 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "tarifforigin": self._tarifforigin(now, aktiv_dag, aktiv_natt),
             "tariff_gjelder_fra": gjelder_fra.isoformat() if gjelder_fra is not None else None,
             "neste_tariff": self._neste_tariff(idag),
-            "kapasitetsledd": kw["kapasitetsledd"],
-            "kapasitetstrinn_nummer": kw["trinn_nummer"],
-            "kapasitetstrinn_intervall": kw["trinn_intervall"],
-            "kapasitetsledd_per_kwh": round(kw["fastledd_per_kwh"], 4),
+            "kapasitetsledd": maanedens_fastledd.belop,
+            "kapasitetstrinn_nummer": trinn.nummer,
+            "kapasitetstrinn_intervall": trinn.intervall,
+            "kapasitetsledd_per_kwh": round(pris.fastledd_per_kwh, 4),
             "fastledd_metode": self.fastledd_metode,
-            "fastledd_grunnlag_kw": round(kw["fastledd_grunnlag"], 2),
+            "fastledd_grunnlag_kw": round(trinn.grunnlag_kw, 2),
             "fastledd_mangler_sikringsvalg": self._mangler_sikringsvalg(),
-            "fastledd_ukjent": kw["fastledd_ukjent"],
-            "spot_price": round(kw["spot_price"], 4),
-            "spot_price_valid": kw["spot_price_valid"],
+            "fastledd_ukjent": maanedens_fastledd.ukjent,
+            "spot_price": round(pris.spotpris, 4),
+            "spot_price_valid": spot_price_valid,
             "spotpris_mva_endret": self._spotpris_mva.endret(self._current_month),
             "dagens_spotpris_mva_endret": self._spotpris_mva.endret(self._current_date),
             "previous_month_spotpris_mva_endret": self._spotpris_mva.endret(forrige_slutt.strftime("%Y-%m")),
-            "spotpris_alder_minutter": kw["spotpris_alder_minutter"],
-            "stromstotte": round(kw["stromstotte"], 4),
-            "stromstotte_terskel": round(kw["stromstotte_terskel"], 4),
-            "spotpris_etter_stotte": round(kw["spotpris_etter_stotte"], 4),
-            "norgespris": self._rundet(kw["norgespris"]),
-            "strompris_norgespris": self._rundet(kw["strompris_norgespris"]),
-            "total_pris_norgespris": self._rundet(kw["total_pris_norgespris"]),
-            "kroner_spart_per_kwh": self._rundet(kw["kroner_spart_per_kwh"]),
-            "total_price": self._rundet(kw["total_price"]),
-            "total_price_uten_stotte": self._rundet(kw["total_price_uten_stotte"]),
-            "total_price_inkl_avgifter": self._rundet(kw["total_price_inkl_avgifter"]),
-            "strompris_per_kwh": self._rundet(kw["strompris_per_kwh"]),
-            "strompris_per_kwh_etter_stotte": self._rundet(kw["strompris_per_kwh_etter_stotte"]),
-            "forbruksavgift_inkl_mva": round(kw["forbruksavgift_inkl_mva"], 4),
-            "enova_inkl_mva": round(kw["enova_inkl_mva"], 4),
-            "offentlige_avgifter": round(kw["offentlige_avgifter"], 4),
+            "spotpris_alder_minutter": spotpris_alder_minutter,
+            "stromstotte": round(pris.stromstotte, 4),
+            "stromstotte_terskel": round(pris.stromstotte_terskel, 4),
+            "spotpris_etter_stotte": round(pris.spotpris_etter_stotte, 4),
+            "norgespris": self._rundet(pris.norgespris),
+            "strompris_norgespris": self._rundet(pris.strompris_norgespris),
+            "total_pris_norgespris": self._rundet(pris.total_pris_norgespris),
+            "kroner_spart_per_kwh": self._rundet(pris.kroner_spart_per_kwh),
+            "total_price": self._rundet(pris.total),
+            "total_price_uten_stotte": self._rundet(pris.total_uten_stotte),
+            "total_price_inkl_avgifter": self._rundet(pris.total),
+            "strompris_per_kwh": self._rundet(pris.strompris_per_kwh),
+            "strompris_per_kwh_etter_stotte": self._rundet(pris.strompris_per_kwh_etter_stotte),
+            "forbruksavgift_inkl_mva": round(pris.forbruksavgift_inkl_mva, 4),
+            "enova_inkl_mva": round(pris.enova_inkl_mva, 4),
+            "offentlige_avgifter": round(pris.forbruksavgift_inkl_mva + pris.enova_inkl_mva, 4),
             "electricity_company_price": round(ec_price, 4) if ec_price is not None else None,
             "electricity_company_total": round(ec_total, 4) if ec_total is not None else None,
-            "current_power_kw": (
-                round(kw["current_power_kw"], 2) if kw["current_power_kw"] is not None else None
-            ),
-            "avg_top_3_kw": round(kw["avg_power"], 2),
+            "current_power_kw": (round(current_power_kw, 2) if current_power_kw is not None else None),
+            "avg_top_3_kw": round(avg_power, 2),
             "top_3_days": top_3,
-            "is_day_rate": self._is_day_rate(kw["now"]),
+            "is_day_rate": self._is_day_rate(now),
             "dso": self.dso["name"],
-            "har_norgespris": kw["har_norgespris"],
+            "har_norgespris": pris.har_norgespris,
             "previous_month_har_norgespris": (
                 self._previous_month_name is not None and har_norgespris_ved(self.entry.data, forrige_slutt)
             ),
@@ -3031,25 +2896,24 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 dict(self._previous_month_datakvalitet) if self._previous_month_datakvalitet else None
             ),
             "previous_month_fastledd_segmenter": self._lukkede_fastleddsegmenter(),
-            "stromstotte_tak_naadd": kw["stromstotte_max"] == 0
-            or kw["monthly_total_kwh"] >= kw["stromstotte_max"],
-            "norgespris_over_tak": kw["norgespris_over_tak"],
+            "stromstotte_tak_naadd": pris.stromstotte_tak_naadd,
+            "norgespris_over_tak": pris.norgespris_over_tak,
             "boligtype": self.boligtype,
-            "stromstotte_gjenstaaende_kwh": round(kw["stromstotte_gjenstaaende"], 1),
-            "margin_neste_trinn_kw": kw["margin_neste_trinn"],
-            "naavarende_trinn_pris": kw["naavarende_trinn_pris"],
-            "neste_trinn_pris": kw["neste_trinn_pris"],
-            "trinnforskjell_kr_mnd": kw["trinnforskjell_kr_mnd"],
-            "kapasitet_varsel": kw["kapasitet_varsel"],
+            "stromstotte_gjenstaaende_kwh": round(pris.stromstotte_gjenstaaende, 1),
+            "margin_neste_trinn_kw": trinn.margin_kw,
+            "naavarende_trinn_pris": trinn.pris,
+            "neste_trinn_pris": trinn.neste_pris,
+            "trinnforskjell_kr_mnd": trinn.forskjell,
+            "kapasitet_varsel": trinn.varsel,
             # Vakthold på input-sensorene. maaledata_problem er sannheten
             # binary_sensoren leser; listen forteller hvilken input og hvor lenge.
-            "input_problemer": kw["input_problemer"],
+            "input_problemer": input_problemer,
             # Grensesnittet mot diagnostikken (kontrakt §10). Alt kommer fra
             # denne fullførte oppdateringen, så diagnostikken aldri viser en
             # blanding av to polls. Entity-id-er aliaseres av diagnostikklaget.
-            "input_resultater": self._input_resultater_rapport(kw["now"]),
+            "input_resultater": self._input_resultater_rapport(now),
             "baseline": self._baseline_rapport(),
-            "maaledata_problem": bool(kw["input_problemer"]),
+            "maaledata_problem": bool(input_problemer),
             "sist_energi_okning": (
                 self._last_energy_increase.isoformat() if self._last_energy_increase else None
             ),
@@ -3072,7 +2936,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._previous_month_norgespris_compensation if forrige_sats_kjent else None, 2
             ),
             "daily_cost_kr": (
-                round(self._daily_cost + kw["fastledd_i_dag"], 2)
+                round(self._daily_cost + fastledd_i_dag, 2)
                 if not self._daily_avtale_ukjent and self._daily_uten_norgespris_sats <= 1e-9
                 else None
             ),

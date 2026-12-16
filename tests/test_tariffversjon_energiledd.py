@@ -15,6 +15,7 @@ from stromkalkulator import const
 from stromkalkulator.avregning import Tariff, Tariffkalender, Tariffregel
 from stromkalkulator.const import NasjonaleAvgifter
 from stromkalkulator.dso import DSO_LIST
+from stromkalkulator.kostnad import stromstotte_per_kwh
 from stromkalkulator.tariff import tariff_ved
 
 from tests.conftest import _make_entry, _make_hass, _run_update
@@ -400,10 +401,10 @@ def test_maanedens_satser_viser_byttet_midt_i_maaneden(coord_module, nettselskap
 # ---------------------------------------------------------------------------
 
 
-def test_stromstotte_har_ingen_udatert_standardterskel(coord_module):
+def test_stromstotte_har_ingen_udatert_standardterskel():
     """Terskelen hører til datoen. Et kall uten den skal feile, ikke gi fjorårets."""
     with pytest.raises(TypeError):
-        coord_module.NettleieCoordinator._calculate_stromstotte(2.0, 0.0, "bolig")  # type: ignore[call-arg]
+        stromstotte_per_kwh(2.0)  # type: ignore[call-arg]
 
 
 def test_tariff_ved_avviser_et_tidspunkt():

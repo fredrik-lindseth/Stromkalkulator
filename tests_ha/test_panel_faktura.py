@@ -7,8 +7,11 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from homeassistant.helpers.storage import Store
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator import panel
+from custom_components.stromkalkulator.const import DOMAIN
 from tests_ha.test_konfig import _frontend_forhaandsutfylling
 from tests_ha.test_panel import med_frontend as med_frontend
 from tests_ha.test_to_entries import _energi, _last
@@ -250,6 +253,99 @@ async def test_ikke_bekreft_null_foer_timeprisen_er_kjent(hass, med_frontend, fr
         assert foer["lukket_delvis_pris"] == 0 and foer["kwh_delvis_pris"] == 1
         assert foer["kompensasjon"] == 0 and etter["kompensasjon"] == -0.5
         assert foer["kompensasjon_status"] != "komplett"
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("variant", ["kontroll", "start", "fall", "omstart"])
+async def test_juni_krever_sammenhengende_maalinger(hass, med_frontend, freezer, caplog, variant):
+    caplog.set_level(logging.ERROR)
+    freezer.move_to(START)
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = await _last(hass, "bolig", 0 if variant == "start" else 100)
+    await registrer(hass, entry)
+    teller = Decimal(100)
+    try:
+        for i, (energi, pris) in enumerate(zip(les("elhub"), les("final_pris"), strict=True)):
+            time = START + timedelta(hours=i)
+            for j, verdi in enumerate(pris["kvarter"]):
+                freezer.move_to(time + timedelta(minutes=15 * j + 2))
+                hass.states.async_set("sensor.bolig_spot", str(verdi), {"unit_of_measurement": "NOK/kWh"})
+                await entry.runtime_data.async_refresh()
+                if i == 0 and j < 3:
+                    freezer.move_to(time + timedelta(minutes=15 * (j + 1)))
+                    if variant == "start" and j == 0:
+                        continue
+                    if j == 1 and variant in ("fall", "omstart"):
+                        teller -= 90
+                    restart = j == 2 and variant == "omstart"
+                    if restart:
+                        assert await hass.config_entries.async_unload(entry.entry_id)
+                    _energi(hass, "bolig", float(teller + energi["kwh"] * (j + 1) / 4))
+                    if restart:
+                        assert await hass.config_entries.async_setup(entry.entry_id)
+                        await hass.async_block_till_done()
+                    else:
+                        await entry.runtime_data.async_refresh()
+            teller += energi["kwh"]
+            freezer.move_to(time + timedelta(hours=1))
+            _energi(hass, "bolig", float(teller))
+            await entry.runtime_data.async_refresh()
+        d = panel._anlegg(entry)
+        if variant == "kontroll":
+            assert d["previous_month_consumption_total_kwh"] == 1033.628
+            assert d["forrige_kompensasjon"] == -363.53
+            assert d["forrige_kompensasjon_status"] == "komplett"
+        else:
+            assert d["forrige_dekning"]["bokforte_intervaller"] == 720
+            assert d["forrige_dekning"]["sluttmaaling"] is True
+            assert d["forrige_dekning"]["avregning_ufullstendig"]
+            assert d["forrige_kompensasjon_status"] != "komplett"
+            if variant in ("fall", "omstart"):
+                assert d["previous_month_consumption_total_kwh"] == 1033.334
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+async def test_etterregistrert_hytteavtale_fra_120(hass, freezer, med_frontend):
+    data = json.loads(Path("tests/fixtures/lagring_120_hytte.json").read_text())["stromkalkulator_test_entry"]
+    freezer.move_to(START)
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=6,
+        data={
+            "tso": "bkk",
+            "boligtype": "fritidsbolig",
+            "avgiftssone": "standard",
+            "tariffmodus": "catalog",
+            "power_sensor": "sensor.power",
+            "spot_price_sensor": "sensor.spot_price",
+            "energy_sensor": "sensor.tpi",
+            "spotpris_inkl_mva": False,
+            "norgespris_avtaler": {"2026": "2026-06-01T00:00:00+02:00"},
+        },
+    )
+    freezer.move_to(START + timedelta(hours=12, minutes=2))
+    hass.states.async_set("sensor.power", "1000", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.spot_price", "0.80", {"unit_of_measurement": "NOK/kWh"})
+    hass.states.async_set(
+        "sensor.tpi",
+        str(data["sist_observert"]["value_kwh"]),
+        {"unit_of_measurement": "kWh", "state_class": "total_increasing"},
+    )
+    store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}")
+    await store.async_save(data)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    try:
+        d = panel._anlegg(entry)
+        assert d["komplett"] is False
+        assert d["kraftkostnad"] is None
+        assert d["besparelse"] is None
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()

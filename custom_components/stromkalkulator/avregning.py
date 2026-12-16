@@ -523,6 +523,7 @@ class Bokforing:
     arkiverte_maneder: tuple[str, ...] = ()
     #: Hvor langt telleren falt da en målerreset ble bekreftet (C1). 0 ellers.
     tellerfall_kwh: float = 0.0
+    vindu_fra: datetime | None = None
 
     @property
     def ble_bokfort(self) -> bool:
@@ -789,6 +790,11 @@ class Avregningsbok:
         return self._sist_observert
 
     @property
+    def ventende_fall(self) -> Avlesning | None:
+        """En lav stand som fortsatt kan vise seg å være et sensorhikk."""
+        return self._fall
+
+    @property
     def aktiv_maned(self) -> str | None:
         """Fakturamåneden boken fører nå, eller `None` før første bokføring."""
         return self._aktiv_maned
@@ -947,6 +953,10 @@ class Avregningsbok:
             fall = self._fall
             assert fall is not None
             falt = forrige.value_kwh - fall.value_kwh
+            # Vi kjenner forbruket etter fallet, men mangler måling
+            # fra den gamle baselinen fram til den lave standen.
+            if self._aktiv_maned and not self._sluttmaaling:
+                self.ufullstendig = True
             self._flytt_baseline(fall)
             return replace(self._bokfor_teller(fall, avlesning, sprangsjekket), tellerfall_kwh=falt)
 
@@ -1006,6 +1016,10 @@ class Avregningsbok:
                 avvist += kwh
                 continue
             if start not in self._poster:
+                # En del av første time teller som en time med data, men
+                # kan ikke dokumentere forbruket fra månedens start.
+                if fra > start and start == _maanedsstart_utc(maned):
+                    self.ufullstendig = True
                 self._poster[start] = _Post(observert_fra=fra if fra > start else None)
                 self._sorterte = None
             post = self._poster[start]
@@ -1032,6 +1046,7 @@ class Avregningsbok:
             bokfort_kwh=bokfort,
             avvist_kwh=avvist,
             fordeling=landet,
+            vindu_fra=fra,
             arkiverte_maneder=tuple(arkivert),
         )
 
@@ -1072,6 +1087,17 @@ class Avregningsbok:
         """
         grense = krev_aware(naa, "naa") if naa is not None else None
         return [self._bygg(start, self._poster[start], grense) for start in self._starter()]
+
+    def avgrens_oppsettstime(self, opprettet: datetime, siste: datetime) -> None:
+        """Gjenopprett det kjente målevinduet i en eldre, påbegynt oppsettstime."""
+        start = intervallstart(opprettet)
+        if not start <= opprettet < siste <= start + AVREGNINGSINTERVALL:
+            raise ValueError("Ugyldig oppsettstime")
+        post = self._poster[start]
+        post.observert_fra = opprettet
+        post.observert_til = siste if siste < start + AVREGNINGSINTERVALL else None
+        self._bygget.pop(start, None)
+        self._skitne.add(start)
 
     def intervall(self, start_utc: datetime, naa: datetime | None = None) -> AvregnetIntervall | None:
         """Ett intervall, eller `None` om det ikke finnes energi i det.
@@ -1305,6 +1331,7 @@ class Avregningsbok:
             "avvist_kwh": self._avvist_kwh,
             "sluttmaaling": self._sluttmaaling,
             "ferdige_sum": ferdige,
+            **({"ventende_fall": self._fall.til_lagring()} if self._fall else {}),
             "sist_observert": self._sist_observert.til_lagring() if self._sist_observert else None,
             "pris": self.pris.til_lagring(fra=beholde, ekstra_time=ekstra),
             "intervaller": [
@@ -1356,7 +1383,21 @@ class Avregningsbok:
         bok._sum_delvis = float(ferdige.get("kwh_delvis_pris", 0.0))
         bok._ferdige_intervaller = int(ferdige.get("intervaller", 0))
         if migrert["sist_observert"]:
-            bok._sist_observert = Avlesning.fra_lagring(migrert["sist_observert"])
+            siste = bok._sist_observert = Avlesning.fra_lagring(migrert["sist_observert"])
+            if migrert.get("ventende_fall") is not None:
+                try:
+                    fall = Avlesning.fra_lagring(migrert["ventende_fall"])
+                    if (
+                        fall.source_identity != siste.source_identity
+                        or fall.observed_at <= siste.observed_at
+                        or fall.kvalitet != Energikvalitet.MALT
+                        or fall.value_kwh < 0
+                        or not bok._er_fall(siste, fall)
+                    ):
+                        raise ValueError("Ugyldig tellerfall")
+                    bok._fall = fall
+                except (ValueError, KeyError, TypeError, OverflowError, AttributeError):
+                    bok.ufullstendig = True
         if migrert["pris"] and kwargs.get("prisadapter") is None:
             bok.pris = Prisadapter.fra_lagring(migrert["pris"])
         for rad in migrert["intervaller"]:
@@ -1411,6 +1452,7 @@ def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
         "avvist_kwh",
         "ferdige_sum",
         "sist_observert",
+        "ventende_fall",
         "pris",
         "intervaller",
         "arkiv",
@@ -1448,6 +1490,7 @@ def migrer_lagring(raa: Mapping[str, Any] | None) -> dict[str, Any]:
         "avvist_kwh": float(raa.get("avvist_kwh", 0.0)),
         "ferdige_sum": dict(raa.get("ferdige_sum", {})),
         "sist_observert": raa.get("sist_observert"),
+        "ventende_fall": raa.get("ventende_fall"),
         "pris": raa.get("pris"),
         "intervaller": list(raa.get("intervaller", [])),
         "arkiv": dict(raa.get("arkiv", {})),

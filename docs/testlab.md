@@ -59,6 +59,11 @@ Med `just` og `uv` kan du gjenta disse testene uten å vente på et månedsskift
 | Panelet ved avtalebytte, midnatt og manglende priser | `just test-ha target=current -k panel` |
 | Det samme på eldste støttede HA | `just test-ha target=minimum -k panel` |
 | Forsinket måler og priser ved omstart | `just test-unit -k prisprover_omstart` |
+| Oppgradering fra 1.20.0, forsinket sluttmåling og tellerfall | `just test-unit -k oppgradering_120` |
+| Avtaleendring, bytte av måler eller boligtype | `just test-unit -k avtale_maaledekning` |
+| Fakturakontroll med 720 timer, også ved sen start og tellerfall | `just test-ha target=current -k panel_faktura` |
 | Historiske kroner mot fakturaer | `just test` |
+
+For å prøve selve oppgraderingen i Docker, kjør `python3 tests_e2e/run.py upgrade --fra v1.20.0 --sha HEAD`. Laben bygger begge versjonene fra Git og bruker siste commit som mål. Den venter på at Home Assistant skal lagre statistikk før og etter byttet.
 
 Se [alle Docker-scenarioene](../tests_e2e/README.md#hva-som-sjekkes), [testmiljøene](testing.md) og [fakturakontrollen](fakturaer/utviklerkontroll.md).

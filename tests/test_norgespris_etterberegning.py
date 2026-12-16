@@ -156,4 +156,8 @@ def test_avtalebytte_uten_fullt_timegrunnlag_forblir_ukjent_etter_omstart():
 def test_eldre_maaned_krever_entydige_belop(stotte, komp, diff, spot, norgespris):
     start = datetime(2026, 6, 1, tzinfo=OSLO)
     for tid, kjent in ((None, spot), (start, norgespris), (start + timedelta(hours=1), False)):
-        assert Avtalegrunnlag("2026-06", tid).stemmer_med_eldre_belop(stotte, komp, diff) is kjent
+        grunnlag = Avtalegrunnlag("2026-06", tid)
+        kraft = 10 - diff if tid is None else 10
+        assert grunnlag.stemmer_med_eldre_belop(stotte, komp, diff, kraft=kraft, fastpris=10) is kjent
+        for feil in (None, kraft + 1):
+            assert not grunnlag.stemmer_med_eldre_belop(stotte, komp, diff, kraft=feil, fastpris=10)

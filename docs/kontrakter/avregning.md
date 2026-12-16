@@ -283,8 +283,9 @@ tallets absoluttverdi, så en negativ pris passerer den.
 **Når `kvalitet` er `ufullstendig`.** De tre første verdiene er priskvaliteten
 etter A2.1 og C4, og de utelukker hverandre. `ufullstendig` er ikke en fjerde
 priskvalitet, den er en overstyring: **et intervall skal ha `ufullstendig` når,
-og bare når, måneden mangler historikk etter migreringen eller et opphold
-ved bytte av målekilde**, uansett hvor mange prisprøver intervallet fikk. Flagget fjernes
+og bare når, måneden mangler historikk etter migreringen, ved opphold
+mellom målekilder, ved bekreftet tellerfall eller når målingene begynner
+inne i månedens første time**, uansett hvor mange prisprøver intervallet fikk. Flagget fjernes
 ved første månedsskifte, og intervaller bokført etter det får priskvaliteten
 sin som ellers. Overstyringen gjelder også et intervall som får ny pris i en
 replay: `ufullstendig` blir stående, for det som mangler er historikk, ikke
@@ -362,8 +363,9 @@ Randtilfeller:
   standen, deltaet derfra bokføres over vinduet etter fallet, og fallet meldes
   til brukeren. En ny avlesning som ikke har steget, venter videre. Flyttes
   baselinen allerede ved fallet, blir veien tilbake fra et hikk bokført som
-  forbruk i ett pollvindu. Fallet som venter lagres ikke: baselinen står urørt,
-  så en omstart ser det samme fallet én gang til.
+  forbruk i ett pollvindu. Boken lagrer den lave standen i `ventende_fall`
+  sammen med baselinen. Etter omstart kan neste måling dermed bekrefte
+  eller avkrefte fallet. Et bekreftet fall gir et hull i måledekningen.
 - Sprang, altså et delta over `MAX_ENERGY_DELTA_KWH` som også krever høyere
   snitteffekt enn `MAX_SNITTEFFEKT_KW`: avvist, ført som
   `avregning_avvist_kwh`, og **baselinen flyttes til den nye tellerstanden**.
@@ -677,9 +679,13 @@ For inneværende og forrige måned lagres bokført avtalestart og kraftbidrag pe
 
 Ved avtaleendring regnes timene om i tidsrekkefølge med felles forbrukstak. Korreksjonen er forskjellen mellom nytt beløp og faktisk bokført bidrag. Det nye bidraget lagres sammen med de korrigerte summene. Ved forsinket måling over midnatt fordeles hele den berørte timens forbruk jevnt over det utvidede målevinduet ved avtalebytte. Bare nye kWh legges til nettleiens energiledd.
 
-Ved manglende timegrunnlag for en rettelse vises berørte beløp som ukjente. Eldre månedsbeløp beholdes på disk selv om avtalen ikke kan bekreftes.
+Ved manglende timegrunnlag for en rettelse vises berørte beløp som ukjente. Eldre månedsbeløp beholdes på disk selv om avtalen ikke kan bekreftes. Ved forsinket sluttmåling uten bokført kraftbidrag for den påbegynte timen føres bare økningen. Første nye døgn med eget beregningsgrunnlag får en selvstendig dagskostnad.
 
-Full dekning for en avsluttet måned krever at en godkjent måling dekker siste intervall fram til månedsskiftet (`sluttmaaling`). Startstanden på en ny målekilde kan aldri avslutte den forrige målerens siste time. Manglende sluttmåling i eldre filer gir heller ingen bekreftelse.
+For eldre filer uten avtalehistorikk kontrolleres også kraftkostnaden mot forbruket og Norgespris-satsen. Ved spotavtale brukes kraftkostnaden pluss den bokførte differansen. Over forbrukstaket er denne kontrollen utilstrekkelig, og beløpene vises som ukjente.
+
+Dersom hele forbruket er fra oppsettstimen og Norgespris gjaldt ved oppsettet, kan opprettelsestiden i Home Assistant avgrense målevinduet. Rettelsen krever at måledataene og de lagrede prisene gjenskaper den opprinnelige kraftkostnaden, støtten, kompensasjonen, differansen og dagskostnaden.
+
+Full dekning for en avsluttet måned krever sammenhengende målinger fra månedens start. En godkjent måling må dekke siste intervall fram til månedsskiftet (`sluttmaaling`). Startstanden på en ny målekilde kan aldri avslutte den forrige målerens siste time. Manglende sluttmåling i eldre filer gir heller ingen bekreftelse.
 
 ### Omregning av januar ved avtaleendring
 
@@ -696,7 +702,7 @@ Data-dicten inneholder blant annet disse feltene:
 | Felt                                  | Type          | Betydning                                                                                                                                                                                                                       |
 | ------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `avregning_skjema`                    | int           | Store-skjemaversjon boken ble lest fra (3).                                                                                                                                                                                     |
-| `avregning_ufullstendig`              | bool          | Måneden mangler historikk etter migrering eller kildebytte.                                                                                                                                                               |
+| `avregning_ufullstendig`              | bool          | Måneden mangler sammenhengende måledata (B3).                                                                                                                                                               |
 | `avregning_sist_observert`            | str \| None   | ISO UTC for siste behandlede avlesnings `observed_at`.                                                                                                                                                                          |
 | `avregning_kilde`                     | str \| None   | `source_identity` for energikilden boken er ført mot.                                                                                                                                                                           |
 | `avregning_siste_intervall`           | str \| None   | ISO UTC-start for siste lukkede intervall.                                                                                                                                                                                      |

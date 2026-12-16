@@ -118,9 +118,10 @@ HA-poll; dette er ikke verifisering av historisk spotavregning.
 ```bash
 python3 tests_e2e/run.py upgrade            # rundt 15 minutter
 python3 tests_e2e/run.py upgrade --fra v1.15.0
+python3 tests_e2e/run.py upgrade --fra v1.20.0
 ```
 
-Installerer den sluppet utgaven først, setter opp to anlegg gjennom dens egen
+Installerer den valgte utgaven først, setter opp to anlegg gjennom dens egen
 config-flow, kjører opp akkumulatorene, bytter integrasjonen mens containeren
 står stille, og starter igjen. Alt før byttet skjer i den gamle kodens hender,
 så lagringsfilen og config-entryene har formen den faktisk skrev. Det er
@@ -135,7 +136,7 @@ håndbygget etterligning av samme fil.
 | `test_baselinen_forkastes_en_gang` | Den kildeløse baselinen gjenopptas ikke og gir ikke falskt forbruk |
 | `test_fastleddet_er_et_periodebelop` | `monthly_cost_kr` er samme tall som akkumulert kostnad, og 8 kWh rører ikke fastleddet |
 | `test_statistikken_folger_skiftet` | Recorderens sum følger differansen, så skiftet blir ikke lest som en nullstilling |
-| `test_egendefinert_uten_fastledd` | Sju kapasitetsavhengige sensorer er Ukjent, resten har tall, og varselet forklarer |
+| `test_egendefinert_uten_fastledd` | Sju kapasitetsavhengige sensorer er Ukjent, resten har tall, og varselet forklarer hvorfor. Fra v1.17 skal kapasitetstallene også mangle før oppgraderingen. |
 | `test_satsvarsel_kun_ved_avvik` | Katalogsats og egendefinert får ikke satsvarselet |
 | `test_satsvarsel_etter_avvik` | En lagret sats som spriker får det, med begge satsene i teksten |
 

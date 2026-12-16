@@ -303,9 +303,11 @@ class Avtalegrunnlag:
         self._timer: list[tuple[float | None, ...] | None] = []
         self._avvik: dict[str, tuple[int, float | None, float | None]] = {}
 
-    def stemmer_med_eldre_belop(self, stotte: float, komp: float | None, diff: float | None) -> bool:
+    def stemmer_med_eldre_belop(
+        self, stotte: float, komp: float | None, diff: float | None, *, kraft: float | None, fastpris: float
+    ) -> bool:
         """Godta bare summer som passer med én ordning for hele måneden."""
-        if komp is None or diff is None:
+        if komp is None or diff is None or kraft is None:
             return False
         # Spot: alternativet er Norgespris, faktisk pris er spot minus støtte.
         spot = abs(diff - (komp + stotte)) < 1e-6
@@ -313,7 +315,12 @@ class Avtalegrunnlag:
         norgespris = abs(stotte) < 1e-6 and diff + komp <= 1e-6
         if spot == norgespris:
             return False
-        return spot if self.start is None else norgespris and self.start == self._foerste
+        # En etterregistrert avtale i eldre versjoner kan ha riktig
+        # fortegn og null støtte, selv om deler av kraften er ført på spot.
+        # Under taket må den faste prisen stemme for hele forbruket.
+        if self.start is None:
+            return spot and abs(kraft + diff - fastpris) < 1e-6
+        return norgespris and self.start == self._foerste and abs(kraft - fastpris) < 1e-6
 
     def _nr(self, tid: datetime) -> int:
         return (tid - self._foerste) // AVREGNINGSINTERVALL
@@ -411,9 +418,11 @@ class Avtalegrunnlag:
 
     def korriger(self, start: datetime | None, total_kwh: float) -> list[tuple[datetime, Kroner]]:
         """Før bare differansen fra det som faktisk ble bokført, én gang."""
-        if self.ukjent or self.start == start:
+        if self.start == start:
             return []
         self.start = start
+        if self.ukjent:
+            return []
         if abs(sum(post.kwh for post in self.poster.values()) - total_kwh) > 1e-6:
             self.ukjent = True
             return []

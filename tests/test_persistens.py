@@ -975,6 +975,7 @@ class TestSaveDataStructure:
             "previous_month_satser",
             "previous_month_datakvalitet",
             "daily_cost",
+            "daily_avtale_ukjent",
             "current_date",
             "current_hour_energy",
             "current_hour",

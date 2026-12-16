@@ -483,6 +483,22 @@ def test_fall_i_tellerstanden_venter_og_baselinen_staar() -> None:
     assert bok.sist_observert.value_kwh == 100.0
 
 
+@pytest.mark.parametrize("feil", [None, {"source_identity": "annen"}, {"value_kwh": 101}, {}])
+def test_ventende_fall_etter_omstart_bevarer_baselinen(feil):
+    bok = _bok()
+    bok.bokfor(_les(100, TIME))
+    bok.bokfor(_les(10, TIME + timedelta(minutes=1)))
+    lagret = bok.til_lagring()
+    if feil is not None:
+        lagret["ventende_fall"] = {**lagret["ventende_fall"], **feil} if feil else {}
+    lest = Avregningsbok.fra_lagring(lagret, dso_id="bkk")
+    assert (lest.ventende_fall is None) == (feil is not None)
+    assert lest.ufullstendig == (feil is not None)
+    # Den gamle standen kom tilbake. Den lave verdien var et sensorhikk.
+    assert lest.bokfor(_les(101, TIME + timedelta(minutes=2))).bokfort_kwh == 1
+    assert "ventende_fall" not in lest.til_lagring()
+
+
 @pytest.mark.parametrize(
     ("for_fallet", "lav", "etter", "ventet"),
     [(1000.5, 950.0, 1000.52, 0.02), (12345.0, 0.0, 12345.1, 0.1)],

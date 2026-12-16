@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.conftest import _make_entry
+from tests.conftest import _make_entry, _make_hass, _run_update
 
 OSLO = ZoneInfo("Europe/Oslo")
 
@@ -1727,3 +1727,83 @@ class TestLagringFoerFastleddsegmenter:
             "arkiv",
         ):
             assert lagret[nokkel] == original[nokkel], nokkel
+
+
+class TestIntegerMonthBackwardCompat:
+    """Old storage format stored month as integer (e.g., 3), not "2026-03"."""
+
+    def test_integer_month_converted_to_string(self, coord_module):
+        """Loading stored_month=3 should set _current_month to "YYYY-03"."""
+        stored_data = {
+            "daily_max_power": {"2026-03-01": 5.0},
+            "monthly_consumption": {"dag": 100.0, "natt": 50.0},
+            "current_month": 3,  # Old integer format
+        }
+
+        def make_store(hass, version, key):
+            store = MagicMock()
+            store.async_load = AsyncMock(return_value=stored_data)
+            store.async_save = AsyncMock()
+            store.async_remove = AsyncMock()
+            return store
+
+        coord_module.Store = MagicMock(side_effect=make_store)
+
+        hass = MagicMock()
+        coordinator = coord_module.NettleieCoordinator(hass, _make_entry())
+        asyncio.run(coordinator._load_stored_data())
+
+        # Should be converted to "YYYY-03" string
+        assert isinstance(coordinator._current_month, str)
+        assert coordinator._current_month.endswith("-03")
+        assert len(coordinator._current_month) == 7
+
+
+class TestSaveOSErrorHandler:
+    """_save_stored_data must survive disk errors."""
+
+    def test_oserror_does_not_raise(self, coord_module):
+        """When async_save raises OSError, _save_stored_data should not propagate."""
+
+        def make_store_oserror(hass, version, key):
+            store = MagicMock()
+            store.async_load = AsyncMock(return_value=None)
+            store.async_save = AsyncMock(side_effect=OSError("No space left on device"))
+            store.async_remove = AsyncMock()
+            return store
+
+        coord_module.Store = MagicMock(side_effect=make_store_oserror)
+
+        hass = MagicMock()
+        coordinator = coord_module.NettleieCoordinator(hass, _make_entry())
+
+        # Should not raise
+        asyncio.run(coordinator._save_stored_data())
+
+    def test_update_continues_after_disk_error(self, coord_module):
+        """Full update cycle should work even when saving fails."""
+        save_calls = []
+
+        def make_store_failing(hass, version, key):
+            store = MagicMock()
+            store.async_load = AsyncMock(return_value=None)
+
+            async def failing_save(data):
+                save_calls.append(data)
+                raise OSError("Disk full")
+
+            store.async_save = AsyncMock(side_effect=failing_save)
+            store.async_remove = AsyncMock()
+            return store
+
+        coord_module.Store = MagicMock(side_effect=make_store_failing)
+
+        hass = _make_hass(power_w=5000, spot_price=1.20)
+        coordinator = coord_module.NettleieCoordinator(hass, _make_entry())
+
+        # First update sets _last_update; second accumulates energy → triggers save
+        now = datetime(2026, 4, 9, 12, 0)
+        _run_update(coord_module, coordinator, now=now)
+        result = _run_update(coord_module, coordinator, now=now + timedelta(minutes=1))
+        assert result["spot_price"] == 1.20
+        assert len(save_calls) > 0

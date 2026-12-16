@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import importlib
 import sys
-from pathlib import Path
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+from tests.satser.grunnlag import FIXTURER, SCRIPTS
+
+sys.path.insert(0, str(SCRIPTS))
 
 try:
     import yaml
@@ -34,6 +35,9 @@ sjekk = importlib.import_module("sjekk_mot_fri_nettleie")
 import copy  # noqa: E402
 import json  # noqa: E402
 from datetime import date  # noqa: E402
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 JANUAR = date(2027, 1, 15)
 JULI = date(2026, 7, 15)
@@ -658,8 +662,7 @@ def test_area_overgang_gjelder_bare_kjent_forhaandsavvik():
         assert (funn.dempet_til is not None) is dempet
 
 
-FRI_NETTLEIE_FIXTURER = Path(__file__).parent / "fixtures" / "fri_nettleie"
-GYLDNE_RAPPORTER = FRI_NETTLEIE_FIXTURER / "vaktrapport"
+GYLDNE_RAPPORTER = FIXTURER / "vaktrapport"
 
 # Syntetisk katalog mot utsnittene i fixtures/fri_nettleie/utsnitt. Ekte
 # oppføringer i dso.py endres når nettselskapene endrer pris, og da ville den
@@ -847,7 +850,7 @@ def vaktkatalog(monkeypatch):
     Gir en funksjon som bytter katalogen, så samme kjøring kan prøves med og
     uten BKKs 2027-tariff ført inn.
     """
-    mappe = FRI_NETTLEIE_FIXTURER / "utsnitt"
+    mappe = FIXTURER / "utsnitt"
     slugs = sorted([p.stem for p in mappe.glob("*.yml")] + ["elvia"])
     monkeypatch.setattr(sjekk, "DSO_LIST", VAKTKATALOG)
     monkeypatch.setattr(sjekk, "KJENTE_AVVIK", VAKTUNNTAK)
@@ -918,7 +921,7 @@ class TestLokalTariffmappe:
         monkeypatch.setattr(sjekk, "DSO_LIST", katalog)
         monkeypatch.setattr(sjekk, "KJENTE_AVVIK", VAKTUNNTAK)
         ut = tmp_path / "res.json"
-        args = ["--mappe", str(FRI_NETTLEIE_FIXTURER / "utsnitt"), "--json-ut", str(ut)]
+        args = ["--mappe", str(FIXTURER / "utsnitt"), "--json-ut", str(ut)]
         assert sjekk.main([*args, "--dato", "2026-12-05", "--dso", "bkk"]) == kode
         assert ut.read_text() == (GYLDNE_RAPPORTER / f"{rapport}.json").read_text()
 
@@ -928,7 +931,7 @@ class TestLokalTariffmappe:
     def test_uleselig_fil_og_symbolsk_lenke_gir_ufullstendig(self, tmp_path, monkeypatch):
         monkeypatch.setattr(sjekk, "DSO_LIST", VAKTKATALOG_MED_2027)
         monkeypatch.setattr(sjekk, "KJENTE_AVVIK", {})
-        (tmp_path / "bkk.yml").symlink_to(FRI_NETTLEIE_FIXTURER / "utsnitt" / "bkk.yml")
+        (tmp_path / "bkk.yml").symlink_to(FIXTURER / "utsnitt" / "bkk.yml")
         (tmp_path / "fjellnett.yml").write_text("tariffer: [")
         ut = tmp_path / "res.json"
         args = ["--mappe", str(tmp_path), "--json-ut", str(ut), "--dato", "2026-12-05"]
@@ -938,7 +941,7 @@ class TestLokalTariffmappe:
 
 def _kontroller_utsnitt(dso_id: str, dato: date, entry: dict | None = None) -> sjekk.Resultat:
     """Kontroller én oppføring mot utsnittene, med filene gitt inn i stedet for nettet."""
-    mappe = FRI_NETTLEIE_FIXTURER / "utsnitt"
+    mappe = FIXTURER / "utsnitt"
     slugs = {p.stem for p in mappe.glob("*.yml")}
     return sjekk.kontroller_dso(
         dso_id, entry or VAKTKATALOG[dso_id], slugs, dato, hent=lambda slug: les_fri_nettleie(mappe, slug)
@@ -1690,7 +1693,7 @@ class TestFeilTypeIKatalogen:
     @pytest.mark.parametrize("dso_id", ["alut", "bkk", "fjellnett", "midtnett", "nettselskapet"])
     def test_ingen_variant_stopper_kjoringen(self, dso_id, monkeypatch):
         satsforslag = importlib.import_module("satsforslag")
-        mappe = FRI_NETTLEIE_FIXTURER / "utsnitt"
+        mappe = FIXTURER / "utsnitt"
         data = les_fri_nettleie(mappe, dso_id)
         fil = satsforslag.Tariffil(data, "0" * 40)
         katalog: dict = {}

@@ -258,6 +258,40 @@ class TestStromstotte:
         assert result["stromstotte_tak_naadd"] is True
 
 
+class TestStromstotteTakBoundary:
+    """coordinator.py >= 5000 kWh grense."""
+
+    def test_4999_9_kwh_still_gets_stromstotte(self, coord_module):
+        hass = _make_hass(spot_price=2.00)
+        entry = _make_entry()
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+        coordinator._monthly_consumption = coord_module.ConsumptionData(dag=3000.0, natt=1999.9)
+
+        result = _run_update(coord_module, coordinator)
+        assert result["stromstotte"] > 0
+        assert result["stromstotte_tak_naadd"] is False
+
+    def test_5000_kwh_no_stromstotte(self, coord_module):
+        hass = _make_hass(spot_price=2.00)
+        entry = _make_entry()
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+        coordinator._monthly_consumption = coord_module.ConsumptionData(dag=3000.0, natt=2000.0)
+
+        result = _run_update(coord_module, coordinator)
+        assert result["stromstotte"] == 0.0
+        assert result["stromstotte_tak_naadd"] is True
+
+    def test_5001_kwh_no_stromstotte(self, coord_module):
+        hass = _make_hass(spot_price=2.00)
+        entry = _make_entry()
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+        coordinator._monthly_consumption = coord_module.ConsumptionData(dag=3000.0, natt=2001.0)
+
+        result = _run_update(coord_module, coordinator)
+        assert result["stromstotte"] == 0.0
+        assert result["stromstotte_tak_naadd"] is True
+
+
 class TestNorgespris:
     """Norgespris calculation in update loop."""
 
@@ -909,6 +943,47 @@ class TestDailyCostCorrectness:
 # =============================================================================
 # Kapasitetsvarsel: høyeste trinn
 # =============================================================================
+
+
+class TestDictFormatKapasitetstrinn:
+    """Coordinator must normalize dict-format kapasitetstrinn to tuples."""
+
+    def test_barents_nett_dict_format_normalized(self, coord_module):
+        """Barents Nett uses dict-format, should be converted to tuples."""
+        hass = _make_hass()
+        entry = _make_entry(dso_id="barents_nett")
+
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+
+        # Should be list of tuples, not dicts
+        assert isinstance(coordinator.kapasitetstrinn, list)
+        for item in coordinator.kapasitetstrinn:
+            assert isinstance(item, tuple), f"Expected tuple, got {type(item)}: {item}"
+            assert len(item) == 2
+
+    def test_barents_nett_values_correct(self, coord_module):
+        """Verify dict->tuple conversion preserves correct values."""
+        hass = _make_hass()
+        entry = _make_entry(dso_id="barents_nett")
+
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+
+        # Published household prices from 1 October 2026.
+        # First tier: {"min": 0, "max": 2, "pris": 491} -> (2, 491)
+        assert coordinator.kapasitetstrinn[0] == (2, 491)
+        # Last tier: {"min": 20, "max": 999, "pris": 884} -> (999, 884)
+        assert coordinator.kapasitetstrinn[-1] == (999, 884)
+
+    def test_barents_nett_update_runs(self, coord_module):
+        """Full update with dict-format DSO should not crash."""
+        hass = _make_hass()
+        entry = _make_entry(dso_id="barents_nett", avgiftssone="tiltakssone")
+
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+        result = _run_update(coord_module, coordinator)
+
+        assert result["kapasitetsledd"] > 0
+        assert result["dso"] == "Barents Nett"
 
 
 class TestKapasitetVarselHighestTier:

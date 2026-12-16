@@ -7,62 +7,15 @@ using _get_forbruksavgift() / _get_mva_sats() methods.
 
 from __future__ import annotations
 
-import sys
 from unittest.mock import MagicMock
 
 import pytest
-
-# ---- HA module mocks ----
-_sensor_mod = sys.modules["homeassistant.components.sensor"]
-_sensor_mod.SensorDeviceClass = type(
-    "SensorDeviceClass",
-    (),
-    {
-        "MONETARY": "monetary",
-        "POWER": "power",
-        "ENERGY": "energy",
-    },
-)
-_sensor_mod.SensorEntity = type("SensorEntity", (), {})
-_sensor_mod.SensorStateClass = type(
-    "SensorStateClass",
-    (),
-    {
-        "MEASUREMENT": "measurement",
-        "TOTAL": "total",
-        "TOTAL_INCREASING": "total_increasing",
-    },
-)
-
-_const_mod = sys.modules["homeassistant.const"]
-_const_mod.EntityCategory = type(
-    "EntityCategory",
-    (),
-    {
-        "DIAGNOSTIC": "diagnostic",
-        "CONFIG": "config",
-    },
-)
-
-_entity_mod = sys.modules["homeassistant.helpers.entity"]
-_entity_mod.EntityCategory = _const_mod.EntityCategory
-
-_coord_mod = sys.modules["homeassistant.helpers.update_coordinator"]
-
-
-class FakeCoordinatorEntity:
-    def __init__(self, coordinator):
-        self.coordinator = coordinator
-
-
-_coord_mod.CoordinatorEntity = FakeCoordinatorEntity
-
-from stromkalkulator.const import (  # noqa: E402
+from stromkalkulator.const import (
     ENOVA_AVGIFT,
     FORBRUKSAVGIFT_ALMINNELIG,
     MVA_SATS,
 )
-from stromkalkulator.sensor import (  # noqa: E402
+from stromkalkulator.sensor import (
     EnovaavgiftSensor,
     ForbruksavgiftSensor,
 )

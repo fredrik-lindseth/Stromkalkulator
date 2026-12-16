@@ -8,8 +8,6 @@ Norgespris vs. spot, og lagringspersistens.
 from __future__ import annotations
 
 import asyncio
-import importlib
-import sys
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
@@ -310,48 +308,7 @@ class TestSensorClass:
 
     def _make_sensor(self):
         """Sett opp sensor med mock coordinator og entry."""
-        _sensor_mod = sys.modules["homeassistant.components.sensor"]
-        _sensor_mod.SensorDeviceClass = type(
-            "SensorDeviceClass",
-            (),
-            {
-                "MONETARY": "monetary",
-                "POWER": "power",
-                "ENERGY": "energy",
-            },
-        )
-        _sensor_mod.SensorEntity = type("SensorEntity", (), {})
-        _sensor_mod.SensorStateClass = type(
-            "SensorStateClass",
-            (),
-            {
-                "MEASUREMENT": "measurement",
-                "TOTAL": "total",
-                "TOTAL_INCREASING": "total_increasing",
-            },
-        )
-        _const_mod = sys.modules["homeassistant.const"]
-        _const_mod.EntityCategory = type(
-            "EntityCategory",
-            (),
-            {
-                "DIAGNOSTIC": "diagnostic",
-                "CONFIG": "config",
-            },
-        )
-        _entity_mod = sys.modules["homeassistant.helpers.entity"]
-        _entity_mod.EntityCategory = _const_mod.EntityCategory
-        _coord_mod = sys.modules["homeassistant.helpers.update_coordinator"]
-
-        class FakeCoordinatorEntity:
-            def __init__(self, coordinator):
-                self.coordinator = coordinator
-
-        _coord_mod.CoordinatorEntity = FakeCoordinatorEntity
-
-        import stromkalkulator.sensor as sensor_mod
-
-        importlib.reload(sensor_mod)
+        from stromkalkulator.sensor import AkkumulertKostnadSensor
 
         coord = MagicMock()
         coord.data = {
@@ -366,7 +323,7 @@ class TestSensorClass:
         entry.entry_id = "test"
         entry.data = {"tso": "bkk"}
 
-        s = sensor_mod.AkkumulertKostnadSensor(coord, entry)
+        s = AkkumulertKostnadSensor(coord, entry)
         return s
 
     def test_native_value(self):

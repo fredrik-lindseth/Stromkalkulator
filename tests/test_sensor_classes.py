@@ -7,66 +7,12 @@ coordinator.data. Also tests extra_state_attributes where applicable.
 
 from __future__ import annotations
 
-import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-
-# We need to set up the mocked HA modules more carefully for sensor classes
-# because they reference SensorDeviceClass, SensorStateClass, etc.
-_sensor_mod = sys.modules["homeassistant.components.sensor"]
-_sensor_mod.SensorDeviceClass = type(
-    "SensorDeviceClass",
-    (),
-    {
-        "MONETARY": "monetary",
-        "POWER": "power",
-        "ENERGY": "energy",
-        "ENUM": "enum",
-    },
-)
-_sensor_mod.SensorEntity = type("SensorEntity", (), {})
-_sensor_mod.SensorStateClass = type(
-    "SensorStateClass",
-    (),
-    {
-        "MEASUREMENT": "measurement",
-        "TOTAL": "total",
-        "TOTAL_INCREASING": "total_increasing",
-    },
-)
-
-_const_mod = sys.modules["homeassistant.const"]
-_const_mod.EntityCategory = type(
-    "EntityCategory",
-    (),
-    {
-        "DIAGNOSTIC": "diagnostic",
-        "CONFIG": "config",
-    },
-)
-
-_entity_mod = sys.modules["homeassistant.helpers.entity"]
-# Ensure EntityCategory is accessible from the entity module too
-_entity_mod.EntityCategory = _const_mod.EntityCategory
-
-_coord_mod = sys.modules["homeassistant.helpers.update_coordinator"]
-
-
-class FakeCoordinatorEntity:
-    """Minimal CoordinatorEntity stub."""
-
-    def __init__(self, coordinator):
-        self.coordinator = coordinator
-
-
-_coord_mod.CoordinatorEntity = FakeCoordinatorEntity
-
-
-# Now we can import sensor classes
-from stromkalkulator.const import STROMSTOTTE_LEVEL  # noqa: E402
-from stromkalkulator.sensor import (  # noqa: E402
+from stromkalkulator.const import STROMSTOTTE_LEVEL
+from stromkalkulator.sensor import (
     AkkumulertKostnadSensor,
     ElectricityCompanyTotalSensor,
     EnergileddDagSensor,
@@ -102,7 +48,7 @@ from stromkalkulator.sensor import (  # noqa: E402
     TotalPrisNorgesprisSensor,
 )
 
-from tests.vakter import ganget_med  # noqa: E402
+from tests.vakter import ganget_med
 
 # --- Fixtures ---
 
@@ -732,3 +678,76 @@ class TestSensorerRegnerIkkeSelv:
         import stromkalkulator.sensor as sensor_mod
 
         assert not hasattr(sensor_mod, "_beregn_nettleie")
+
+
+class TestEnergileddReverseCalculation:
+    """Verify the eks_avgifter_mva reverse calculation in attributes."""
+
+    def _make_dag_sensor(self, avgiftssone="standard"):
+        from stromkalkulator.sensor import EnergileddDagSensor
+
+        coord = MagicMock()
+        coord.data = {"energiledd_dag": 0.4613}
+        entry = MagicMock()
+        entry.entry_id = "test"
+        entry.data = {"tso": "bkk", "avgiftssone": avgiftssone}
+        return EnergileddDagSensor(coord, entry)
+
+    def _make_natt_sensor(self, avgiftssone="standard"):
+        from stromkalkulator.sensor import EnergileddNattSensor
+
+        coord = MagicMock()
+        coord.data = {"energiledd_natt": 0.2329}
+        entry = MagicMock()
+        entry.entry_id = "test"
+        entry.data = {"tso": "bkk", "avgiftssone": avgiftssone}
+        return EnergileddNattSensor(coord, entry)
+
+    def test_dag_eks_avgifter_standard(self):
+        """Standard zone: energiledd / 1.25 - forbruksavgift - enova."""
+        from stromkalkulator.const import ENOVA_AVGIFT, FORBRUKSAVGIFT_ALMINNELIG
+
+        sensor = self._make_dag_sensor("standard")
+        attrs = sensor.extra_state_attributes
+        expected = round(0.4613 / 1.25 - FORBRUKSAVGIFT_ALMINNELIG - ENOVA_AVGIFT, 4)
+        assert attrs["eks_avgifter_mva"] == expected
+
+    def test_natt_eks_avgifter_standard(self):
+        from stromkalkulator.const import ENOVA_AVGIFT, FORBRUKSAVGIFT_ALMINNELIG
+
+        sensor = self._make_natt_sensor("standard")
+        attrs = sensor.extra_state_attributes
+        expected = round(0.2329 / 1.25 - FORBRUKSAVGIFT_ALMINNELIG - ENOVA_AVGIFT, 4)
+        assert attrs["eks_avgifter_mva"] == expected
+
+    def test_dag_eks_avgifter_nord_norge(self):
+        """Nord-Norge: no MVA, so divide by 1.0, same forbruksavgift from 2026."""
+        from stromkalkulator.const import ENOVA_AVGIFT, FORBRUKSAVGIFT_ALMINNELIG
+
+        sensor = self._make_dag_sensor("nord_norge")
+        attrs = sensor.extra_state_attributes
+        # mva_sats = 0.0 for nord_norge
+        expected = round(0.4613 / 1.0 - FORBRUKSAVGIFT_ALMINNELIG - ENOVA_AVGIFT, 4)
+        assert attrs["eks_avgifter_mva"] == expected
+
+    def test_dag_eks_avgifter_tiltakssone(self):
+        """Tiltakssone: no MVA, no forbruksavgift."""
+        from stromkalkulator.const import ENOVA_AVGIFT
+
+        sensor = self._make_dag_sensor("tiltakssone")
+        attrs = sensor.extra_state_attributes
+        # mva_sats=0, forbruksavgift=0
+        expected = round(0.4613 / 1.0 - 0.0 - ENOVA_AVGIFT, 4)
+        assert attrs["eks_avgifter_mva"] == expected
+
+    def test_bkk_dag_matches_faktura(self):
+        """BKK dag: reverse should match BKK invoice value (~35.963 øre inkl. mva)."""
+        # The sensor shows eks_avgifter_mva which strips public fees
+        # BKK faktura: 35.963 øre/kWh inkl. mva -> 28.770 øre eks. mva
+        sensor = self._make_dag_sensor("standard")
+        attrs = sensor.extra_state_attributes
+        # eks_avgifter_mva should be the pure energiledd without public fees
+        # BKK invoice: 35.963 øre/kWh = 0.35963 NOK/kWh (energiledd inkl. mva, eks. avgifter)
+        # Our value: 0.4613 / 1.25 - 0.0713 - 0.01 = 0.2877
+        faktura_eks_mva = 35.963 / 100 / 1.25  # 0.28770
+        assert attrs["eks_avgifter_mva"] == pytest.approx(faktura_eks_mva, abs=0.001)

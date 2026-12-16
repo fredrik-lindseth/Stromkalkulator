@@ -48,7 +48,7 @@ sys.modules["homeassistant.util.dt"] = _dt_util_mock
 # testene asserter mot (f.eks. _attr_state_class == "total"). Vi bytter dem ut med
 # reelle typer FØR noen testfil importerer stromkalkulator.sensor. conftest lastes
 # før alle testmoduler, så module-nivå her er tidlig nok og gjør oss uavhengige av
-# import-rekkefølgen mellom testfiler. Tidligere var blokken copy-pastet i 7+ filer.
+# import-rekkefølgen mellom testfiler.
 # ---------------------------------------------------------------------------
 
 
@@ -63,7 +63,9 @@ def _install_ha_class_stubs() -> None:
     """Erstatt MagicMock-attributter med reelle typer på HA-mock-modulene."""
     sensor_mod = sys.modules["homeassistant.components.sensor"]
     sensor_mod.SensorDeviceClass = type(
-        "SensorDeviceClass", (), {"MONETARY": "monetary", "POWER": "power", "ENERGY": "energy"}
+        "SensorDeviceClass",
+        (),
+        {"MONETARY": "monetary", "POWER": "power", "ENERGY": "energy", "ENUM": "enum"},
     )
     sensor_mod.SensorEntity = type("SensorEntity", (), {})
     sensor_mod.SensorStateClass = type(

@@ -487,3 +487,255 @@ class TestValidateConsumption:
         result = validate({"dag": -100.0, "natt": 50.0})
         assert result.dag == 0.0
         assert result.natt == 50.0
+
+
+class TestManglendeSensorerFellerIkkeOppdateringen:
+    """En slettet sensor er en måling som uteble, ikke en feilkonfigurasjon.
+
+    Før kastet coordinatoren UpdateFailed før vaktholdet hadde sagt fra, og
+    stoppet samtidig energi og energiledd som ikke trengte den sensoren i det
+    hele tatt.
+    """
+
+    def test_begge_sensorene_borte_gir_data(self, coord_module):
+        hass = MagicMock()
+        hass.states.get = MagicMock(return_value=None)
+
+        coordinator = coord_module.NettleieCoordinator(hass, _make_entry())
+        resultat = _run_update(coord_module, coordinator)
+
+        assert resultat["current_power_kw"] is None
+        assert resultat["spot_price_valid"] is False
+
+    def test_power_borte_spot_gyldig(self, coord_module):
+        hass = MagicMock()
+
+        def get_state(eid):
+            if "spot" in eid:
+                return _make_state(1.20)
+            return None
+
+        hass.states.get = MagicMock(side_effect=get_state)
+        coordinator = coord_module.NettleieCoordinator(hass, _make_entry())
+        resultat = _run_update(coord_module, coordinator)
+
+        assert resultat["current_power_kw"] is None
+        assert resultat["spot_price_valid"] is True
+
+    def test_spot_borte_power_gyldig(self, coord_module):
+        hass = MagicMock()
+
+        def get_state(eid):
+            if "power" in eid:
+                return _make_state(5000)
+            return None
+
+        hass.states.get = MagicMock(side_effect=get_state)
+        coordinator = coord_module.NettleieCoordinator(hass, _make_entry())
+        resultat = _run_update(coord_module, coordinator)
+
+        assert resultat["current_power_kw"] == 5.0
+        assert resultat["spot_price_valid"] is False
+
+
+class TestPowerReadingValidation:
+    """Ekstreme effektverdier skal forkastes, ikke bli til 0.
+
+    En 0 er en måling som sier at anlegget ikke bruker noe. Et avvist tall er
+    fravær av måling, og de to skal ikke se like ut.
+    """
+
+    def test_nan_power_er_ingen_maaling(self, coord_module):
+        """NaN er ikke et tall vi kan regne på, og ingen 0 heller."""
+        hass = _make_hass(power_w=float("nan"))
+        coordinator = coord_module.NettleieCoordinator(hass, _make_entry())
+
+        result = _run_update(coord_module, coordinator)
+        assert result["current_power_kw"] is None
+
+    def test_inf_power_er_ingen_maaling(self, coord_module):
+        hass = _make_hass(power_w=float("inf"))
+        coordinator = coord_module.NettleieCoordinator(hass, _make_entry())
+
+        result = _run_update(coord_module, coordinator)
+        assert result["current_power_kw"] is None
+
+    def test_over_500kw_avvises(self, coord_module):
+        """Over 500 kW er ingen husinstallasjon, og avlesningen forkastes."""
+        hass = _make_hass(power_w=600_000)
+        coordinator = coord_module.NettleieCoordinator(hass, _make_entry())
+
+        result = _run_update(coord_module, coordinator)
+        assert result["current_power_kw"] is None
+
+    def test_exactly_500kw_not_clamped(self, coord_module):
+        """Power exactly at 500,000 W should pass through."""
+        hass = _make_hass(power_w=500_000)
+        coordinator = coord_module.NettleieCoordinator(hass, _make_entry())
+
+        result = _run_update(coord_module, coordinator)
+        assert result["current_power_kw"] == 500.0
+
+
+class TestCoordinatorInitFallbacks:
+    """Invalid config values in entry.data should fall back to DSO defaults."""
+
+    # Satsen under er BKKs tariff på den låste testdatoen 2026-06-15 i
+    # tests/conftest.py. Flyttes datoen forbi en ny BKK-tariff, eller får BKK en
+    # tariffversjon som gjelder før den, er det tallet her som skal følge med.
+    def test_invalid_energiledd_dag_falls_back(self, coord_module):
+        """Non-numeric energiledd_dag should fall back to DSO default."""
+        hass = MagicMock()
+        entry = _make_entry(extra_data={"energiledd_dag": "invalid", "tariffmodus": "manual"})
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+
+        # BKK default eks-mva = 0.28770; coordinator regner inkl-mva fra det.
+        assert coordinator.energiledd_dag_eks_mva == pytest.approx(0.28770)
+
+    # Samme forutsetning som testen over: BKKs nattsats på testdatoen 2026-06-15.
+    def test_invalid_energiledd_natt_falls_back(self, coord_module):
+        """Non-numeric energiledd_natt should fall back to DSO default."""
+        hass = MagicMock()
+        entry = _make_entry(extra_data={"energiledd_natt": None, "tariffmodus": "manual"})
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+
+        assert coordinator.energiledd_natt_eks_mva == pytest.approx(0.10500)
+
+    def test_invalid_kapasitet_varsel_terskel_falls_back(self, coord_module):
+        """Non-numeric terskel should fall back to default 2.0."""
+        hass = MagicMock()
+        entry = _make_entry(extra_data={"kapasitet_varsel_terskel": "abc"})
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+
+        assert coordinator.kapasitet_varsel_terskel == 2.0
+
+    def test_valid_custom_energiledd_used(self, coord_module):
+        """En overstyring gjelder når entryet står i manual.
+
+        Brukerens override er eks-mva. Coordinator beregner inkl-mva fra sone.
+        Uten `tariffmodus: manual` ville katalogen gjeldt: et tall på entryet er
+        ikke lenger nok til å slå dso.py (kontrakt §6).
+        """
+        hass = MagicMock()
+        entry = _make_entry(
+            extra_data={
+                "energiledd_dag": 0.40,
+                "energiledd_natt": 0.20,
+                "tariffmodus": "manual",
+            }
+        )
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+
+        assert coordinator.energiledd_dag_eks_mva == 0.40
+        assert coordinator.energiledd_natt_eks_mva == 0.20
+        # BKK = standard sone (mva 25%, forbruksavgift 7.13)
+        # inkl_dag = (0.40 + 0.0713 + 0.01) * 1.25 = 0.601625
+        assert coordinator.energiledd_dag == pytest.approx(0.601625, abs=1e-5)
+        assert coordinator.energiledd_natt == pytest.approx(0.351625, abs=1e-5)
+
+
+class TestElectricityCompanyPriceBadValues:
+    """coordinator.py caching av strømleverandør-pris."""
+
+    def test_unavailable_elco_price_uses_cache(self, coord_module):
+        """Cache survives when sensor becomes unavailable."""
+        hass = MagicMock()
+
+        def get_state_valid(eid):
+            if "power" in eid:
+                return _make_state(5000)
+            if "spot" in eid:
+                return _make_state(1.20)
+            if "elco" in eid:
+                return _make_state(0.85)
+            return None
+
+        hass.states.get = MagicMock(side_effect=get_state_valid)
+
+        entry = _make_entry(
+            extra_data={
+                "electricity_provider_price_sensor": "sensor.elco",
+                "spot_price_sensor": "sensor.spot_price",
+                "spotpris_inkl_mva": True,
+            }
+        )
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+        _run_update(coord_module, coordinator)  # cache 0.85
+
+        # Now make sensor unavailable
+        unavailable_state = MagicMock()
+        unavailable_state.state = "unavailable"
+
+        def get_state_unavail(eid):
+            if "power" in eid:
+                return _make_state(5000)
+            if "spot" in eid:
+                return _make_state(1.20)
+            if "elco" in eid:
+                return unavailable_state
+            return None
+
+        hass.states.get = MagicMock(side_effect=get_state_unavail)
+
+        result = _run_update(coord_module, coordinator)
+        assert result["electricity_company_price"] == 0.85
+
+    def test_garbage_elco_price_without_cache_returns_none(self, coord_module):
+        """ValueError on parse, no cache → None."""
+        garbage_state = MagicMock()
+        garbage_state.state = "abc"
+
+        hass = MagicMock()
+
+        def get_state(eid):
+            if "power" in eid:
+                return _make_state(5000)
+            if "spot" in eid:
+                return _make_state(1.20)
+            if "elco" in eid:
+                return garbage_state
+            return None
+
+        hass.states.get = MagicMock(side_effect=get_state)
+
+        entry = _make_entry(
+            extra_data={
+                "electricity_provider_price_sensor": "sensor.elco",
+                "spot_price_sensor": "sensor.spot_price",
+                "spotpris_inkl_mva": True,
+            }
+        )
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+
+        result = _run_update(coord_module, coordinator)
+        assert result["electricity_company_price"] is None
+
+    def test_nan_elco_price_not_cached(self, coord_module):
+        """NaN parses as float but isfinite() rejects it → None (not cached)."""
+        nan_state = MagicMock()
+        nan_state.state = "nan"
+
+        hass = MagicMock()
+
+        def get_state(eid):
+            if "power" in eid:
+                return _make_state(5000)
+            if "spot" in eid:
+                return _make_state(1.20)
+            if "elco" in eid:
+                return nan_state
+            return None
+
+        hass.states.get = MagicMock(side_effect=get_state)
+
+        entry = _make_entry(
+            extra_data={
+                "electricity_provider_price_sensor": "sensor.elco",
+                "spot_price_sensor": "sensor.spot_price",
+                "spotpris_inkl_mva": True,
+            }
+        )
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+
+        result = _run_update(coord_module, coordinator)
+        assert result["electricity_company_price"] is None

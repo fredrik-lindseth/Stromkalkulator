@@ -22,16 +22,17 @@ import re
 import subprocess
 import sys
 from datetime import date
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from tests.test_dso_skriver import BKK_2027 as BKK_2027_FORSLAG
-from tests.test_dso_skriver import _med_frosset_bkk
-from tests.test_satsforslag import KATALOG, UTSNITT
+from tests.satser.bkk import BKK_2027 as BKK_2027_FORSLAG
+from tests.satser.bkk import _med_frosset_bkk
+from tests.satser.grunnlag import KATALOG, ROT, SCRIPTS, UTSNITT
 
-SCRIPTS = Path(__file__).parent.parent / "scripts"
+if TYPE_CHECKING:
+    from pathlib import Path
+
 sys.path.insert(0, str(SCRIPTS))
 sats_pr = importlib.import_module("sats_pr")
 sjekk = importlib.import_module("sjekk_mot_fri_nettleie")
@@ -1345,7 +1346,7 @@ class TestToFaser:
 # Workflowen
 
 
-WORKFLOW = Path(__file__).parent.parent / ".github" / "workflows" / "fri-nettleie-sjekk.yml"
+WORKFLOW = ROT / ".github" / "workflows" / "fri-nettleie-sjekk.yml"
 
 
 class TestWorkflow:

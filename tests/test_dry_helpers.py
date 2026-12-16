@@ -2,60 +2,11 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
 from datetime import datetime
 from unittest.mock import MagicMock
 
 import pytest
-
-# Patch HA modules so sensor.py classes can be imported without a live HA instance.
-# This must mirror what test_sensor_classes.py does to avoid metaclass conflicts.
-_sensor_mod = sys.modules["homeassistant.components.sensor"]
-_sensor_mod.SensorDeviceClass = type(
-    "SensorDeviceClass",
-    (),
-    {
-        "MONETARY": "monetary",
-        "POWER": "power",
-        "ENERGY": "energy",
-    },
-)
-_sensor_mod.SensorEntity = type("SensorEntity", (), {})
-_sensor_mod.SensorStateClass = type(
-    "SensorStateClass",
-    (),
-    {
-        "MEASUREMENT": "measurement",
-        "TOTAL": "total",
-        "TOTAL_INCREASING": "total_increasing",
-    },
-)
-
-_const_mod = sys.modules["homeassistant.const"]
-_const_mod.EntityCategory = type(
-    "EntityCategory",
-    (),
-    {
-        "DIAGNOSTIC": "diagnostic",
-        "CONFIG": "config",
-    },
-)
-
-_entity_mod = sys.modules["homeassistant.helpers.entity"]
-_entity_mod.EntityCategory = _const_mod.EntityCategory
-
-_coord_mod = sys.modules["homeassistant.helpers.update_coordinator"]
-
-
-class _FakeCoordinatorEntity:
-    def __init__(self, coordinator):
-        self.coordinator = coordinator
-
-
-_coord_mod.CoordinatorEntity = _FakeCoordinatorEntity
-
-from stromkalkulator.sensor import _bokfort_nettleie, _tall  # noqa: E402
+from stromkalkulator.sensor import _bokfort_nettleie, _tall
 
 
 class TestTall:
@@ -110,31 +61,6 @@ class TestBokfortNettleie:
         assert _bokfort_nettleie(data) == 150.0
 
 
-class _FakeDataUpdateCoordinator:
-    """Minimal stand-in for DataUpdateCoordinator used during coordinator import."""
-
-    def __init_subclass__(cls, **kwargs):
-        pass
-
-    def __class_getitem__(cls, item):
-        return cls
-
-    def __init__(self, hass, logger, *, config_entry=None, name, update_interval):
-        self.hass = hass
-
-
-@pytest.fixture(autouse=True)
-def _patch_coordinator_base():
-    """Ensure NettleieCoordinator inherits from a real class, not a MagicMock."""
-    original = getattr(_coord_mod, "DataUpdateCoordinator", None)
-    _coord_mod.DataUpdateCoordinator = _FakeDataUpdateCoordinator
-    import stromkalkulator.coordinator as coord
-
-    importlib.reload(coord)
-    yield coord.NettleieCoordinator
-    _coord_mod.DataUpdateCoordinator = original
-
-
 class TestEffektWatt:
     """Effektavlesningen, etter at adapteren tok over enhetene.
 
@@ -177,49 +103,49 @@ class TestEffektWatt:
         coord._les_inputer(datetime(2026, 6, 15, 12, 0))
         return coord._effekt_watt(rolle)
 
-    def test_normal_value(self, _patch_coordinator_base):
-        coord = self._make_coordinator(_patch_coordinator_base, "5000")
+    def test_normal_value(self, coord_module):
+        coord = self._make_coordinator(coord_module.NettleieCoordinator, "5000")
         assert self._les(coord) == 5000.0
 
-    def test_kilowatt_normaliseres_til_watt(self, _patch_coordinator_base):
+    def test_kilowatt_normaliseres_til_watt(self, coord_module):
         """Funnet som ga tusen ganger for lite: en kW-sensor ble lest som W."""
-        coord = self._make_coordinator(_patch_coordinator_base, "5", unit="kW")
+        coord = self._make_coordinator(coord_module.NettleieCoordinator, "5", unit="kW")
         assert self._les(coord) == 5000.0
 
-    def test_unavailable(self, _patch_coordinator_base):
-        coord = self._make_coordinator(_patch_coordinator_base, "unavailable")
+    def test_unavailable(self, coord_module):
+        coord = self._make_coordinator(coord_module.NettleieCoordinator, "unavailable")
         assert self._les(coord) is None
 
-    def test_unknown(self, _patch_coordinator_base):
-        coord = self._make_coordinator(_patch_coordinator_base, "unknown")
+    def test_unknown(self, coord_module):
+        coord = self._make_coordinator(coord_module.NettleieCoordinator, "unknown")
         assert self._les(coord) is None
 
-    def test_none_state(self, _patch_coordinator_base):
-        coord = self._make_coordinator_none(_patch_coordinator_base)
+    def test_none_state(self, coord_module):
+        coord = self._make_coordinator_none(coord_module.NettleieCoordinator)
         assert self._les(coord) is None
 
-    def test_non_numeric(self, _patch_coordinator_base):
-        coord = self._make_coordinator(_patch_coordinator_base, "abc")
+    def test_non_numeric(self, coord_module):
+        coord = self._make_coordinator(coord_module.NettleieCoordinator, "abc")
         assert self._les(coord) is None
 
-    def test_nan(self, _patch_coordinator_base):
-        coord = self._make_coordinator(_patch_coordinator_base, "nan")
+    def test_nan(self, coord_module):
+        coord = self._make_coordinator(coord_module.NettleieCoordinator, "nan")
         assert self._les(coord) is None
 
-    def test_inf(self, _patch_coordinator_base):
-        coord = self._make_coordinator(_patch_coordinator_base, "inf")
+    def test_inf(self, coord_module):
+        coord = self._make_coordinator(coord_module.NettleieCoordinator, "inf")
         assert self._les(coord) is None
 
-    def test_over_500kw_avvises(self, _patch_coordinator_base):
-        coord = self._make_coordinator(_patch_coordinator_base, "600000")
+    def test_over_500kw_avvises(self, coord_module):
+        coord = self._make_coordinator(coord_module.NettleieCoordinator, "600000")
         assert self._les(coord) is None
 
-    def test_negative(self, _patch_coordinator_base):
+    def test_negative(self, coord_module):
         # Negativ effekt klippes til 0: power_sensor er unidireksjonell import,
         # negative verdier er sensorstøy eller feilkonfig og skal ikke telle.
-        coord = self._make_coordinator(_patch_coordinator_base, "-100")
+        coord = self._make_coordinator(coord_module.NettleieCoordinator, "-100")
         assert self._les(coord) == 0.0
 
-    def test_rolle_uten_entitet(self, _patch_coordinator_base):
-        coord = self._make_coordinator(_patch_coordinator_base, "5000")
+    def test_rolle_uten_entitet(self, coord_module):
+        coord = self._make_coordinator(coord_module.NettleieCoordinator, "5000")
         assert self._les(coord, rolle="eksport") is None

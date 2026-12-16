@@ -12,55 +12,19 @@ docs/incidents/005-stromstotte-terskel-mva-sone.md.
 from __future__ import annotations
 
 import asyncio
-import sys
 from unittest.mock import MagicMock
 
 import pytest
-
-from tests.conftest import _make_entry as _base_make_entry
-from tests.conftest import _make_hass as _base_make_hass
-
-# ---- HA module mocks for sensor-instansiering (samme mønster som test_sensor_classes) ----
-_sensor_mod = sys.modules["homeassistant.components.sensor"]
-_sensor_mod.SensorDeviceClass = type(
-    "SensorDeviceClass",
-    (),
-    {
-        "MONETARY": "monetary",
-        "POWER": "power",
-        "ENERGY": "energy",
-    },
-)
-_sensor_mod.SensorEntity = type("SensorEntity", (), {})
-_sensor_mod.SensorStateClass = type(
-    "SensorStateClass",
-    (),
-    {
-        "MEASUREMENT": "measurement",
-        "TOTAL": "total",
-        "TOTAL_INCREASING": "total_increasing",
-    },
-)
-_const_mod = sys.modules["homeassistant.const"]
-_const_mod.EntityCategory = type("EntityCategory", (), {"DIAGNOSTIC": "diagnostic", "CONFIG": "config"})
-_entity_mod = sys.modules["homeassistant.helpers.entity"]
-_entity_mod.EntityCategory = _const_mod.EntityCategory
-_coord_mod = sys.modules["homeassistant.helpers.update_coordinator"]
-
-
-class _FakeCoordinatorEntity:
-    def __init__(self, coordinator):
-        self.coordinator = coordinator
-
-
-_coord_mod.CoordinatorEntity = _FakeCoordinatorEntity
-
-from stromkalkulator.const import (  # noqa: E402
+from stromkalkulator.const import (
     STROMSTOTTE_LEVEL,
     STROMSTOTTE_RATE,
     get_stromstotte_terskel,
 )
-from stromkalkulator.sensor import StromstotteSensor  # noqa: E402
+from stromkalkulator.sensor import StromstotteSensor
+
+from tests.conftest import _make_entry as _base_make_entry
+from tests.conftest import _make_hass as _base_make_hass
+from tests.conftest import _run_update
 
 # Terskler per sone (NOK/kWh, samme enhet som normalisert spotpris)
 TERSKEL = {
@@ -182,3 +146,41 @@ class TestSensorTerskelAttributt:
     # Strømstøtte-aktiv-attributtene (terskel/over_terskel/note) er flyttet til
     # binary_sensor; sonebevisst terskel dekkes av
     # tests/test_binary_sensor.py::TestStromstotteAktivBinarySensor.
+
+
+class TestGetDefaultAvgiftssone:
+    """get_default_avgiftssone maps price areas to tax zones."""
+
+    @pytest.mark.parametrize(
+        ("prisomrade", "expected"),
+        [
+            ("NO1", "standard"),
+            ("NO2", "standard"),
+            ("NO3", "standard"),  # NO3 = Trøndelag/Møre og Romsdal, HAR mva
+            ("NO4", "nord_norge"),
+            ("NO5", "standard"),
+        ],
+        ids=["NO1_sor", "NO2_sor", "NO3_standard", "NO4_nord", "NO5_sor"],
+    )
+    def test_price_area_to_avgiftssone(self, prisomrade, expected):
+        from stromkalkulator.const import get_default_avgiftssone
+
+        assert get_default_avgiftssone(prisomrade) == expected
+
+
+class TestNordNorgeAvgiftssone:
+    """Forbruksavgift uten MVA (nord_norge: full avgift, 0% mva)."""
+
+    def test_nord_norge_forbruksavgift_no_mva(self, coord_module):
+        hass = _base_make_hass()
+        entry = _base_make_entry(extra_data={"avgiftssone": "nord_norge"})
+        entry.data["avgiftssone"] = "nord_norge"
+        coordinator = coord_module.NettleieCoordinator(hass, entry)
+
+        result = _run_update(coord_module, coordinator)
+        # forbruksavgift: 0.0713 * (1 + 0.0) = 0.0713 (no MVA)
+        assert result["forbruksavgift_inkl_mva"] == round(0.0713, 4)
+        # enova: 0.01 * (1 + 0.0) = 0.01 (no MVA)
+        assert result["enova_inkl_mva"] == round(0.01, 4)
+        # total avgifter: 0.0713 + 0.01 = 0.0813
+        assert result["offentlige_avgifter"] == round(0.0813, 4)

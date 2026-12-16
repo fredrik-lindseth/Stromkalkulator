@@ -140,7 +140,7 @@ STANDARDVERDIER: dict[str, int | bool] = {
 
 # Grensene er de samme som i satsforslag.py (ENERGILEDD_ORE, FASTLEDD_KR_AAR,
 # TERSKEL), regnet om til enhetene i dso.py. Skriveren kontrollerer selv fordi
-# filen kan ha vært endret mellom de to stegene. tests/test_dso_skriver.py
+# filen kan ha vært endret mellom de to stegene. tests/satser/test_dso_skriver.py
 # feiler hvis de to kommer ut av takt.
 ENERGILEDD = ("energiledd", -0.5, 1.5)
 FASTLEDD_KR_AAR_MAKS = 1_000_000.0

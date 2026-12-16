@@ -8,65 +8,16 @@ rather than just forwarding a coordinator key.
 
 from __future__ import annotations
 
-import sys
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
-
-# ---- HA module mocks (must match conftest / test_sensor_classes) ----
-_sensor_mod = sys.modules["homeassistant.components.sensor"]
-_sensor_mod.SensorDeviceClass = type(
-    "SensorDeviceClass",
-    (),
-    {
-        "MONETARY": "monetary",
-        "POWER": "power",
-        "ENERGY": "energy",
-    },
-)
-_sensor_mod.SensorEntity = type("SensorEntity", (), {})
-_sensor_mod.SensorStateClass = type(
-    "SensorStateClass",
-    (),
-    {
-        "MEASUREMENT": "measurement",
-        "TOTAL": "total",
-        "TOTAL_INCREASING": "total_increasing",
-    },
-)
-
-_const_mod = sys.modules["homeassistant.const"]
-_const_mod.EntityCategory = type(
-    "EntityCategory",
-    (),
-    {
-        "DIAGNOSTIC": "diagnostic",
-        "CONFIG": "config",
-    },
-)
-
-_entity_mod = sys.modules["homeassistant.helpers.entity"]
-_entity_mod.EntityCategory = _const_mod.EntityCategory
-
-_coord_mod = sys.modules["homeassistant.helpers.update_coordinator"]
-
-
-class FakeCoordinatorEntity:
-    """Minimal CoordinatorEntity stub."""
-
-    def __init__(self, coordinator):
-        self.coordinator = coordinator
-
-
-_coord_mod.CoordinatorEntity = FakeCoordinatorEntity
-
-from stromkalkulator.const import (  # noqa: E402
+from stromkalkulator.const import (
     ENOVA_AVGIFT,
     FORBRUKSAVGIFT_ALMINNELIG,
 )
-from stromkalkulator.sensor import (  # noqa: E402
+from stromkalkulator.sensor import (
     AkkumulertKostnadSensor,
     DagskostnadSensor,
     EstimertMaanedskostnadSensor,
@@ -651,3 +602,76 @@ class TestUkjentFastledd:
         data = self._data(ukjent=True)
         assert MaanedligAvgifterSensor(_make_coordinator(data), _make_entry()).native_value is not None
         assert MaanedligForbrukTotalSensor(_make_coordinator(data), _make_entry()).native_value is not None
+
+
+class TestMaanedligStromstotteSensor:
+    """MaanedligStromstotteSensor: total_kwh * stromstotte_per_kwh."""
+
+    def _make_sensor(self, data):
+        from stromkalkulator.sensor import MaanedligStromstotteSensor
+
+        coord = MagicMock()
+        coord.data = data
+        entry = MagicMock()
+        entry.entry_id = "test"
+        entry.data = {"tso": "bkk"}
+        return MaanedligStromstotteSensor(coord, entry)
+
+    def test_normal_calculation(self):
+        """Leser bokført støtte, ikke forbruk ganget med gjeldende sats."""
+        sensor = self._make_sensor(
+            {
+                "monthly_stromstotte_kr": 200.0,
+                "monthly_consumption_total_kwh": 400.0,
+                "stromstotte": 0.50,
+            }
+        )
+        assert sensor.native_value == 200.0
+
+    def test_ignorerer_gjeldende_sats(self):
+        """Satsen endrer seg time for time; den bokførte summen gjør ikke det."""
+        sensor = self._make_sensor(
+            {
+                "monthly_stromstotte_kr": 42.0,
+                "monthly_consumption_total_kwh": 400.0,
+                "stromstotte": 0.50,
+            }
+        )
+        assert sensor.native_value == 42.0
+
+    def test_zero_stromstotte(self):
+        """No subsidy -> 0 kr."""
+        sensor = self._make_sensor(
+            {
+                "monthly_consumption_total_kwh": 400.0,
+                "stromstotte": 0,
+            }
+        )
+        assert sensor.native_value == 0.0
+
+    def test_zero_consumption(self):
+        """No consumption -> 0 kr."""
+        sensor = self._make_sensor(
+            {
+                "monthly_consumption_total_kwh": 0,
+                "stromstotte": 0.50,
+            }
+        )
+        assert sensor.native_value == 0.0
+
+    def test_returns_none_when_no_data(self):
+        sensor = self._make_sensor(None)
+        assert sensor.native_value is None
+
+    def test_attributes_include_merknad(self):
+        sensor = self._make_sensor(
+            {
+                "monthly_consumption_total_kwh": 100.0,
+                "stromstotte": 0.30,
+                "har_norgespris": False,
+            }
+        )
+        attrs = sensor.extra_state_attributes
+        assert "merknad" in attrs
+        assert attrs["stromstotte_per_kwh"] == 0.30
+        assert attrs["har_norgespris"] is False

@@ -10,51 +10,11 @@ fortsatt være tilgjengelige.
 from __future__ import annotations
 
 import asyncio
-import sys
 from datetime import datetime
 from unittest.mock import MagicMock
 
 import pytest
-
-from tests.conftest import _make_entry as _base_make_entry
-from tests.conftest import _make_hass as _base_make_hass
-
-# ---- HA module mocks for sensor-instansiering ----
-_sensor_mod = sys.modules["homeassistant.components.sensor"]
-_sensor_mod.SensorDeviceClass = type(
-    "SensorDeviceClass",
-    (),
-    {
-        "MONETARY": "monetary",
-        "POWER": "power",
-        "ENERGY": "energy",
-    },
-)
-_sensor_mod.SensorEntity = type("SensorEntity", (), {})
-_sensor_mod.SensorStateClass = type(
-    "SensorStateClass",
-    (),
-    {
-        "MEASUREMENT": "measurement",
-        "TOTAL": "total",
-        "TOTAL_INCREASING": "total_increasing",
-    },
-)
-_const_mod = sys.modules["homeassistant.const"]
-_const_mod.EntityCategory = type("EntityCategory", (), {"DIAGNOSTIC": "diagnostic", "CONFIG": "config"})
-_entity_mod = sys.modules["homeassistant.helpers.entity"]
-_entity_mod.EntityCategory = _const_mod.EntityCategory
-_coord_mod = sys.modules["homeassistant.helpers.update_coordinator"]
-
-
-class _FakeCoordinatorEntity:
-    def __init__(self, coordinator):
-        self.coordinator = coordinator
-
-
-_coord_mod.CoordinatorEntity = _FakeCoordinatorEntity
-
-from stromkalkulator.sensor import (  # noqa: E402
+from stromkalkulator.sensor import (
     ElectricityCompanyTotalSensor,
     EnergileddSensor,
     KapasitetstrinnSensor,
@@ -70,6 +30,9 @@ from stromkalkulator.sensor import (  # noqa: E402
     TotalPrisInklAvgifterSensor,
     TotalPrisNorgesprisSensor,
 )
+
+from tests.conftest import _make_entry as _base_make_entry
+from tests.conftest import _make_hass as _base_make_hass
 
 
 def _data(spot_valid=True, har_norgespris=False, over_tak=False):

@@ -621,51 +621,7 @@ def test_maanedlig_total_sensor_matcher_faktura(faktura):
     avgiftene ligger allerede i energileddet, og legges de på en gang til blir
     totalen ~160-170 kr for høy.
     """
-    import sys
     from unittest.mock import MagicMock
-
-    # Sett opp HA-mocks som test_monthly_sensors gjør
-    _sensor_mod = sys.modules["homeassistant.components.sensor"]
-    _sensor_mod.SensorDeviceClass = type(
-        "SensorDeviceClass",
-        (),
-        {
-            "MONETARY": "monetary",
-            "POWER": "power",
-            "ENERGY": "energy",
-        },
-    )
-    _sensor_mod.SensorEntity = type("SensorEntity", (), {})
-    _sensor_mod.SensorStateClass = type(
-        "SensorStateClass",
-        (),
-        {
-            "MEASUREMENT": "measurement",
-            "TOTAL": "total",
-            "TOTAL_INCREASING": "total_increasing",
-        },
-    )
-
-    _const_mod = sys.modules["homeassistant.const"]
-    _const_mod.EntityCategory = type(
-        "EntityCategory",
-        (),
-        {
-            "DIAGNOSTIC": "diagnostic",
-            "CONFIG": "config",
-        },
-    )
-
-    _entity_mod = sys.modules["homeassistant.helpers.entity"]
-    _entity_mod.EntityCategory = _const_mod.EntityCategory
-
-    _coord_mod = sys.modules["homeassistant.helpers.update_coordinator"]
-
-    class FakeCoordinatorEntity:
-        def __init__(self, coordinator):
-            self.coordinator = coordinator
-
-    _coord_mod.CoordinatorEntity = FakeCoordinatorEntity
 
     from custom_components.stromkalkulator.sensor import MaanedligTotalSensor
 

@@ -884,6 +884,43 @@ class TestGyldenVaktrapport:
         assert json_ut.read_text() == (GYLDNE_RAPPORTER / f"{navn}.json").read_text()
 
 
+class TestLokalTariffmappe:
+    @pytest.fixture(autouse=True)
+    def uten_nett(self, monkeypatch):
+        def avvis(*args, **kwargs):
+            pytest.fail("En lokal kontroll skal ikke kontakte GitHub")
+
+        monkeypatch.setattr(sjekk.urllib.request, "urlopen", avvis)
+
+    @pytest.mark.parametrize(
+        ("katalog", "rapport", "kode"),
+        [
+            (VAKTKATALOG, "kommende", 1),
+            (VAKTKATALOG_MED_2027, "verifisert", 0),
+        ],
+    )
+    def test_samme_resultat_som_fra_nettet(self, tmp_path, monkeypatch, katalog, rapport, kode):
+        monkeypatch.setattr(sjekk, "DSO_LIST", katalog)
+        monkeypatch.setattr(sjekk, "KJENTE_AVVIK", VAKTUNNTAK)
+        ut = tmp_path / "res.json"
+        args = ["--mappe", str(FRI_NETTLEIE_FIXTURER / "utsnitt"), "--json-ut", str(ut)]
+        assert sjekk.main([*args, "--dato", "2026-12-05", "--dso", "bkk"]) == kode
+        assert ut.read_text() == (GYLDNE_RAPPORTER / f"{rapport}.json").read_text()
+
+    def test_manglende_mappe_gir_ufullstendig(self, tmp_path):
+        assert sjekk.main(["--mappe", str(tmp_path / "mangler")]) == 2
+
+    def test_uleselig_fil_og_symbolsk_lenke_gir_ufullstendig(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(sjekk, "DSO_LIST", VAKTKATALOG_MED_2027)
+        monkeypatch.setattr(sjekk, "KJENTE_AVVIK", {})
+        (tmp_path / "bkk.yml").symlink_to(FRI_NETTLEIE_FIXTURER / "utsnitt" / "bkk.yml")
+        (tmp_path / "fjellnett.yml").write_text("tariffer: [")
+        ut = tmp_path / "res.json"
+        args = ["--mappe", str(tmp_path), "--json-ut", str(ut), "--dato", "2026-12-05"]
+        assert sjekk.main([*args, "--dso", "bkk,fjellnett"]) == 2
+        assert json.loads(ut.read_text())["ufullstendig"] == ["bkk", "fjellnett"]
+
+
 def _kontroller_utsnitt(dso_id: str, dato: date, entry: dict | None = None) -> sjekk.Resultat:
     """Kontroller én oppføring mot utsnittene, med filene gitt inn i stedet for nettet."""
     mappe = FRI_NETTLEIE_FIXTURER / "utsnitt"

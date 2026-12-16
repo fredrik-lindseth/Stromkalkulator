@@ -65,6 +65,8 @@ Kjør denne før du endrer satser. CI kjører også sjekken ukentlig.
 uv run --with pyyaml python scripts/sjekk_mot_fri_nettleie.py --bare-avvik
 ```
 
+Har du klonet fri-nettleie, kan du legge til `--mappe fri-nettleie/tariffer` for å sjekke filene uten nettverk. I CI leser vakten og satsforslagene fra samme klone, så de bruker samme versjon av tariffene.
+
 | Exit | Utfall |
 | --- | --- |
 | 0 | Sammenlignbare priser og metoder stemmer. |

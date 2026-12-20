@@ -30,7 +30,9 @@ Forbruksavgift, Enova-påslag og mva står i samme tabell, så et år er ført f
 
 Stortinget vedtok 14. desember 2026 en alminnelig elavgift på **7,32 øre/kWh** og en alminnelig mva.-sats på **25 %**. [Voteringsresultatet i sak 200450](https://data.stortinget.no/eksport/voteringer?sakid=200450) viser at votering 28972 ble vedtatt. [Teksten det ble stemt over](https://data.stortinget.no/eksport/voteringsforslag?voteringid=28972) angir elavgiften i A XXI § 2 og mva. i A VI § 2. [Forskrift om Energifondet § 3](https://lovdata.no/dokument/SF/forskrift/2001-12-10-1377) angir et påslag på **1 øre/kWh** for husholdninger.
 
-Avgiftene følger forbruksdatoen. For strøm brukt i desember 2026 gjelder fortsatt 7,13 øre/kWh i alminnelig elavgift, også når målerstanden kommer i januar. Strømstøtteterskelen og Norgespris følger hver sin forskrift og kontrolleres separat.
+Energidepartementet fastsatte 15. desember 2026 satsene for de to støtteordningene. [Endringsforskriften om strømstønad](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2909) setter terskelen i § 5 til **79 øre/kWh** eks. mva. for forbruk i 2027. Stønadsgraden er fortsatt 90 prosent og taket 5000 kWh per måned. [Endringsforskriften om Norgespris](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2868) setter referanseprisen i § 10 til **45 øre/kWh** eks. mva. for 2027. Forbrukstakene i § 13 er uendret, og bestilling til og med 20. januar gjelder fra 1. januar (§ 5).
+
+Satsene følger forbruksdatoen. For strøm brukt i desember 2026 gjelder fortsatt 7,13 øre/kWh i alminnelig elavgift, 77 øre i terskel og 40 øre i Norgespris, også når målerstanden kommer i januar.
 
 ## Slik føres et nytt år inn
 

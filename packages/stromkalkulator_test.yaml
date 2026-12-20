@@ -42,7 +42,7 @@ template:
         unique_id: stromkalkulator_test_stromstotte
         icon: mdi:calculator-variant-outline
         state: >
-          {% set terskel_per_aar = {2026: 0.9625} %}
+          {% set terskel_per_aar = {2026: 0.9625, 2027: 0.9875} %}
           {% set terskel = terskel_per_aar.get(now().year) %}
           {% if terskel is none %}SATS MANGLER{% else %}
           {% set spot = state_attr('sensor.stromstotte', 'spotpris') | float(0) %}
@@ -54,17 +54,17 @@ template:
         attributes:
           spotpris: "{{ state_attr('sensor.stromstotte', 'spotpris') | float(0) | round(4) }}"
           terskel: >
-            {% set terskel_per_aar = {2026: 0.9625} %}
+            {% set terskel_per_aar = {2026: 0.9625, 2027: 0.9875} %}
             {{ terskel_per_aar.get(now().year, 'ukjent') }}
           dekningsgrad: "90%"
           forventet_stromstotte: >
-            {% set terskel_per_aar = {2026: 0.9625} %}
+            {% set terskel_per_aar = {2026: 0.9625, 2027: 0.9875} %}
             {% set terskel = terskel_per_aar.get(now().year) %}
             {% set spot = state_attr('sensor.stromstotte', 'spotpris') | float(0) %}
             {% if terskel is none %}ukjent{% else %}{{ ([0, (spot - terskel) * 0.9] | max) | round(4) }}{% endif %}
           faktisk_stromstotte: "{{ states('sensor.stromstotte') | float(0) | round(4) }}"
           differanse: >
-            {% set terskel_per_aar = {2026: 0.9625} %}
+            {% set terskel_per_aar = {2026: 0.9625, 2027: 0.9875} %}
             {% set terskel = terskel_per_aar.get(now().year) %}
             {% set spot = state_attr('sensor.stromstotte', 'spotpris') | float(0) %}
             {% set faktisk = states('sensor.stromstotte') | float(0) %}

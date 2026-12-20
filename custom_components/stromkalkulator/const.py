@@ -163,6 +163,10 @@ STROMSTOTTE_MAX_KWH: Final[int] = 5000  # Maks 5000 kWh/mnd per målepunkt
 _STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR: Final[dict[int, float]] = {
     2025: 0.75,
     2026: STROMSTOTTE_TERSKEL_EKS_MVA,
+    # Fra 1. januar 2027: 79 øre/kWh eks. mva, stønadsgrad 90 prosent og tak på
+    # 5000 kWh per måned. Endringsforskrift 15. desember 2026 nr. 2909, § 5:
+    # https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2909
+    2027: 0.79,
 }
 
 
@@ -236,6 +240,9 @@ NORGESPRIS_INKL_MVA_NORD: Final[float] = 0.40  # 40 øre (Nord-Norge/Tiltakssone
 _NORGESPRIS_EKS_MVA_PER_AAR: Final[dict[int, float]] = {
     2025: NORGESPRIS_EKS_MVA,
     2026: NORGESPRIS_EKS_MVA,
+    # Fra 1. januar 2027: 45 øre/kWh eks. mva. Endringsforskrift 15. desember 2026
+    # nr. 2868, § 10: https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2868
+    2027: 0.45,
 }
 NORGESPRIS_MAX_KWH_BOLIG: Final[int] = 5000  # Maks 5000 kWh/mnd for bolig
 NORGESPRIS_MAX_KWH_FRITID: Final[int] = 1000  # Maks 1000 kWh/mnd for fritidsbolig

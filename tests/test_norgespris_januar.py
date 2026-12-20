@@ -31,9 +31,15 @@ TESTNETT_OPPFORING = {
 }
 
 
+# Terskelen for strømstøtte er også valgt for testen, så beløpene under ikke
+# flytter seg når et nytt år får sin egen sats.
+TESTTERSKEL_EKS_MVA = 0.77
+
+
 @pytest.fixture(autouse=True)
 def _testnett(monkeypatch):
     monkeypatch.setitem(DSO_LIST, TESTNETT, TESTNETT_OPPFORING)
+    monkeypatch.setitem(const._STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR, 2027, TESTTERSKEL_EKS_MVA)
 
 
 def _make_entry(**kwargs):
@@ -85,7 +91,7 @@ def _forbruk(coord, coordinator, start=NYTTAAR):
     return _run_update(coord, coordinator, now=start + timedelta(minutes=10))
 
 
-def test_2026_valg_utloper_ved_midnatt_norsk_tid(coord_module, lagring):
+def test_2026_valg_utloper_ved_midnatt_norsk_tid(coord_module, lagring, prissats):
     start = NYTTAAR.astimezone(UTC) - timedelta(minutes=10)
     c = _lag(coord_module, _make_entry(har_norgespris=True), naa=start)
     assert _run_update(coord_module, c, now=start)["har_norgespris"] is True
@@ -156,6 +162,7 @@ def test_ukjent_sats_blir_bokfort_etter_oppdatering(coord_module, lagring, priss
     assert before["har_norgespris"] is True
     assert before["daily_cost_kr"] is None
     assert before["kwh_uten_norgespris_sats"] == 1.0
+    assert before["norgespris"] is None
     assert before["norgespris_januargrunnlag"]["kwh_uten_spotpris"] == 1.0
 
     prissats[2027] = 0.60

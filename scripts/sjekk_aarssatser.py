@@ -160,24 +160,7 @@ class Venter:
 
 # Ingen oppføring her betyr at ingen har sjekket. Legg inn en oppføring først
 # når kilden er lest og satsen ikke står der ennå. Fjern den når satsen er ført.
-#
-# Lest 16. desember 2026. Forskrift om strømstønad § 5 og forskrift om
-# Norgespris § 10 angir fortsatt bare satser til og med 31. desember 2026.
-# Les forskriftene på nytt når oppføringene løper ut.
-VENTER_PAA_VEDTAK: tuple[Venter, ...] = (
-    Venter(
-        sats="stromstotte_terskel",
-        aar=2027,
-        vedtak="https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791",
-        gyldig_til=date(2026, 12, 21),
-    ),
-    Venter(
-        sats="norgespris",
-        aar=2027,
-        vedtak="https://lovdata.no/dokument/SF/forskrift/2025-09-08-1790",
-        gyldig_til=date(2026, 12, 21),
-    ),
-)
+VENTER_PAA_VEDTAK: tuple[Venter, ...] = ()
 
 
 @dataclass(frozen=True)

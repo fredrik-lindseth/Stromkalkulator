@@ -4,6 +4,11 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ## [Ikke sluppet]
 
+### Lagt til
+
+- Satsene for 2027 er på plass. Norgespris blir 45 øre/kWh og terskelen for strømstøtte 79 øre/kWh før mva. fra 1. januar. <!--kort-->
+- Med mva. er [Norgespris](docs/beregninger.md#norgespris) 56,25 øre/kWh og [strømstøtteterskelen](docs/beregninger.md#strømstøtte) 98,75 øre/kWh. Strøm brukt i desember regnes med satsene for 2026, også når målingen kommer i januar.
+
 ### Endret
 
 - Mangler det satser etter nyttår? **Reparasjoner** viser hvilke satser som mangler og hva det betyr for beløpene du ser. <!--kort-->

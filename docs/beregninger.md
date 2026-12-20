@@ -86,6 +86,7 @@ Når spotpris (inkl. mva) er over terskelen, dekkes 90 % av differansen.
 
 | År   | Terskel inkl. mva | Eks. mva |
 | ---- | ----------------- | -------- |
+| 2027 | 98,75 øre/kWh     | 79 øre   |
 | 2026 | 96,25 øre/kWh     | 77 øre   |
 | 2025 | 93,75 øre/kWh     | 75 øre   |
 
@@ -95,7 +96,7 @@ Beregnes time for time. kWh-tak per måned avhenger av boligtype: bolig har 5000
 
 Næring, fjernvarme og borettslag med fellesmåling støttes ikke.
 
-Kilde: [Forskrift om strømstønad](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791).
+Kilde: [Forskrift om strømstønad § 5](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791). [Terskelen for 2027](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2909) ble fastsatt 15. desember 2026.
 
 ## Norgespris
 
@@ -103,12 +104,13 @@ Norgespris gir en fast kraftpris opp til månedens forbrukstak. Oppgjøret går 
 
 | År   | Eks. mva   | Sør-Norge, 25 % mva | Nord-Norge/Tiltakssonen, 0 % mva |
 | ---- | ---------- | ------------------- | -------------------------------- |
+| 2027 | 45 øre/kWh | 56,25 øre/kWh       | 45 øre/kWh                       |
 | 2026 | 40 øre/kWh | 50 øre/kWh          | 40 øre/kWh                       |
 | 2025 | 40 øre/kWh | 50 øre/kWh          | 40 øre/kWh                       |
 
 Ordningen startet 1. oktober 2025. Basisprisen eks. mva er lik i alle soner, og forskjellen er mva. Norgespris erstatter strømstøtte. Forbrukstaket er 5000 kWh for bolig og fritidsbolig som er fast bosted, og 1000 kWh for øvrige fritidsboliger. Over taket bruker integrasjonen spotpris.
 
-Kilde: [Regjeringens strømtiltak](https://www.regjeringen.no/no/tema/energi/strom/regjeringens-stromtiltak/id2900232/).
+Kilde: [Forskrift om Norgespris § 10](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1790) og [Regjeringens strømtiltak](https://www.regjeringen.no/no/tema/energi/strom/regjeringens-stromtiltak/id2900232/). [Referanseprisen for 2027](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2868) ble fastsatt 15. desember 2026.
 
 ### Norgespris fra 2027
 

@@ -2904,6 +2904,29 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (50, 1013),  # 1 012,50 (810,00)
             (float("inf"), 1375),  # 1 375,00 (1 100,00)
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:soraurdalenergi@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.2952,
+                "energiledd_natt_eks_mva": 0.2952,
+                "energiledd_perioder": [
+                    {"fra": "10-01", "til": "03-31", "dag_eks_mva": 0.3352, "natt_eks_mva": 0.3352},
+                    {"fra": "04-01", "til": "09-30", "dag_eks_mva": 0.2552, "natt_eks_mva": 0.2552},
+                ],
+                "fastledd_metode": FASTLEDD_MND_MAX,
+                "terskel_inkludert": False,
+                "kapasitetstrinn": [
+                    (5, 875),
+                    (8, 962.5),
+                    (15, 1087.5),
+                    (30, 1212.5),
+                    (50, 1325),
+                    (float("inf"), 1687.5),
+                ],
+            },
+        ],
     },
     # Skiakernett (Skjåk) - Fusjonert med Vevig AS fra 01.01.2025
     # Kunder i Skjåk bruker nå Vevig sine tariffer

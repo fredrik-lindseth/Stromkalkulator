@@ -1369,6 +1369,23 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             {"min": 15, "max": 20, "pris": 737},
             {"min": 20, "max": 999, "pris": 884},
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:barentsnett@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.1188,
+                "energiledd_natt_eks_mva": 0.1188,
+                "kapasitetstrinn": [
+                    {"min": 0, "max": 2, "pris": 542},
+                    {"min": 2, "max": 5, "pris": 598},
+                    {"min": 5, "max": 10, "pris": 651},
+                    {"min": 10, "max": 15, "pris": 706},
+                    {"min": 15, "max": 20, "pris": 814},
+                    {"min": 20, "max": 999, "pris": 977},
+                ],
+            },
+        ],
     },
     "bindal_kraftnett": {
         "terskel_inkludert": False,

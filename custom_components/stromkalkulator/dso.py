@@ -2552,6 +2552,27 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 1335),
             (float("inf"), 1381),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:tendranett@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.298,
+                "energiledd_natt_eks_mva": 0.235,
+                "kapasitetstrinn": [
+                    (2, 264.67),
+                    (5, 344),
+                    (10, 423.42),
+                    (15, 582.17),
+                    (20, 740.92),
+                    (25, 899.75),
+                    (50, 1111.42),
+                    (75, 1323.17),
+                    (100, 1534.83),
+                    (float("inf"), 1587.75),
+                ],
+            },
+        ],
     },
     "telemark_nett": {
         "name": "TNett (tidligere Telemark Nett)",

@@ -1446,6 +1446,27 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 4000),
             (float("inf"), 5000),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:bomlokraftnett@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.306,
+                "energiledd_natt_eks_mva": 0.259,
+                "kapasitetstrinn": [
+                    (2, 230),
+                    (5, 360),
+                    (10, 515),
+                    (15, 750),
+                    (20, 980),
+                    (25, 1250),
+                    (50, 2000),
+                    (75, 3250),
+                    (100, 4375),
+                    (float("inf"), 6250),
+                ],
+            },
+        ],
     },
     "de_nett": {
         "name": "De Nett",

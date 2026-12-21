@@ -961,6 +961,27 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 1790),
             (float("inf"), 2236),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:linja@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.2537,
+                "energiledd_natt_eks_mva": 0.1737,
+                "kapasitetstrinn": [
+                    (2, 347.5),
+                    (5, 435),
+                    (10, 521.88),
+                    (15, 871.25),
+                    (20, 1045),
+                    (25, 1218.75),
+                    (50, 1741.25),
+                    (75, 1915),
+                    (100, 2088.75),
+                    (float("inf"), 2611.88),
+                ],
+            },
+        ],
     },
     "nettselskapet": {
         "name": "Nettselskapet",

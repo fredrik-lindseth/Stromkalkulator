@@ -2767,6 +2767,28 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (200, 3450),
             (float("inf"), 3950),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:vissi@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.31,
+                "energiledd_natt_eks_mva": 0.15,
+                "kapasitetstrinn": [
+                    (5, 300),
+                    (10, 500),
+                    (15, 700),
+                    (20, 900),
+                    (25, 1100),
+                    (50, 1600),
+                    (75, 2100),
+                    (100, 2600),
+                    (150, 3100),
+                    (200, 3600),
+                    (float("inf"), 4100),
+                ],
+            },
+        ],
     },
     "elvenett": {
         "name": "Elvenett",

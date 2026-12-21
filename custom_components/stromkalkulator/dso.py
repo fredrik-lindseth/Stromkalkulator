@@ -1704,6 +1704,27 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 5000),
             (float("inf"), 7500),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:haringnett@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.34,
+                "energiledd_natt_eks_mva": 0.26,
+                "kapasitetstrinn": [
+                    (2, 275),
+                    (5, 375),
+                    (10, 575),
+                    (15, 875),
+                    (20, 1050),
+                    (25, 1250),
+                    (50, 2500),
+                    (75, 3750),
+                    (100, 5000),
+                    (float("inf"), 7500),
+                ],
+            },
+        ],
     },
     "havnett": {
         "name": "Havnett",

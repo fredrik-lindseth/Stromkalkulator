@@ -2631,6 +2631,24 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (25, 1269),
             (float("inf"), 1456),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:vang@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.16,
+                "energiledd_natt_eks_mva": 0.16,
+                "kapasitetstrinn": [
+                    (2, 625),
+                    (5, 762.5),
+                    (8, 907.5),
+                    (12, 1051.25),
+                    (18, 1223.75),
+                    (25, 1402.5),
+                    (float("inf"), 1608.75),
+                ],
+            },
+        ],
     },
     "vestall": {
         "name": "Vestall",

@@ -1924,6 +1924,26 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (75, 713),
             (float("inf"), 778),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:lucerna@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.21,
+                "energiledd_natt_eks_mva": 0.145,
+                "kapasitetstrinn": [
+                    (2, 270),
+                    (5, 350),
+                    (10, 490),
+                    (15, 640),
+                    (20, 850),
+                    (25, 1090),
+                    (50, 1600),
+                    (75, 2400),
+                    (float("inf"), 3000),
+                ],
+            },
+        ],
     },
     "lysna": {
         "name": "Lysna",

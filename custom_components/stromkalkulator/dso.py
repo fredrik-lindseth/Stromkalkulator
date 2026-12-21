@@ -1349,6 +1349,28 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 4200),
             (float("inf"), 7300),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:asker@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.3248,
+                "energiledd_natt_eks_mva": 0.2128,
+                "helg_som_natt": False,
+                "kapasitetstrinn": [
+                    (2, 250),
+                    (5, 370),
+                    (10, 570),
+                    (15, 950),
+                    (20, 1250),
+                    (25, 1550),
+                    (50, 2450),
+                    (75, 3500),
+                    (100, 4830),
+                    (float("inf"), 8400),
+                ],
+            },
+        ],
     },
     "barents_nett": {
         "name": "Barents Nett",

@@ -1688,8 +1688,8 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "name": "Haringnett",
         "prisomrade": "NO5",
         "supported": True,
-        "energiledd_dag_eks_mva": 0.24502,  # 24,50 øre/kWh ren energiledd (2026)
-        "energiledd_natt_eks_mva": 0.16502,  # 16,50 øre/kWh ren energiledd (2026)
+        "energiledd_dag_eks_mva": 0.3,  # 24,50 øre/kWh ren energiledd (2026)
+        "energiledd_natt_eks_mva": 0.22,  # 16,50 øre/kWh ren energiledd (2026)
         "url": "https://www.haringnett.no/nettleigeprisar2026",
         # Kapasitetstrinn: fri-nettleie haringnett.yml, tariff gyldig fra 2026-01-01 (hentet 2026-07-28)
         "kapasitetstrinn": [

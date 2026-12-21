@@ -2605,6 +2605,26 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 7014),
             (float("inf"), 9791),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:uvdal@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.2469,
+                "energiledd_natt_eks_mva": 0.1669,
+                "kapasitetstrinn": [
+                    (5, 358),
+                    (10, 537),
+                    (15, 788),
+                    (20, 1504),
+                    (25, 2220),
+                    (50, 3294),
+                    (75, 5084),
+                    (100, 7232),
+                    (float("inf"), 10097),
+                ],
+            },
+        ],
     },
     "vang_energiverk": {
         "name": "Vang Energiverk",

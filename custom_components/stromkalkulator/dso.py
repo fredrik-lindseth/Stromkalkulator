@@ -2659,6 +2659,27 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 4062),
             (float("inf"), 5879),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:vestall@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.07,
+                "energiledd_natt_eks_mva": 0.035,
+                "kapasitetstrinn": [
+                    (2, 355),
+                    (5, 530),
+                    (10, 886),
+                    (15, 1251),
+                    (20, 1618),
+                    (25, 1968),
+                    (50, 3052),
+                    (75, 3447),
+                    (100, 4715),
+                    (float("inf"), 6820),
+                ],
+            },
+        ],
     },
     "vestmar_nett": {
         "name": "Vestmar Nett",

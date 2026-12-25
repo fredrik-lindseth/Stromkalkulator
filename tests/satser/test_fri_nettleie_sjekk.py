@@ -359,7 +359,7 @@ class TestAktivTariff:
 
 
 def _fjellnett_yaml(grunnpris_ore: float = 14.8) -> dict:
-    """fri-nettleie-fil som matcher vår Fjellnett-oppføring, med justerbart energiledd.
+    """fri-nettleie-fil som matcher Fjellnett i stub_nett, med justerbart energiledd.
 
     Fjellnett er FEM_VEKTET_ÅR med 2000 + 589 kr/kW/år eks. mva og flat sats
     14,8 øre. Tersklene er funksjonen samplet på hele kW, slik fri-nettleie
@@ -385,7 +385,15 @@ def _fjellnett_yaml(grunnpris_ore: float = 14.8) -> dict:
 
 @pytest.fixture
 def stub_nett(monkeypatch):
-    """Bytt ut all nettverkstilgang i scriptet. Ingen test treffer GitHub."""
+    """Sammenlign to faste utsnitt fra 2026 uten å kontakte GitHub."""
+    # Vakten sjekker også kommende tariffer. Bruk derfor testkatalogen uten
+    # de tilsiktede avvikene i Fjellnett og Midtnett fra rapporttestene.
+    katalog = copy.deepcopy(VAKTKATALOG)
+    katalog["fjellnett"]["fastledd_lineaer"]["sats_kw_aar_eks_mva"] = 589
+    katalog["midtnett"]["energiledd_dag_eks_mva"] = 0.31
+    katalog["midtnett"]["kapasitetstrinn_per_boligtype"]["fritidsbolig"][0] = (5, 330)
+    monkeypatch.setattr(sjekk, "DSO_LIST", katalog)
+    monkeypatch.setattr(sjekk, "KJENTE_AVVIK", {})
 
     def installer(yaml_per_slug: dict, slugs: list[str] | None = None):
         tilgjengelige = sorted(yaml_per_slug) if slugs is None else sorted(slugs)
@@ -481,7 +489,7 @@ class TestFilterValidering:
     def test_delvis_kjoring_merkes_i_json(self, stub_nett, tmp_path):
         stub_nett({"fjellnett": _fjellnett_yaml()})
         ut = tmp_path / "res.json"
-        sjekk.main(["--dso", "fjellnett", "--bare-avvik", "--json-ut", str(ut)])
+        sjekk.main(["--dso", "fjellnett", "--dato", "2026-09-12", "--bare-avvik", "--json-ut", str(ut)])
         data = json.loads(ut.read_text())
         assert data["fullstendig"] is False
         assert data["status"] == "verifisert"
@@ -1595,7 +1603,6 @@ class TestKatalogSomIkkeKanLeses:
         katalog = {"fjellnett": sjekk.DSO_LIST["fjellnett"], "elvia": {**sjekk.DSO_LIST["elvia"]}}
         del katalog["elvia"]["energiledd_dag_eks_mva"]
         monkeypatch.setattr(sjekk, "DSO_LIST", katalog)
-        monkeypatch.setattr(sjekk, "KJENTE_AVVIK", {})
         stub_nett({"fjellnett": _fjellnett_yaml(), "elvia": _fjellnett_yaml()})
         assert sjekk.main(["--dato", "2026-09-12"]) == 2
         ut = capsys.readouterr().out

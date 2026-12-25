@@ -16,6 +16,9 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ### Endret
 
+- Flere nettselskaper får nye nettleiepriser fra 1. januar 2027. For Haringnett er også satsene fra 1. august 2026 rettet. <!--kort-->
+- Se [hvilke nettselskaper som får nye priser](docs/satsendringer.md#januar-2027) og lenker til prislistene.
+- [Haringnett](https://www.haringnett.no/s/Nett_Tariffhefte_01_01_2027_Haringnett.pdf) oppgir privatpriser til og med 25 kW. Over grensen vises fastleddet som ukjent.
 - Mangler det satser etter nyttår? **Reparasjoner** viser hvilke satser som mangler og hva det betyr for beløpene du ser. <!--kort-->
 - Varselet nevner bare Norgespris hvis et aktivt anlegg har avtale for året. Det forsvinner når alle relevante [satser](docs/aarsskifte.md#hva-brukeren-ser) er på plass.
 

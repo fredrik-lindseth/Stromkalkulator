@@ -1149,6 +1149,21 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             {"id": "over_3x125a", "label": "Over 3 x 125 A", "kr_mnd": 375},
         ],
         "kapasitetstrinn": [],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:alut@33c3301ad3b27896bebd610d250c5c651bb571ac",
+                "energiledd_dag_eks_mva": 0.151,
+                "energiledd_natt_eks_mva": 0.151,
+                "fastledd_metode": FASTLEDD_OV_TREFASE,
+                "fastledd_sikringstrinn": [
+                    {"id": "inntil_3x125a", "label": "Inntil 3 x 125 A", "kr_mnd": 300},
+                    {"id": "over_3x125a", "label": "Over 3 x 125 A", "kr_mnd": 383.33},
+                ],
+                "kapasitetstrinn": [],
+            },
+        ],
     },
     # =========================================================================
     # Area Nett har fra 2027 én tariff for husholdninger og hytter. Energileddene

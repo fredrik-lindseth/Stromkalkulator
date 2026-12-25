@@ -2008,6 +2008,27 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 3500),  # 75-100 kW: 3500 kr/mnd
             (float("inf"), 7000),  # >100 kW: 7000 kr/mnd
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:holandogsetskogelverk@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.2992,
+                "energiledd_natt_eks_mva": 0.2382,
+                "kapasitetstrinn": [
+                    (2, 263),
+                    (5, 363),
+                    (10, 553),
+                    (15, 732),
+                    (20, 900),
+                    (25, 1200),
+                    (50, 2100),
+                    (75, 3000),
+                    (100, 4000),
+                    (float("inf"), 8000),
+                ],
+            },
+        ],
     },
     "indre_hordaland": {
         "name": "Indre Hordaland Kraftnett",

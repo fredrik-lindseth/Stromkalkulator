@@ -2807,6 +2807,23 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (25, 873),
             (float("inf"), 1163),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:straumen@33c3301ad3b27896bebd610d250c5c651bb571ac",
+                "energiledd_dag_eks_mva": 0.2581,
+                "energiledd_natt_eks_mva": 0.2581,
+                "kapasitetstrinn": [
+                    (5, 373.75),
+                    (10, 430),
+                    (15, 635),
+                    (20, 746.88),
+                    (25, 1027.5),
+                    (float("inf"), 1326.25),
+                ],
+            },
+        ],
     },
     "straumnett": {
         "name": "Straumnett",

@@ -607,6 +607,7 @@ REPAIR_SORTER: frozenset[str] = frozenset(
         "sikringstrinn_mangler",
         "prisenhet_ubekreftet",
         "nordpool_mva",
+        "tibber_periodeteller",
         "timearkiv",
         "energi_delta_forkastet",
         "egendefinert_fastledd",

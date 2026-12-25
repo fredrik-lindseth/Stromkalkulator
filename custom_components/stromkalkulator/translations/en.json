@@ -29,7 +29,7 @@
           "power_sensor": "Sensor showing current power consumption in watts, e.g. from HAN port, Tibber Pulse, or P1 meter.",
           "spot_price_sensor": "Sensor with current spot price in NOK/kWh. Usually 'Current price' from the Nord Pool integration.",
           "spotpris_inkl_mva": "Leave off for HA-core nordpool integration (delivers excl. VAT). Turn on if your sensor already includes VAT (e.g. the older custom_components/nordpool with VAT=true, or a custom template sensor).",
-          "energy_sensor": "Cumulative kWh counter from the AMS smart meter. Recommended for exact invoice numbers. See docs/input-sensorer.md for details.",
+          "energy_sensor": "Select the cumulative import reading (OBIS 1.8.0). For Tibber Pulse, use “Last meter consumption”. Leave blank to estimate consumption from power.",
           "electricity_provider_price_sensor": "Sensor with the total price from your electricity provider (e.g. Tibber 'Electricity price'). Only used to populate the 'Total price (electricity contract)' sensor for comparison against your actual contract. Does not affect any other calculation. Skip if you have spot price directly or Norgespris.",
           "export_power_sensor": "Power sensor for export to the grid (OBIS 2.7.0) in watts, for prosumers with solar panels only. Used to calculate export revenue and net monthly cost. Skip if you don't have solar panels."
         }
@@ -89,7 +89,7 @@
           "power_sensor": "Sensor showing current power consumption in watts, e.g. from HAN port, Tibber Pulse, or P1 meter.",
           "spot_price_sensor": "Sensor with current spot price in NOK/kWh. Usually 'Current price' from the Nord Pool integration.",
           "spotpris_inkl_mva": "Leave off for HA-core nordpool integration (delivers excl. VAT). Turn on if your sensor already includes VAT.",
-          "energy_sensor": "Cumulative kWh counter from the AMS smart meter (OBIS 1.8.0). Recommended for exact invoice numbers. Without it, the power sensor is used with Riemann summation.",
+          "energy_sensor": "Select the cumulative import reading (OBIS 1.8.0). For Tibber Pulse, use “Last meter consumption”. Leave blank to estimate consumption from power.",
           "electricity_provider_price_sensor": "Sensor with the total price from your electricity provider (e.g. Tibber 'Electricity price'). Only used to populate the 'Total price (electricity contract)' sensor for comparison against your actual contract. Does not affect any other calculation. Skip if you have spot price directly or Norgespris.",
           "export_power_sensor": "Power sensor for export to the grid (OBIS 2.7.0) in watts, for prosumers with solar panels only. Used to calculate export revenue and net monthly cost. Skip if you don't have solar panels.",
           "energiledd_dag": "Grid rent excl. VAT and taxes. Leave the field empty to follow the grid company's price list, and the rate updates itself when the list changes. Enter a number and yours applies until you clear the field again.",
@@ -123,7 +123,8 @@
       "trinntabell_ugyldig": "The capacity tiers could not be read. Write each tier as a kW limit and NOK/month separated by a colon, tiers separated by commas, with increasing kW limits: 'kW limit:NOK per month,kW limit:NOK per month'. Take the amounts from your own price list.",
       "norgespris_fra_ugyldig": "Select a valid time in the current agreement period.",
       "norgespris_fra_januar": "For orders during the transition period, select 1 January at 00:00. In 2027 this applies through 20 January.",
-      "norgespris_startvalg_ugyldig": "Choose one of the available start options."
+      "norgespris_startvalg_ugyldig": "Choose one of the available start options.",
+      "tibber_periodeteller": "This Tibber sensor resets every hour or day. Select “Last meter consumption” or leave the field blank to estimate consumption from power."
     },
     "abort": {
       "already_configured": "Already configured",
@@ -160,7 +161,7 @@
           "power_sensor": "Sensor showing current power consumption in watts, e.g. from HAN port, Tibber Pulse, or P1 meter.",
           "spot_price_sensor": "Sensor with current spot price in NOK/kWh. Usually 'Current price' from the Nord Pool integration.",
           "spotpris_inkl_mva": "Leave off for HA-core nordpool integration (delivers excl. VAT). Turn on if your sensor already includes VAT.",
-          "energy_sensor": "Cumulative kWh counter from the AMS smart meter (OBIS 1.8.0). Recommended for exact invoice numbers. Without it, the power sensor is used with Riemann summation.",
+          "energy_sensor": "Select the cumulative import reading (OBIS 1.8.0). For Tibber Pulse, use “Last meter consumption”. Leave blank to estimate consumption from power.",
           "electricity_provider_price_sensor": "Sensor with the total price from your electricity provider (e.g. Tibber 'Electricity price'). Only used to populate the 'Total price (electricity contract)' sensor for comparison against your actual contract. Does not affect any other calculation. Skip if you have spot price directly or Norgespris.",
           "export_power_sensor": "Power sensor for export to the grid (OBIS 2.7.0) in watts, for prosumers with solar panels only. Used to calculate export revenue and net monthly cost. Skip if you don't have solar panels.",
           "energiledd_dag": "Grid rent excl. VAT and taxes. Leave the field empty to follow the grid company's price list, and the rate updates itself when the list changes. Enter a number and yours applies until you clear the field again.",
@@ -194,7 +195,8 @@
       "trinntabell_ugyldig": "The capacity tiers could not be read. Write each tier as a kW limit and NOK/month separated by a colon, tiers separated by commas, with increasing kW limits: 'kW limit:NOK per month,kW limit:NOK per month'. Take the amounts from your own price list.",
       "norgespris_fra_ugyldig": "Select a valid time in the current agreement period.",
       "norgespris_fra_januar": "For orders during the transition period, select 1 January at 00:00. In 2027 this applies through 20 January.",
-      "norgespris_startvalg_ugyldig": "Choose one of the available start options."
+      "norgespris_startvalg_ugyldig": "Choose one of the available start options.",
+      "tibber_periodeteller": "This Tibber sensor resets every hour or day. Select “Last meter consumption” or leave the field blank to estimate consumption from power."
     }
   },
   "entity": {
@@ -507,6 +509,10 @@
     "egendefinert_fastledd": {
       "title": "Capacity tiers missing for custom grid company",
       "description": "Up to and including 1.16.0, 'Custom' shipped ten built-in capacity tiers. They were a template with no price list behind them, and since the capacity fee is a fixed monthly amount they fed straight into the monthly cost. They have been removed. Until you enter your own, 'Capacity tier', 'Monthly grid rent', 'Monthly total', 'Estimated monthly cost' and 'Accumulated cost' stay unknown, and the per-kWh prices are calculated without the fixed fee. Open Settings > Devices & Services > Strømkalkulator > Configure and enter the tiers from your price list as kW limit:NOK per month, separated by commas."
+    },
+    "tibber_periodeteller": {
+      "title": "Check the Tibber energy sensor for {anlegg}",
+      "description": "{sensor} shows usage for the current day or hour. Corrections and resets can make monthly totals inaccurate. In the Strømkalkulator settings, select “Last meter consumption” as the energy meter or clear the field to estimate usage from power. This only affects new readings."
     }
   },
   "selector": {

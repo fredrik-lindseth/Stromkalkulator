@@ -59,8 +59,20 @@ class FakeCoordinatorEntity:
         self.coordinator = coordinator
 
 
+class FakeConfigFlow:
+    """Tillat HA-flyter med domene også når sensorvalideringen testes alene."""
+
+    def __init_subclass__(cls, *, domain: str) -> None:
+        super().__init_subclass__()
+
+
 def _install_ha_class_stubs() -> None:
     """Erstatt MagicMock-attributter med reelle typer på HA-mock-modulene."""
+    config_entries = sys.modules["homeassistant.config_entries"]
+    config_entries.ConfigFlow = FakeConfigFlow
+    config_entries.OptionsFlow = type("OptionsFlow", (), {})
+    sys.modules["homeassistant"].config_entries = config_entries
+
     sensor_mod = sys.modules["homeassistant.components.sensor"]
     sensor_mod.SensorDeviceClass = type(
         "SensorDeviceClass",

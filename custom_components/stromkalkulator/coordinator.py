@@ -626,7 +626,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _vakthold_issues: dict[str, dict[str, str]]
     _vakthold_issues_synket: bool
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, *, tibber_periodeteller: bool = False
+    ) -> None:
         """Initialize the coordinator."""
         # Entryet sendes eksplisitt, slik HA ber om. Det er også det som får
         # HA til å kalle `async_shutdown` når entryet lastes ut.
@@ -647,6 +649,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # p * elapsed-Riemann-sum. Eksakt mot faktura. Tom string -> ingen sensor.
         energy_sensor_raw = entry.data.get(CONF_ENERGY_SENSOR)
         self.energy_sensor = energy_sensor_raw if energy_sensor_raw else None
+        self._tibber_periodeteller = tibber_periodeteller
 
         # Get DSO config
         dso_id = entry.data.get(CONF_DSO, DEFAULT_DSO)
@@ -1072,7 +1075,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 MAX_ELAPSED_HOURS,
             )
 
-        if bokforing.tellerfall_kwh and utfall is not Utfall.AVVIST_SPRANG:
+        # Tibbers periodetellere har et eget varsel om sensorvalget. En
+        # timekorreksjon eller ny periode skal ikke i tillegg meldes som målerbytte.
+        if bokforing.tellerfall_kwh and utfall is not Utfall.AVVIST_SPRANG and not self._tibber_periodeteller:
             # Telleren falt og teller videre fra den lave standen. Forbruket
             # mellom siste avlesning før fallet og første etter kan ikke måles.
             _LOGGER.warning(

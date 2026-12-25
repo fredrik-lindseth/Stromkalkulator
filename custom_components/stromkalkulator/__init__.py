@@ -25,6 +25,7 @@ from .const import (
     CONF_EGENDEFINERT_SATSER_BEKREFTET,
     CONF_ENERGILEDD_DAG,
     CONF_ENERGILEDD_NATT,
+    CONF_ENERGY_SENSOR,
     CONF_SIKRINGSTRINN,
     CONF_SPOTPRIS_INKL_MVA,
     CONF_TARIFFMODUS,
@@ -66,6 +67,7 @@ from .norgespris_avtale import (
     norgespris_start_ved,
     norsk_tid,
 )
+from .sensorkilder import async_er_tibber_periodeteller
 from .tariff import Tariffoppslag, tariff_ved
 
 if TYPE_CHECKING:
@@ -456,7 +458,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
                     current_dso["name"],
                 )
 
-    coordinator: NettleieCoordinator = NettleieCoordinator(hass, entry)
+    sensor = entry.data.get(CONF_ENERGY_SENSOR)
+    periodeteller = await async_er_tibber_periodeteller(hass, sensor)
+    coordinator = NettleieCoordinator(hass, entry, tibber_periodeteller=periodeteller)
     await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = coordinator
@@ -480,6 +484,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
     _check_egendefinerte_satser(hass, entry)
     _check_egendefinert_fastledd(hass, entry)
     _check_tariffmodus(hass, entry)
+    issue_id = f"tibber_periodeteller_{entry.entry_id}"
+    if periodeteller:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="tibber_periodeteller",
+            translation_placeholders={"anlegg": entry.title, "sensor": sensor},
+        )
+    else:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+
     issue_id = f"nordpool_mva_{entry.entry_id}"
     if await async_nordpool_mva_konflikt(hass, entry.data):
         ir.async_create_issue(

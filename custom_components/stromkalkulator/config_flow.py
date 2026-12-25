@@ -84,6 +84,7 @@ from .norgespris_avtale import (
     norgespris_start_ved,
     norsk_tid,
 )
+from .sensorkilder import async_er_tibber_periodeteller
 from .tariff import sikringsgrunnlag, tariff_ved
 
 if TYPE_CHECKING:
@@ -727,7 +728,15 @@ def _apply_dso_derivation(user_input: dict[str, Any], current: dict[str, Any]) -
         user_input[CONF_EGENDEFINERT_KAPASITETSTRINN] = None
 
 
-def _validate_options_input(
+async def _async_valider_sensorvalg(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[str, str]:
+    """Valider sensorverdier og kjente begrensninger ved direkte kilder."""
+    errors = _valider_sensorfelt(hass, user_input, paakrevd={CONF_POWER_SENSOR, CONF_SPOT_PRICE_SENSOR})
+    if await async_er_tibber_periodeteller(hass, user_input.get(CONF_ENERGY_SENSOR)):
+        errors[CONF_ENERGY_SENSOR] = "tibber_periodeteller"
+    return errors
+
+
+async def _async_validate_options_input(
     hass: Any,
     user_input: dict[str, Any],
     entry_id: str,
@@ -739,7 +748,7 @@ def _validate_options_input(
     (tom hvis alt er gyldig).
     """
     errors: dict[str, str] = _valider_kapasitetstrinn(user_input)
-    errors |= _valider_sensorfelt(hass, user_input, paakrevd={CONF_POWER_SENSOR, CONF_SPOT_PRICE_SENSOR})
+    errors |= await _async_valider_sensorvalg(hass, user_input)
 
     new_power = user_input.get(CONF_POWER_SENSOR)
     if new_power and new_power != current_data.get(CONF_POWER_SENSOR):
@@ -822,9 +831,7 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
             # Samme validering som options, reconfigure og runtime: en enhet vi
             # ikke kan regne om skal stoppes her, ikke oppdages som et tusen
             # ganger feil tall en måned senere.
-            errors = _valider_sensorfelt(
-                self.hass, user_input, paakrevd={CONF_POWER_SENSOR, CONF_SPOT_PRICE_SENSOR}
-            )
+            errors = await _async_valider_sensorvalg(self.hass, user_input)
 
             # For Egendefinert velges sonen først i neste steg.
             dso_id = self._data.get(CONF_DSO)
@@ -1019,7 +1026,7 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            errors = _validate_options_input(self.hass, user_input, entry.entry_id, entry.data)
+            errors = await _async_validate_options_input(self.hass, user_input, entry.entry_id, entry.data)
             if not errors:
                 if (
                     user_input.get(CONF_NORGESPRIS_STARTVALG) == "velg_tid"
@@ -1062,7 +1069,9 @@ class NettleieOptionsFlow(_NorgesprisDatosteg, config_entries.OptionsFlow):
         current: dict[str, Any] = self.config_entry.data
 
         if user_input is not None:
-            errors = _validate_options_input(self.hass, user_input, self.config_entry.entry_id, current)
+            errors = await _async_validate_options_input(
+                self.hass, user_input, self.config_entry.entry_id, current
+            )
             if not errors:
                 if (
                     user_input.get(CONF_NORGESPRIS_STARTVALG) == "velg_tid"

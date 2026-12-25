@@ -13,11 +13,12 @@ These structural checks catch real constraints that have caused bugs.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 # voluptuous er ikke installert i testmiljøet, og config_flow.py importerer den.
 # Uten stubben her besto filen bare når en annen testfil tilfeldigvis hadde
@@ -458,6 +459,34 @@ class TestValiderSensorfelt:
         for state_class in ("total", "total_increasing"):
             state = _FakeState("1543", "kWh", state_class=state_class)
             assert self._feil(CONF_ENERGY_SENSOR, state) is None
+
+    def test_tibber_dognteller_gjenkjennes_ogsaa_ved_utfall(self):
+        """Registeret kjenner fortsatt sensorens rolle når verdien mangler."""
+        from stromkalkulator import sensorkilder
+        from stromkalkulator.config_flow import _async_valider_sensorvalg
+
+        hass = MagicMock()
+        hass.states.get.return_value = _FakeState("unavailable")
+        hass.config_entries.async_get_entry.return_value.domain = "tibber"
+        valg = {
+            CONF_POWER_SENSOR: "sensor.w",
+            CONF_SPOT_PRICE_SENSOR: "sensor.spot",
+            CONF_ENERGY_SENSOR: "sensor.omdopt",
+        }
+        with (
+            patch.object(sensorkilder.er, "async_get") as register,
+            patch.object(sensorkilder.loader, "async_get_integration", new_callable=AsyncMock) as last,
+        ):
+            kilde = register.return_value.async_get.return_value
+            kilde.platform = "tibber"
+            kilde.translation_key = "accumulated_consumption"
+            kilde.config_entry_id = "bolig"
+            last.return_value.is_built_in = True
+            assert asyncio.run(_async_valider_sensorvalg(hass, valg)) == {
+                CONF_ENERGY_SENSOR: "tibber_periodeteller"
+            }
+            kilde.translation_key = "last_meter_consumption"
+            assert asyncio.run(_async_valider_sensorvalg(hass, valg)) == {}
 
     def test_energisensor_i_wh_godtas(self):
         state = _FakeState("1543000", "Wh", state_class="total_increasing")

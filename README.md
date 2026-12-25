@@ -38,6 +38,8 @@ Etter oppsett finner du **Strøm** i sidemenyen i Home Assistant. Se hva nettlei
 3. Velg en **effektmåler** (W) fra strømmåleren og en **spotpris-sensor** (NOK/kWh), for eksempel **Current price** fra [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Legg gjerne til en **energimåler** (kWh) for bedre fakturakontroll. [Slik velger du sensorer.](docs/input-sensorer.md)
 4. Åpne **Strøm** i sidemenyen. Har du flere anlegg, velger du anlegg øverst på siden.
 
+Med **Tibber Pulse** velger du **Forbruk siste måler** (**Last meter consumption**) som energimåler. **Akkumulert forbruk** starter på nytt ved midnatt. Mangler målerstanden, kan du la feltet stå tomt og få et anslag fra effektmåleren. [Slik bytter du sensor hvis du får et varsel om målerhopp.](docs/input-sensorer.md#tibber-pulse)
+
 Med den innebygde Nord Pool-integrasjonen skal **Spotpris-sensor leverer priser inkl. mva** stå av. [Sjekk mva. for andre priskilder.](docs/input-sensorer.md#spotpris-og-mva)
 
 ## Bruk

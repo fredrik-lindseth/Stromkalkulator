@@ -4,6 +4,11 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ## [Ikke sluppet]
 
+### Fikset
+
+- Bruker du Tibber Pulse? Oppsettet hjelper deg å velge målerstanden. Har du valgt døgn- eller timeforbruk, får du råd i **Reparasjoner**. <!--kort-->
+- Velg **Forbruk siste måler** (**Last meter consumption**) som energimåler. [Slik bytter du sensor.](docs/input-sensorer.md#tibber-pulse) Rapportert av @jaknudsen i [#86](https://github.com/fredrik-lindseth/Stromkalkulator/issues/86).
+
 ### Lagt til
 
 - Satsene for 2027 er på plass. Norgespris blir 45 øre/kWh og terskelen for strømstøtte 79 øre/kWh før mva. fra 1. januar. <!--kort-->

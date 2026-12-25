@@ -16,6 +16,18 @@ Bruk en kumulativ teller med `state_class` satt til `total_increasing` eller `to
 
 Når du velger en annen energisensor, blir første avlesning det nye utgangspunktet. Tidligere månedstall beholdes. Ved vanlig omstart brukes siste avlesning fra samme måler videre. Forbruk fra en nedetid fordeles over timene du var uten måling, også etter flere døgn. Et hopp på mer enn 100 kWh som krever over 500 kW i snitt, forkastes og vises som et reparasjonsvarsel. Faller tellerstanden, venter integrasjonen til neste avlesning: retter standen seg, var det et hikk, og teller måleren videre fra den lave standen, regnes det som målerbytte. [Reglene for målerbytte og avlesninger.](kontrakter/input-og-konfig.md#5-energibaseline)
 
+### Tibber Pulse
+
+Velg **Forbruk siste måler** (**Last meter consumption**) i kWh. Den viser hvor mye strøm du har hentet fra nettet siden måleren begynte å telle. Du kan sjekke verdien mot målerstanden på strømmåleren.
+
+**Akkumulert forbruk** (**Accumulated consumption**) viser [forbruket siden midnatt](https://developer.tibber.com/api/reference.md#livemeasurement) og kan gå litt ned ved timeskiftet. **Akkumulert forbruk i inneværende time** (**Accumulated consumption current hour**) starter på nytt hver time. Begge kan gi feil månedsforbruk. Strømkalkulator stopper deg hvis du velger en av disse tellerne fra den innebygde Tibber-integrasjonen.
+
+Har du allerede valgt en av dem, får du et varsel under **Innstillinger > Reparasjoner**. Sjekk også sensorvalget hvis du får «Et sprang i energimåleren ble forkastet» («A jump in the energy meter was discarded») og tallet er negativt. Det betyr at telleren gikk ned. Grensen på 500 kW gjelder bare positive sprang.
+
+1. Gå til **Innstillinger > Enheter og tjenester > Strømkalkulator** og velg **Konfigurer** for riktig anlegg.
+2. Velg **Forbruk siste måler** under **Energimåler-sensor (kWh, valgfri)**. Mangler sensoren, kan du tømme feltet for å få et anslag fra effektmåleren. Behold effektmåleren i watt.
+3. Lagre. Første avlesning fra den nye måleren blir utgangspunktet for videre målinger. Tidligere forbruk blir stående.
+
 ## Spotpris og mva
 
 La **Spotpris-sensor leverer priser inkl. mva** stå av med den [innebygde Nord Pool-integrasjonen](https://www.home-assistant.io/integrations/nordpool/). Slå på valget hvis kilden allerede inkluderer mva.

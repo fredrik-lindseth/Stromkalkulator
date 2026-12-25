@@ -29,7 +29,7 @@
           "power_sensor": "Sensor som viser nåværende strømforbruk i watt, f.eks. fra HAN-port, Tibber Pulse eller P1-måler.",
           "spot_price_sensor": "Sensor med gjeldende spotpris i NOK/kWh. Vanligvis «Current price» fra Nord Pool-integrasjonen.",
           "spotpris_inkl_mva": "La stå av for HA-core nordpool-integrasjon (leverer eks. mva). Slå på hvis sensoren din allerede inkluderer mva (f.eks. eldre custom_components/nordpool med VAT=true, eller egendefinert template-sensor).",
-          "energy_sensor": "Kumulativ kWh-teller fra AMS-måleren. Anbefales for eksakte fakturatall. Se docs/input-sensorer.md for detaljer.",
+          "energy_sensor": "Velg samlet målerstand for strøm fra nettet (OBIS 1.8.0). Med Tibber Pulse velger du «Forbruk siste måler» («Last meter consumption»). La feltet stå tomt for å beregne forbruket fra effektmåleren.",
           "electricity_provider_price_sensor": "Sensor med totalprisen fra din strømleverandør (f.eks. Tibber «Electricity price»). Kun for å vise «Total strømpris (strømavtale)»-sensoren som sammenligning mot din faktiske avtale. Påvirker ingen andre beregninger. Hopp over hvis du har spotpris direkte eller Norgespris.",
           "export_power_sensor": "Effektmåler for eksport til nettet (OBIS 2.7.0) i watt, kun for plusskunder med solceller. Brukes til å beregne salgsinntekt og netto månedskostnad. Hopp over hvis du ikke har solceller."
         }
@@ -89,7 +89,7 @@
           "power_sensor": "Sensor som viser nåværende strømforbruk i watt, f.eks. fra HAN-port, Tibber Pulse eller P1-måler.",
           "spot_price_sensor": "Sensor med gjeldende spotpris i NOK/kWh. Vanligvis «Current price» fra Nord Pool-integrasjonen.",
           "spotpris_inkl_mva": "La stå av for HA-core nordpool-integrasjon (leverer eks. mva). Slå på hvis sensoren din allerede inkluderer mva.",
-          "energy_sensor": "Kumulativ energi-teller fra AMS-måleren (OBIS 1.8.0, total forbruk i kWh). Anbefales: gir eksakt forbruk mot faktura. Uten denne brukes effektmåleren med Riemann-summering.",
+          "energy_sensor": "Velg samlet målerstand for strøm fra nettet (OBIS 1.8.0). Med Tibber Pulse velger du «Forbruk siste måler» («Last meter consumption»). La feltet stå tomt for å beregne forbruket fra effektmåleren.",
           "electricity_provider_price_sensor": "Sensor med totalprisen fra din strømleverandør (f.eks. Tibber «Electricity price»). Kun for å vise «Total strømpris (strømavtale)»-sensoren som sammenligning mot din faktiske avtale. Påvirker ingen andre beregninger. Hopp over hvis du har spotpris direkte eller Norgespris.",
           "export_power_sensor": "Effektmåler for eksport til nettet (OBIS 2.7.0) i watt, kun for plusskunder med solceller. Brukes til å beregne salgsinntekt og netto månedskostnad. Hopp over hvis du ikke har solceller.",
           "energiledd_dag": "Ren nettleie eks. mva og avgifter. La feltet stå tomt for å følge nettselskapets prisliste, så oppdateres satsen av seg selv når prislisten endres. Fyller du inn et tall, er det ditt som gjelder til du tømmer feltet igjen.",
@@ -123,7 +123,8 @@
       "trinntabell_ugyldig": "Kapasitetstrinnene lar seg ikke lese. Skriv hvert trinn som kW-grense og kr/mnd skilt av kolon, trinnene skilt av komma og kW-grensene stigende: «kW-grense:kr/mnd,kW-grense:kr/mnd». Beløpene henter du fra prislisten din.",
       "norgespris_fra_ugyldig": "Velg et gyldig tidspunkt i inneværende avtaleperiode.",
       "norgespris_fra_januar": "Velg 1. januar kl. 00:00 for bestillinger i overgangsperioden. I 2027 gjelder dette til og med 20. januar.",
-      "norgespris_startvalg_ugyldig": "Velg ett av startalternativene som vises."
+      "norgespris_startvalg_ugyldig": "Velg ett av startalternativene som vises.",
+      "tibber_periodeteller": "Denne Tibber-sensoren nullstilles hver time eller hvert døgn. Velg «Forbruk siste måler» («Last meter consumption») eller la feltet stå tomt for å beregne forbruket fra effektmåleren."
     },
     "abort": {
       "already_configured": "Allerede konfigurert",
@@ -160,7 +161,7 @@
           "power_sensor": "Sensor som viser nåværende strømforbruk i watt, f.eks. fra HAN-port, Tibber Pulse eller P1-måler.",
           "spot_price_sensor": "Sensor med gjeldende spotpris i NOK/kWh. Vanligvis «Current price» fra Nord Pool-integrasjonen.",
           "spotpris_inkl_mva": "La stå av for HA-core nordpool-integrasjon (leverer eks. mva). Slå på hvis sensoren din allerede inkluderer mva.",
-          "energy_sensor": "Kumulativ energi-teller fra AMS-måleren (OBIS 1.8.0, total forbruk i kWh). Anbefales: gir eksakt forbruk mot faktura. Uten denne brukes effektmåleren med Riemann-summering.",
+          "energy_sensor": "Velg samlet målerstand for strøm fra nettet (OBIS 1.8.0). Med Tibber Pulse velger du «Forbruk siste måler» («Last meter consumption»). La feltet stå tomt for å beregne forbruket fra effektmåleren.",
           "electricity_provider_price_sensor": "Sensor med totalprisen fra din strømleverandør (f.eks. Tibber «Electricity price»). Kun for å vise «Total strømpris (strømavtale)»-sensoren som sammenligning mot din faktiske avtale. Påvirker ingen andre beregninger. Hopp over hvis du har spotpris direkte eller Norgespris.",
           "export_power_sensor": "Effektmåler for eksport til nettet (OBIS 2.7.0) i watt, kun for plusskunder med solceller. Brukes til å beregne salgsinntekt og netto månedskostnad. Hopp over hvis du ikke har solceller.",
           "energiledd_dag": "Ren nettleie eks. mva og avgifter. La feltet stå tomt for å følge nettselskapets prisliste, så oppdateres satsen av seg selv når prislisten endres. Fyller du inn et tall, er det ditt som gjelder til du tømmer feltet igjen.",
@@ -194,7 +195,8 @@
       "trinntabell_ugyldig": "Kapasitetstrinnene lar seg ikke lese. Skriv hvert trinn som kW-grense og kr/mnd skilt av kolon, trinnene skilt av komma og kW-grensene stigende: «kW-grense:kr/mnd,kW-grense:kr/mnd». Beløpene henter du fra prislisten din.",
       "norgespris_fra_ugyldig": "Velg et gyldig tidspunkt i inneværende avtaleperiode.",
       "norgespris_fra_januar": "Velg 1. januar kl. 00:00 for bestillinger i overgangsperioden. I 2027 gjelder dette til og med 20. januar.",
-      "norgespris_startvalg_ugyldig": "Velg ett av startalternativene som vises."
+      "norgespris_startvalg_ugyldig": "Velg ett av startalternativene som vises.",
+      "tibber_periodeteller": "Denne Tibber-sensoren nullstilles hver time eller hvert døgn. Velg «Forbruk siste måler» («Last meter consumption») eller la feltet stå tomt for å beregne forbruket fra effektmåleren."
     }
   },
   "entity": {
@@ -507,6 +509,10 @@
     "egendefinert_fastledd": {
       "title": "Kapasitetstrinn mangler for egendefinert nettselskap",
       "description": "Til og med 1.16.0 hadde Egendefinert ti innebygde kapasitetstrinn. De var en mal uten prisliste bak seg, og siden kapasitetsleddet er et fast månedsbeløp slo de rett inn i månedskostnaden. Trinnene er fjernet. Til du legger inn dine egne, står «Kapasitetstrinn», «Månedlig nettleie», «Månedlig total», «Estimert månedskostnad» og «Akkumulert kostnad» som Ukjent, og prisene per kWh regnes uten fastledd. Åpne Innstillinger > Enheter og tjenester > Strømkalkulator > Konfigurer og skriv inn trinnene fra prislisten din på formen kW-grense:kr/mnd, skilt av komma."
+    },
+    "tibber_periodeteller": {
+      "title": "Sjekk energisensoren fra Tibber for {anlegg}",
+      "description": "{sensor} viser forbruket så langt i dag eller denne timen. Korrigeringer og nullstillinger kan gi feil månedsforbruk. Velg «Forbruk siste måler» («Last meter consumption») som energimåler i innstillingene for Strømkalkulator eller tøm feltet for å beregne forbruket fra effektmåleren. Endringen gjelder bare nye målinger."
     }
   },
   "selector": {

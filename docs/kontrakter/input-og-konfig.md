@@ -111,6 +111,14 @@ en ny kilde etter punkt 5, og deltaet er 0.
 
 Kravet gjelder både i config-flyten (feilnøkkel på feltet) og ved runtime.
 
+Oppsett, innstillinger og rekonfigurering avviser i tillegg døgn- og
+timeforbruk fra den innebygde Tibber-integrasjonen. Begge oppfyller
+`state_class`-kravet. Entitetsregisteret identifiserer dem med
+`accumulated_consumption` og `accumulated_consumption_last_hour`.
+Ved oppstart med et slikt valg beholdes målekilden og bokføringen til
+brukeren bytter. Ett varsel per anlegg forklarer sensorvalget og erstatter
+gjentatte varsler om tellerfall. Positive sprang varsles som før.
+
 ## 4. Sensor uten enhet
 
 En sensor uten `unit_of_measurement` skal aldri avvises. Adapteren antar

@@ -38,6 +38,8 @@ After setup, open **Strøm** in the Home Assistant sidebar. See your estimated m
 3. Select a **power meter** (W) from your electricity meter and a **spot price sensor** (NOK/kWh), such as **Current price** from [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Add an **energy meter** (kWh) for a better invoice comparison. [How to choose sensors (Norwegian).](docs/input-sensorer.md)
 4. Open **Strøm** in the sidebar. If you have several properties, select one at the top of the page.
 
+With **Tibber Pulse**, choose **Last meter consumption** as the energy meter. **Accumulated consumption** resets at midnight. If the meter reading is unavailable, leave the field blank to estimate usage from power. If you see “A jump in the energy meter was discarded”, check your selection under **Settings > Devices & Services > Strømkalkulator > Configure**. [Tibber Pulse troubleshooting (Norwegian).](docs/input-sensorer.md#tibber-pulse)
+
 With the built-in Nord Pool integration, leave **Spot price sensor delivers prices incl. VAT** off. [Check VAT settings for other price sources (Norwegian).](docs/input-sensorer.md#spotpris-og-mva)
 
 ## Using the integration

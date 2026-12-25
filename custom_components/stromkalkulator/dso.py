@@ -1646,6 +1646,28 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (200, 11558),
             (float("inf"), 24468),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "",
+                "forslag_fra": "fri-nettleie:elmea@33c3301ad3b27896bebd610d250c5c651bb571ac",
+                "energiledd_dag_eks_mva": 0.409,
+                "energiledd_natt_eks_mva": 0.276,
+                "kapasitetstrinn": [
+                    (2, 353),
+                    (5, 527),
+                    (10, 805),
+                    (15, 1154),
+                    (20, 1501),
+                    (25, 1849),
+                    (50, 2893),
+                    (75, 4633),
+                    (100, 6373),
+                    (200, 12461),
+                    (float("inf"), 26380),
+                ],
+            },
+        ],
     },
     "enida": {
         "name": "Enida",

@@ -61,6 +61,7 @@ async def test_nytt_anlegg_krever_maalerstand(hass: HomeAssistant, nokkel: str) 
 
 @pytest.mark.parametrize("inngang", ["options", "reconfigure"])
 async def test_timekorreksjon_og_bytte_av_sensor(hass: HomeAssistant, freezer, inngang: str) -> None:
+    await hass.config.async_update(time_zone="Europe/Oslo")
     freezer.move_to("2026-12-23T20:59:00+01:00")
     _sett_states(hass)
     sensor = _sensor(hass, "accumulated_consumption")
@@ -74,7 +75,9 @@ async def test_timekorreksjon_og_bytte_av_sensor(hass: HomeAssistant, freezer, i
         hass.states.async_set(sensor, verdi, {"unit_of_measurement": "kWh", "state_class": "total"})
         await coord.async_refresh()
     assert register.async_get_issue(DOMAIN, f"energi_delta_forkastet_{entry.entry_id}") is None
-    assert register.async_get_issue(DOMAIN, issue_id).translation_placeholders == {
+    varsel = register.async_get_issue(DOMAIN, issue_id)
+    assert varsel.learn_more_url.endswith("docs/input-sensorer.md#tibber-pulse")
+    assert varsel.translation_placeholders == {
         "anlegg": "Hjem",
         "sensor": sensor,
     }
@@ -111,7 +114,43 @@ async def test_stort_positivt_sprang_varsles_fortsatt(hass: HomeAssistant, freez
     hass.states.async_set(sensor, "1015.50", {"unit_of_measurement": "kWh", "state_class": "total"})
     await coord.async_refresh()
     issue = ir.async_get(hass).async_get_issue(DOMAIN, f"energi_delta_forkastet_{entry.entry_id}")
+    assert issue.translation_key == "energi_delta_forkastet"
     assert issue.translation_placeholders["kwh"] == "1000.0"
+    assert issue.translation_placeholders["grense_kw"] == "500"
+
+
+async def test_lite_fall_og_stor_okning_har_egne_rad(hass: HomeAssistant, freezer) -> None:
+    """Et lite fall skal være leselig. Neste sprang oppdaterer det samme varselet."""
+    await hass.config.async_update(time_zone="Europe/Oslo")
+    freezer.move_to("2026-12-23T20:59:00+01:00")
+    _sett_states(hass)
+    sensor = _sensor(hass, "last_meter_consumption")
+    entry = MockConfigEntry(domain=DOMAIN, version=6, data=_basisdata(energy_sensor=sensor))
+    coord = await _last(hass, entry)
+    register = ir.async_get(hass)
+    issue_id = f"energi_delta_forkastet_{entry.entry_id}"
+
+    async def les(verdi):
+        freezer.tick(timedelta(minutes=1))
+        hass.states.async_set(
+            sensor, verdi, {"unit_of_measurement": "kWh", "state_class": "total_increasing"}
+        )
+        await coord.async_refresh()
+        return register.async_get_issue(DOMAIN, issue_id)
+
+    assert await les("12344.98") is None
+    fall = await les("12344.99")
+    assert fall.translation_key == "energi_tellerfall"
+    assert fall.translation_placeholders == {
+        "sensor": sensor,
+        "kwh": "0.02",
+        "dato": "23.12.2026",
+        "tid": "20:59",
+    }
+    sprang = await les("13344.99")
+    assert sprang.translation_key == "energi_delta_forkastet"
+    assert sprang.translation_placeholders["grense_kw"] == "500"
+    assert sprang.translation_placeholders["kwh"] == "1000.0"
 
 
 async def test_liknende_kilder_skal_ikke_stoppes(hass: HomeAssistant) -> None:

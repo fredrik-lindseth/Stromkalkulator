@@ -117,7 +117,12 @@ timeforbruk fra den innebygde Tibber-integrasjonen. Begge oppfyller
 `accumulated_consumption` og `accumulated_consumption_last_hour`.
 Ved oppstart med et slikt valg beholdes målekilden og bokføringen til
 brukeren bytter. Ett varsel per anlegg forklarer sensorvalget og erstatter
-gjentatte varsler om tellerfall. Positive sprang varsles som før.
+gjentatte varsler om tellerfall. Positive sprang varsles fortsatt.
+
+Ved et bekreftet fall fra andre energimålere viser Reparasjoner
+`energi_tellerfall` med størrelsen på fallet. Et avvist positivt sprang
+viser `energi_delta_forkastet` med effektgrensen. Begge bruker samme
+varsel-ID per anlegg og viser tidspunktet for forrige avlesning i lokal tid.
 
 ## 4. Sensor uten enhet
 

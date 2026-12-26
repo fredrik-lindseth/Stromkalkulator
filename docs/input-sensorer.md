@@ -14,7 +14,16 @@ På Pow-U kan effekt og energi hete `sensor.pow_u_ams_p` og `sensor.pow_u_ams_tp
 
 Bruk en kumulativ teller med `state_class` satt til `total_increasing` eller `total`. Den gir målt forbruk fra endringen i målerstanden. Med bare effektmåler estimerer integrasjonen energien. Forbruk gjennom et målehull kan komme med neste avlesning, men fordelingen innenfor hullet blir et anslag. [Slik kontrollerer du fakturaen.](fakturaer/verifiser-din-faktura.md)
 
-Når du velger en annen energisensor, blir første avlesning det nye utgangspunktet. Tidligere månedstall beholdes. Ved vanlig omstart brukes siste avlesning fra samme måler videre. Forbruk fra en nedetid fordeles over timene du var uten måling, også etter flere døgn. Et hopp på mer enn 100 kWh som krever over 500 kW i snitt, forkastes og vises som et reparasjonsvarsel. Faller tellerstanden, venter integrasjonen til neste avlesning: retter standen seg, var det et hikk, og teller måleren videre fra den lave standen, regnes det som målerbytte. [Reglene for målerbytte og avlesninger.](kontrakter/input-og-konfig.md#5-energibaseline)
+Når du velger en annen energisensor, blir første avlesning det nye utgangspunktet. Tidligere månedstall beholdes. Ved vanlig omstart brukes siste avlesning fra samme måler videre. Forbruk fra en nedetid fordeles over timene du var uten måling, også etter flere døgn. [Reglene for målerbytte og avlesninger.](kontrakter/input-og-konfig.md#5-energibaseline)
+
+### Varsel om endret målerstand
+
+Søk opp sensoren fra varselet i **Historikk**. Se på verdiene før og etter tidspunktet i varselet.
+
+- **Målerstanden gikk ned** («The energy meter reading dropped»). Telleren har fortsatt fra en lavere verdi. Det er vanlig ved målerbytte eller nullstilling. Gjentar det seg hver time eller ved midnatt, bør du sjekke at du har valgt samlet målerstand. [Se sensorvalget for Tibber Pulse.](#tibber-pulse)
+- **Uvanlig stor økning i målerstanden** («Unusually large increase in the energy meter reading»). Økningen var over 100 kWh og tilsvarte mer enn 500 kW i snitt. Sammenlign avlesningen med selve måleren og sjekk at sensoren viser riktig enhet.
+
+I begge tilfeller kan noe forbruk mangle i månedstallet. Sammenlign antall kWh med fakturaen. Å bekrefte varselet lukker det uten å endre forbruket.
 
 ### Tibber Pulse
 
@@ -22,7 +31,7 @@ Velg **Forbruk siste måler** (**Last meter consumption**) i kWh. Den viser hvor
 
 **Akkumulert forbruk** (**Accumulated consumption**) viser [forbruket siden midnatt](https://developer.tibber.com/api/reference.md#livemeasurement) og kan gå litt ned ved timeskiftet. **Akkumulert forbruk i inneværende time** (**Accumulated consumption current hour**) starter på nytt hver time. Begge kan gi feil månedsforbruk. Strømkalkulator stopper deg hvis du velger en av disse tellerne fra den innebygde Tibber-integrasjonen.
 
-Har du allerede valgt en av dem, får du et varsel under **Innstillinger > Reparasjoner**. Sjekk også sensorvalget hvis du får «Et sprang i energimåleren ble forkastet» («A jump in the energy meter was discarded») og tallet er negativt. Det betyr at telleren gikk ned. Grensen på 500 kW gjelder bare positive sprang.
+Har du allerede valgt en av dem, får du et varsel under **Innstillinger > Reparasjoner**. I eldre versjoner kan du få «Et sprang i energimåleren ble forkastet» («A jump in the energy meter was discarded»). Et negativt tall betyr at telleren gikk ned.
 
 1. Gå til **Innstillinger > Enheter og tjenester > Strømkalkulator** og velg **Konfigurer** for riktig anlegg.
 2. Velg **Forbruk siste måler** under **Energimåler-sensor (kWh, valgfri)**. Mangler sensoren, kan du tømme feltet for å få et anslag fra effektmåleren. Behold effektmåleren i watt.

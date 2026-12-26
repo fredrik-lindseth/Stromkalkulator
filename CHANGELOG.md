@@ -7,6 +7,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 ### Fikset
 
 - Bruker du Tibber Pulse? Oppsettet hjelper deg å velge målerstanden. Har du valgt døgn- eller timeforbruk, får du råd i **Reparasjoner**. <!--kort-->
+- Ved et målerhopp viser **Reparasjoner** om målerstanden gikk ned eller økte uvanlig mye, og hva du kan sjekke i sensorens historikk. <!--kort-->
 - Velg **Forbruk siste måler** (**Last meter consumption**) som energimåler. [Slik bytter du sensor.](docs/input-sensorer.md#tibber-pulse) Rapportert av @jaknudsen i [#86](https://github.com/fredrik-lindseth/Stromkalkulator/issues/86).
 
 ### Lagt til

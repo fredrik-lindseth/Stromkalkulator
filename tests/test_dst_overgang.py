@@ -446,7 +446,7 @@ class TestLagretTidspunktVisesLokalt:
         _poll(coord_module, coord, na)
 
         plassholdere = self._plassholdere(coord_module, coord)
-        assert plassholdere["forrige"] == "15.06.2026 kl. 10:00"
+        assert (plassholdere["dato"], plassholdere["tid"]) == ("15.06.2026", "10:00")
 
     def test_over_sommertidsskiftet_brukes_offseten_som_gjaldt_da(self, coord_module):
         """29.03: avlesningen ble gjort i CET, omstarten skjer i CEST.
@@ -463,7 +463,7 @@ class TestLagretTidspunktVisesLokalt:
         _poll(coord_module, coord, na)
 
         plassholdere = self._plassholdere(coord_module, coord)
-        assert plassholdere["forrige"] == "29.03.2026 kl. 01:30"
+        assert (plassholdere["dato"], plassholdere["tid"]) == ("29.03.2026", "01:30")
 
     def test_sist_energi_okning_leses_tilbake_i_lokal_tid(self, coord_module):
         """Samme feil, annen utgang: attributtet `sist_energi_okning`.

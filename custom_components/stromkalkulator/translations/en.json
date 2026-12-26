@@ -387,13 +387,24 @@
       "title": "The spot price is too old to calculate with",
       "description": "{entity_id} has not delivered a valid price for {timer} hours, and the cached price has expired. Consumption, grid charges, taxes and known Norgespris below the consumption cap are still booked. Spot-dependent energy cost, subsidy and the Norgespris comparison lack a price basis. Missing price coverage remains visible in data quality."
     },
-    "energi_delta_forkastet": {
-      "title": "A jump in the energy meter was discarded",
+    "energi_tellerfall": {
+      "title": "The energy meter reading dropped",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "A jump in the energy meter was discarded",
-            "description": "{sensor} jumped {kwh} kWh since the previous reading on {forrige}. The jump was kept out of monthly consumption. If the figure is negative, the meter reading dropped and the counter has continued from the lower value, as after a meter swap or a reset. If it is positive, it is more than the meter can have delivered in that time, above 500 kW on average. Usage between the two readings may be missing from the monthly figure, in which case the invoice will exceed the estimate. Confirm to close the warning."
+            "title": "The energy meter reading dropped",
+            "description": "{sensor} dropped by {kwh} kWh after the reading on {dato} at {tid}, then continued from the lower value. Some usage may be missing from the monthly total.\n\nIf you replaced or reset the meter, you can close this warning. Otherwise, check History. If the sensor resets hourly or daily, select the cumulative import reading in Strømkalkulator."
+          }
+        }
+      }
+    },
+    "energi_delta_forkastet": {
+      "title": "Unusually large increase in the energy meter reading",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Unusually large increase in the energy meter reading",
+            "description": "{sensor} increased by {kwh} kWh after the reading on {dato} at {tid}. This would require more than {grense_kw} kW on average, so Strømkalkulator excluded the increase from monthly usage.\n\nCheck the reading and unit in History against your meter. If you replaced the meter, compare monthly usage with your invoice.\n\nConfirm to close this warning."
           }
         }
       }
@@ -511,8 +522,8 @@
       "description": "Up to and including 1.16.0, 'Custom' shipped ten built-in capacity tiers. They were a template with no price list behind them, and since the capacity fee is a fixed monthly amount they fed straight into the monthly cost. They have been removed. Until you enter your own, 'Capacity tier', 'Monthly grid rent', 'Monthly total', 'Estimated monthly cost' and 'Accumulated cost' stay unknown, and the per-kWh prices are calculated without the fixed fee. Open Settings > Devices & Services > Strømkalkulator > Configure and enter the tiers from your price list as kW limit:NOK per month, separated by commas."
     },
     "tibber_periodeteller": {
-      "title": "Check the Tibber energy sensor for {anlegg}",
-      "description": "{sensor} shows usage for the current day or hour. Corrections and resets can make monthly totals inaccurate. In the Strømkalkulator settings, select “Last meter consumption” as the energy meter or clear the field to estimate usage from power. This only affects new readings."
+      "title": "Select the Tibber meter reading for {anlegg}",
+      "description": "{sensor} shows usage for the current day or hour. It resets regularly, which can make monthly usage inaccurate.\n\nGo to Settings > Devices & Services > Strømkalkulator > Configure. Select “Last meter consumption” as the energy meter. If it is unavailable, clear the kWh field to estimate usage from power. Keep the power sensor in watts.\n\nThis change only affects new readings."
     }
   },
   "selector": {

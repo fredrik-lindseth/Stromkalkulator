@@ -570,7 +570,9 @@ class TestForkastetDelta:
         plassholdere = kall.kwargs["translation_placeholders"]
         assert plassholdere["kwh"] == "145.4"
         assert plassholdere["sensor"] == "sensor.tpi"
-        assert "15.06.2026" in plassholdere["forrige"]
+        assert plassholdere["dato"] == "15.06.2026"
+        assert plassholdere["grense_kw"] == "500"
+        assert kall.kwargs["translation_key"] == "energi_delta_forkastet"
 
     def test_comeback_etter_langt_utfall_bokfores_uten_varsel(self, coord_module):
         """08.08.2026 sto telleren vår på samme tall i 237 timer mens måleren gikk videre.
@@ -618,7 +620,7 @@ class TestForkastetDelta:
             if k.args[2] == f"energi_delta_forkastet_{coord.entry.entry_id}"
         )
         plassholdere = kall.kwargs["translation_placeholders"]
-        assert plassholdere["forrige"] == "29.07.2026 kl. 10:00"
+        assert (plassholdere["dato"], plassholdere["tid"]) == ("29.07.2026", "10:00")
 
     def test_fall_alene_gir_ikke_issue(self, coord_module):
         """Et fall kan være et hikk som retter seg. Da er det ingenting å kvittere for."""
@@ -673,7 +675,10 @@ class TestForkastetDelta:
             for k in coord_module.ir.async_create_issue.call_args_list
             if k.args[2] == f"energi_delta_forkastet_{coord.entry.entry_id}"
         )
-        assert kall.kwargs["translation_placeholders"]["kwh"] == f"{12.0 - for_fallet:.1f}"
+        assert kall.kwargs["translation_key"] == "energi_tellerfall"
+        plassholdere = kall.kwargs["translation_placeholders"]
+        assert float(plassholdere["kwh"]) == pytest.approx(for_fallet - 12)
+        assert "grense_kw" not in plassholdere
 
     def test_forkastet_delta_stopper_ikke_frossen_klokken(self, coord_module):
         """Et kastet sprang er ikke forbruk, så det skal ikke telle som økning."""

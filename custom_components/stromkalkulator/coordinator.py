@@ -2087,18 +2087,26 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         baselinetid = _som_lokal(forrige_avlesning.observed_at) if forrige_avlesning else None
         forrige = baselinetid or self._last_update or now
+        fall = raw_delta < 0
+        # Retningen står i teksten. Behold små korreksjoner som ellers vises som 0,0.
+        mengde = abs(raw_delta)
+        plassholdere = {
+            "sensor": self.energy_sensor or "",
+            "kwh": str(round(mengde, 3)) if mengde >= 0.001 else f"{mengde:.2g}",
+            "dato": forrige.strftime("%d.%m.%Y"),
+            "tid": forrige.strftime("%H:%M"),
+        }
+        if not fall:
+            plassholdere["grense_kw"] = f"{MAX_SNITTEFFEKT_KW:g}"
         ir.async_create_issue(
             self.hass,
             DOMAIN,
             f"energi_delta_forkastet_{self.entry.entry_id}",
             is_fixable=True,
             severity=ir.IssueSeverity.WARNING,
-            translation_key="energi_delta_forkastet",
-            translation_placeholders={
-                "sensor": self.energy_sensor or "",
-                "kwh": f"{raw_delta:.1f}",
-                "forrige": forrige.strftime("%d.%m.%Y kl. %H:%M"),
-            },
+            translation_key="energi_tellerfall" if fall else "energi_delta_forkastet",
+            translation_placeholders=plassholdere,
+            learn_more_url="https://github.com/fredrik-lindseth/Stromkalkulator/blob/main/docs/input-sensorer.md#energim%C3%A5ler",
         )
 
     # ------------------------------------------------------------------

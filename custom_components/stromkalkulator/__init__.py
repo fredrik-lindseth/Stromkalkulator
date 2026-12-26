@@ -493,6 +493,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="tibber_periodeteller",
+            learn_more_url="https://github.com/fredrik-lindseth/Stromkalkulator/blob/main/docs/input-sensorer.md#tibber-pulse",
             translation_placeholders={"anlegg": entry.title, "sensor": sensor},
         )
     else:

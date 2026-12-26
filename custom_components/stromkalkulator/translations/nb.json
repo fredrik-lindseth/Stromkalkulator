@@ -387,13 +387,24 @@
       "title": "Spotprisen er for gammel til å regne med",
       "description": "{entity_id} har ikke levert en gyldig pris på {timer} timer, og den mellomlagrede prisen er utløpt. Forbruk, nettleie, avgifter og kjent Norgespris under forbrukstaket bokføres fortsatt. Spotavhengig kraftkostnad, strømstøtte og Norgespris-sammenligning mangler prisgrunnlag. Manglende prisdekning vises i datakvaliteten."
     },
-    "energi_delta_forkastet": {
-      "title": "Et sprang i energimåleren ble forkastet",
+    "energi_tellerfall": {
+      "title": "Målerstanden gikk ned",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Et sprang i energimåleren ble forkastet",
-            "description": "{sensor} hoppet {kwh} kWh siden forrige avlesning {forrige}. Spranget er holdt utenfor månedsforbruket. Er tallet negativt, falt tellerstanden, og telleren har telt videre fra den lave standen, som ved målerbytte eller nullstilling. Er det positivt, er det mer enn måleren kan ha levert på den tiden, over 500 kW i snitt. Forbruket mellom de to avlesningene kan mangle i månedstallet, og da blir fakturaen høyere enn estimatet. Bekreft for å lukke varselet."
+            "title": "Målerstanden gikk ned",
+            "description": "{sensor} gikk ned med {kwh} kWh etter avlesningen {dato} kl. {tid} og telte videre derfra. Noe forbruk kan mangle i månedstallet.\n\nHar du byttet eller nullstilt måleren, kan du lukke varselet. Ellers kan du sjekke sensoren i Historikk. Starter den på null hver time eller hvert døgn, velger du samlet målerstand i Strømkalkulator."
+          }
+        }
+      }
+    },
+    "energi_delta_forkastet": {
+      "title": "Uvanlig stor økning i målerstanden",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Uvanlig stor økning i målerstanden",
+            "description": "{sensor} økte med {kwh} kWh etter avlesningen {dato} kl. {tid}. Det ville krevd over {grense_kw} kW i snitt. Strømkalkulator har holdt økningen utenfor månedsforbruket.\n\nSammenlign verdien og enheten i Historikk med strømmåleren. Har du byttet måler, bør du sjekke månedsforbruket mot fakturaen.\n\nBekreft for å lukke varselet."
           }
         }
       }
@@ -511,8 +522,8 @@
       "description": "Til og med 1.16.0 hadde Egendefinert ti innebygde kapasitetstrinn. De var en mal uten prisliste bak seg, og siden kapasitetsleddet er et fast månedsbeløp slo de rett inn i månedskostnaden. Trinnene er fjernet. Til du legger inn dine egne, står «Kapasitetstrinn», «Månedlig nettleie», «Månedlig total», «Estimert månedskostnad» og «Akkumulert kostnad» som Ukjent, og prisene per kWh regnes uten fastledd. Åpne Innstillinger > Enheter og tjenester > Strømkalkulator > Konfigurer og skriv inn trinnene fra prislisten din på formen kW-grense:kr/mnd, skilt av komma."
     },
     "tibber_periodeteller": {
-      "title": "Sjekk energisensoren fra Tibber for {anlegg}",
-      "description": "{sensor} viser forbruket så langt i dag eller denne timen. Korrigeringer og nullstillinger kan gi feil månedsforbruk. Velg «Forbruk siste måler» («Last meter consumption») som energimåler i innstillingene for Strømkalkulator eller tøm feltet for å beregne forbruket fra effektmåleren. Endringen gjelder bare nye målinger."
+      "title": "Velg målerstanden fra Tibber for {anlegg}",
+      "description": "{sensor} viser forbruket så langt i dag eller denne timen. Telleren starter jevnlig på null. Det kan gi feil månedsforbruk.\n\nGå til Innstillinger > Enheter og tjenester > Strømkalkulator > Konfigurer. Velg «Forbruk siste måler» («Last meter consumption») som energimåler. Mangler den, kan du tømme kWh-feltet for å få et anslag fra effektmåleren. Behold effektmåleren i watt.\n\nEndringen gjelder bare nye målinger."
     }
   },
   "selector": {

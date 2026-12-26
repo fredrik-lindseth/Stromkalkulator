@@ -10,9 +10,8 @@ enhet (prisenhet_ubekreftet_*, reist fra coordinatoren) og tariffvalget
 
 De to første trenger bare en bekreftelse, og ConfirmRepairFlow-helperen holder:
 den viser et confirm-steg og lukker issuen når brukeren bekrefter. Tittel og
-beskrivelse hentes fra issuens translation_key, seksjonene
-`issues.tso_migrated.fix_flow` og `issues.energi_delta_forkastet.fix_flow` i
-strings.json.
+beskrivelse hentes fra varslets translation_key i strings.json. Målerfall
+bruker `energi_tellerfall` og store økninger bruker `energi_delta_forkastet`.
 
 Den tredje trenger mer: varselet reises ved hver oppstart så lenge entryet
 bruker egendefinerte satser, så en ren bekreftelse ville kommet tilbake ved

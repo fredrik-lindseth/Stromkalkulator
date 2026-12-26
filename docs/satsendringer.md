@@ -12,18 +12,22 @@ Fra 1. januar gjelder prisene under. Energileddet er i øre/kWh uten mva og offe
 
 | Nettselskap og prisliste | Dag | Natt | Første trinn |
 | --- | ---: | ---: | ---: |
+| [Alut](https://www.alut.no/om-nettleie) | 14,10 | 14,10 | 300,00 |
 | [Asker Nett](https://askernett.no/prisliste-privatkunder-2027/) | 32,48 | 21,28 | 250,00 |
 | [Barents Nett](https://www.barents-nett.no/getfile.php/1315964-1797325691/Dokumenter/Nett/Nettleie/Nettleiebrosjyre%2001.01.2027.pdf) | 11,88 | 11,88 | 542,00 |
 | [Bømlo Kraftnett](https://bomlo-kraftnett.no/uploads/Tariffar-B%C3%B8mlo-Kraftnett-AS-gjeldande-fr%C3%A5-01.01.27_2026-12-21-075353_lcyo.pdf) | 30,60 | 25,90 | 230,00 |
+| [Elmea](https://www.elmea.no/nettleiepriser/) | 40,90 | 27,60 | 353,00 |
 | [Everket](https://everket-notodden.no/uploads/2701-Nettleiepriser-Everket-6af40229ce5256fa.pdf) | 28,80 | 28,80 | 310,00 |
 | [Fjellnett](https://www.fjellnett.no/nettleie/nettleiepriser/) | 17,18 | 17,18 | Lineært fastledd |
 | [Føre](https://foere.net/nettleie/) | 21,93 | 21,93 | 372,50 |
 | [Haringnett](https://www.haringnett.no/s/Nett_Tariffhefte_01_01_2027_Haringnett.pdf) | 34,00 | 26,00 | 275,00 |
+| [Høland og Setskog](https://hsev.no/uploads/2027-01-01-HSEV-nettleie-privatkunder_2026-12-18-063215_twpd.pdf) | 29,92 | 23,824 | 263,00 |
 | [Jæren Everk](https://jev.no/nettleie-for-kunder-med-forbruk-under-100-000-kwh-2-2-2-2-2-2-2-2-2) | 21,40 | 15,40 | 197,50 |
 | [Linja](https://www.linja.no/nettleige) | 25,368 | 17,368 | 348,00 |
 | [Lucerna](https://www.lucerna.no/priser) | 21,00 | 14,50 | 270,00 |
 | [Midtnett](https://midtnett.no/nettleie-informasjon-og-priser/) | 36,00 | 31,00 | 313,00 for bolig, 375,00 for hytte |
 | [S-Nett](https://snett.no/nettleie-forbruk-under-100-000-kwh) | 30,10 | 25,10 | 299,00 |
+| [Straumen Nett](https://www.straumen-nett.no/nettleige/nettleige-private-2027) | 25,808 | 25,808 | 374,00 |
 | [Sør Aurdal Energi](https://sae.no/uploads/Kundeinformasjon/2027_01_Kundeinformasjon_tariffer.pdf) | 33,52 vinter, 29,52 sommer | 33,52 vinter, 29,52 sommer | 875,00 |
 | [Tendranett](https://www.tendranett.no/filer/Privat.png) | 29,76 | 23,44 | 265,00 |
 | [Tensio TN](https://www.tensio.no/no/kunde/nettleie/nettleiepriser-for-privat) | 31,60 | 15,90 | 169,00 |
@@ -34,6 +38,8 @@ Fra 1. januar gjelder prisene under. Energileddet er i øre/kWh uten mva og offe
 | [Vevig](https://vevig.no/nettleie-og-vilkar/nettleie-privat/) | 29,20 | 18,30 | 291,25 |
 | [Vissi](https://www.vissi.no/priser-og-vilkar/nettleie-privat/) | 31,00 | 15,00 | 300,00 |
 
+- Hos Alut øker energileddet [med 2 øre/kWh](https://www.alut.no/aktuelt/nettleien-oker-fra-1-januar-2027). Beregningen forutsetter at 15,10 øre/kWh inkluderer Enova, på samme måte som 13,10 øre i 2026. Fastleddet er 3 600 kr i året til og med 3 × 125 A og 4 600 kr over denne grensen.
+- [Elmea](https://www.elmea.no/nettleie/) har dagpris fra kl. 06 til 22 alle ukedager, også i helgene.
 - Fjellnett tar 2 000 kr i året og 645 kr per kW i året, begge uten mva. Beregningen bruker sesongvektede ukestopper.
 - Sør Aurdal Energi bruker sommersatsen fra april til september. For over 8 til og med 15 kW følger fastleddet tabellen på side 2 i prislisten, 1 087,50 kr i måneden. Regneeksempelet på samme side oppgir et annet beløp.
 - Føre bruker det høyere trinnet ved nøyaktig 2 og 5 kW. Uvdal Kraftforsyning og Vevig inkluderer øvre grense i hvert trinn.

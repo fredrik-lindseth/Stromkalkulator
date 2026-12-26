@@ -164,12 +164,45 @@ _AREA_NYTTAAR = (
 )
 
 
+_ALUT_ENOVA = (
+    "Alut oppgir en økning på 2 øre fra 2026. Enova trekkes fra som i 2026, "
+    "slik at sluttprisen i tiltakssonen blir 15,10 øre/kWh. "
+    "https://www.alut.no/aktuelt/nettleien-oker-fra-1-januar-2027"
+)
+
+
 # Kjente, aksepterte funn. Her hører to slag hjemme: avvik der vi bevisst følger
 # nettselskapets egen prisside framfor fri-nettleie, og hull i dekningen der
 # fri-nettleie ikke har data å sammenligne med. Begge er ting en kjøring ellers
 # ville ropt om hver uke, og begge er ting et menneske har tatt stilling til på
 # en dato. Derfor har begge en utløpsdato: stillheten er lånt, ikke gitt.
 KJENTE_AVVIK: dict[str, tuple[Unntak, ...]] = {
+    "alut": (
+        Unntak(
+            felt=FELT_DAG,
+            signatur="kommende fra 2027-01-01: 14.10 vs 15.10 øre",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_ALUT_ENOVA,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="kommende fra 2027-01-01: 14.10 vs 15.10 øre",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_ALUT_ENOVA,
+        ),
+        Unntak(
+            felt=FELT_DAG,
+            signatur="14.10 vs 15.10 øre",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_ALUT_ENOVA,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="14.10 vs 15.10 øre",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_ALUT_ENOVA,
+        ),
+    ),
     "area_nett": (
         Unntak(
             felt=FELT_DAG,

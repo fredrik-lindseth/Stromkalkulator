@@ -5,6 +5,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from stromkalkulator.avregning import Tariff, Tariffregel
+from stromkalkulator.const import (
+    AVGIFTSSONE_STANDARD,
+    AVGIFTSSONE_TILTAKSSONE,
+    compute_energiledd_inkl_mva_ved,
+)
 from stromkalkulator.dso import DSO_LIST, finn_kapasitetstrinn
 from stromkalkulator.fastledd import fastledd_ukjent
 from stromkalkulator.tariff import tariff_ved
@@ -14,7 +19,17 @@ from tests.conftest import _make_entry, _make_hass
 
 @pytest.mark.parametrize(
     "selskap",
-    ["bomlo_kraftnett", "linja", "s_nett", "tendranett", "uvdal_kraftforsyning", "vestall", "vevig", "vissi"],
+    [
+        "bomlo_kraftnett",
+        "elmea",
+        "linja",
+        "s_nett",
+        "tendranett",
+        "uvdal_kraftforsyning",
+        "vestall",
+        "vevig",
+        "vissi",
+    ],
 )
 @pytest.mark.parametrize("dag", [1, 2, 3])
 @pytest.mark.parametrize(
@@ -68,3 +83,28 @@ def test_ovre_grense_for_fastledd(coord_module, selskap, kjent, ukjent):
 def test_sesongskifte_sor_aurdal(coord_module, maaned, dag, sats):
     coord = coord_module.NettleieCoordinator(_make_hass(), _make_entry(dso_id="sor_aurdal_energi"))
     assert coord._energiledd_eks_ved(date(2027, maaned, dag)) == (sats, sats)
+
+
+@pytest.mark.parametrize(
+    "dato,ore,fastledd",
+    [(date(2026, 12, 31), 13.10, [292, 375]), (date(2027, 1, 1), 15.10, [300, 383.33])],
+)
+def test_alut_enova_en_gang_og_fastledd_per_sikring(dato, ore, fastledd):
+    tariff = tariff_ved(DSO_LIST["alut"], dato)
+    assert [t.kr_mnd for t in tariff.fastledd_sikringstrinn] == fastledd
+    for pris in (tariff.energiledd_dag_eks_mva, tariff.energiledd_natt_eks_mva):
+        assert compute_energiledd_inkl_mva_ved(pris, AVGIFTSSONE_TILTAKSSONE, dato) * 100 == pytest.approx(
+            ore
+        )
+
+
+@pytest.mark.parametrize(
+    "selskap,dag,natt", [("holand_setskog", 47.80, 40.18), ("straumen_nett", 42.66, 42.66)]
+)
+def test_energiledd_med_avgifter_stemmer_med_prislisten(selskap, dag, natt):
+    dato = date(2027, 1, 1)
+    tariff = tariff_ved(DSO_LIST[selskap], dato)
+    priser = [tariff.energiledd_dag_eks_mva, tariff.energiledd_natt_eks_mva]
+    assert [
+        compute_energiledd_inkl_mva_ved(p, AVGIFTSSONE_STANDARD, dato) * 100 for p in priser
+    ] == pytest.approx([dag, natt])

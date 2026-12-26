@@ -648,6 +648,21 @@ def test_manglende_fritidstabell_har_datofri_signatur(stub_nett):
     assert signaturer[0] == signaturer[1] == "fritidsbolig: ingen aktiv kW-trinntariff for fritid"
 
 
+@pytest.mark.parametrize("felt", [sjekk.FELT_DAG, sjekk.FELT_NATT])
+def test_alut_enova_unntaket_gjelder_bare_kjent_prispar(felt):
+    prispar = "14.10 vs 15.10 øre"
+    for dato, tekst, dempet in (
+        (date(2026, 12, 26), f"kommende fra 2027-01-01: {prispar}", True),
+        (date(2027, 1, 1), prispar, True),
+        (date(2027, 1, 1), "14.10 vs 15.50 øre", False),
+        (date(2027, 1, 1), f"kommende fra 2027-02-01: {prispar}", False),
+        (date(2027, 3, 1), prispar, False),
+    ):
+        funn = sjekk.Funn("alut", felt, tekst, tekst, sjekk.Utfall.AVVIK)
+        sjekk.anvend_unntak([sjekk.Resultat("alut", "alut", [funn])], dato)
+        assert (funn.dempet_til is not None) is dempet
+
+
 def test_area_fritid_er_dempet_med_samme_signatur_som_funnet():
     for omrade in ("area_nett_omrade1", "area_nett_omrade2", "area_nett_omrade3"):
         (unntak,) = [u for u in sjekk.KJENTE_AVVIK[omrade] if u.signatur.startswith("fritidsbolig:")]

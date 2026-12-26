@@ -82,7 +82,7 @@ class FastleddSikringstrinn(TypedDict):
 
     id: str
     label: str
-    kr_mnd: int
+    kr_mnd: float
 
 
 class FastleddLineaer(TypedDict):
@@ -1149,6 +1149,24 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             {"id": "over_3x125a", "label": "Over 3 x 125 A", "kr_mnd": 375},
         ],
         "kapasitetstrinn": [],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://www.alut.no/om-nettleie",
+                "kontrollert": "2026-12-25",
+                "forslag_fra": "fri-nettleie:alut@33c3301ad3b27896bebd610d250c5c651bb571ac",
+                # Alut øker energileddet med 2 øre. Som i 2026 er Enova med i tabellen.
+                # https://www.alut.no/aktuelt/nettleien-oker-fra-1-januar-2027
+                "energiledd_dag_eks_mva": 0.141,
+                "energiledd_natt_eks_mva": 0.141,
+                "fastledd_metode": FASTLEDD_OV_TREFASE,
+                "fastledd_sikringstrinn": [
+                    {"id": "inntil_3x125a", "label": "Inntil 3 x 125 A", "kr_mnd": 300},
+                    {"id": "over_3x125a", "label": "Over 3 x 125 A", "kr_mnd": 383.33},
+                ],
+                "kapasitetstrinn": [],
+            },
+        ],
     },
     # =========================================================================
     # Area Nett har fra 2027 én tariff for husholdninger og hytter. Energileddene
@@ -1646,6 +1664,31 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (200, 11558),
             (float("inf"), 24468),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://www.elmea.no/nettleiepriser/",
+                "kontrollert": "2026-12-25",
+                "forslag_fra": "fri-nettleie:elmea@33c3301ad3b27896bebd610d250c5c651bb571ac",
+                "energiledd_dag_eks_mva": 0.409,
+                "energiledd_natt_eks_mva": 0.276,
+                # Samme klokkeslett alle ukedager, se https://www.elmea.no/nettleie/
+                "helg_som_natt": False,
+                "kapasitetstrinn": [
+                    (2, 353),
+                    (5, 527),
+                    (10, 805),
+                    (15, 1154),
+                    (20, 1501),
+                    (25, 1849),
+                    (50, 2893),
+                    (75, 4633),
+                    (100, 6373),
+                    (200, 12461),
+                    (float("inf"), 26380),
+                ],
+            },
+        ],
     },
     "enida": {
         "name": "Enida",
@@ -2007,6 +2050,28 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (75, 2700),  # 50-75 kW: 2700 kr/mnd
             (100, 3500),  # 75-100 kW: 3500 kr/mnd
             (float("inf"), 7000),  # >100 kW: 7000 kr/mnd
+        ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://hsev.no/uploads/2027-01-01-HSEV-nettleie-privatkunder_2026-12-18-063215_twpd.pdf",
+                "kontrollert": "2026-12-25",
+                "forslag_fra": "fri-nettleie:holandogsetskogelverk@7d646bf53ae768449a27832322214d51f6e0e473",
+                "energiledd_dag_eks_mva": 0.2992,
+                "energiledd_natt_eks_mva": 0.23824,
+                "kapasitetstrinn": [
+                    (2, 263),
+                    (5, 363),
+                    (10, 553),
+                    (15, 732),
+                    (20, 900),
+                    (25, 1200),
+                    (50, 2100),
+                    (75, 3000),
+                    (100, 4000),
+                    (float("inf"), 8000),
+                ],
+            },
         ],
     },
     "indre_hordaland": {
@@ -2806,6 +2871,25 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (20, 582),
             (25, 873),
             (float("inf"), 1163),
+        ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://www.straumen-nett.no/nettleige/nettleige-private-2027",
+                "kontrollert": "2026-12-25",
+                "forslag_fra": "fri-nettleie:straumen@33c3301ad3b27896bebd610d250c5c651bb571ac",
+                # 33,51 øre/kWh inkl. mva og Enova gir (33,51 - 1,25) / 1,25 = 25,808 øre/kWh.
+                "energiledd_dag_eks_mva": 0.25808,
+                "energiledd_natt_eks_mva": 0.25808,
+                "kapasitetstrinn": [
+                    (5, 374),
+                    (10, 430),
+                    (15, 635),
+                    (20, 747),
+                    (25, 1028),
+                    (float("inf"), 1326),
+                ],
+            },
         ],
     },
     "straumnett": {

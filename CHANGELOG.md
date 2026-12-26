@@ -4,24 +4,30 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ## [Ikke sluppet]
 
-### Fikset
-
-- Bruker du Tibber Pulse? Oppsettet hjelper deg å velge målerstanden. Har du valgt døgn- eller timeforbruk, får du råd i **Reparasjoner**. <!--kort-->
-- Ved et målerhopp viser **Reparasjoner** om målerstanden gikk ned eller økte uvanlig mye, og hva du kan sjekke i sensorens historikk. <!--kort-->
-- Velg **Forbruk siste måler** (**Last meter consumption**) som energimåler. [Slik bytter du sensor.](docs/input-sensorer.md#tibber-pulse) Rapportert av @jaknudsen i [#86](https://github.com/fredrik-lindseth/Stromkalkulator/issues/86).
-
 ### Lagt til
 
-- Satsene for 2027 er på plass. Norgespris blir 45 øre/kWh og terskelen for strømstøtte 79 øre/kWh før mva. fra 1. januar. <!--kort-->
-- Med mva. er [Norgespris](docs/beregninger.md#norgespris) 56,25 øre/kWh og [strømstøtteterskelen](docs/beregninger.md#strømstøtte) 98,75 øre/kWh. Strøm brukt i desember regnes med satsene for 2026, også når målingen kommer i januar.
+- Fra 1. januar 2027 bruker Strømkalkulator 45 øre/kWh for Norgespris og 79 øre/kWh som terskel for strømstøtte. Begge beløpene er før mva. <!--kort-->
+- Med 25 % mva. blir [Norgespris](docs/beregninger.md#norgespris) 56,25 øre/kWh og [terskelen for strømstøtte](docs/beregninger.md#strømstøtte) 98,75 øre/kWh. Desemberforbruk regnes med satsene for 2026, også når målingen kommer i januar.
 
 ### Endret
 
-- Flere nettselskaper får nye nettleiepriser fra 1. januar 2027. For Haringnett er også satsene fra 1. august 2026 rettet. <!--kort-->
-- Se [hvilke nettselskaper som får nye priser](docs/satsendringer.md#januar-2027) og lenker til prislistene.
-- [Haringnett](https://www.haringnett.no/s/Nett_Tariffhefte_01_01_2027_Haringnett.pdf) oppgir privatpriser til og med 25 kW. Over grensen vises fastleddet som ukjent.
-- Mangler det satser etter nyttår? **Reparasjoner** viser hvilke satser som mangler og hva det betyr for beløpene du ser. <!--kort-->
-- Varselet nevner bare Norgespris hvis et aktivt anlegg har avtale for året. Det forsvinner når alle relevante [satser](docs/aarsskifte.md#hva-brukeren-ser) er på plass.
+- Fra 1. januar oppdateres nettleien automatisk for flere nettselskaper. [Se hvilke priser som endres](docs/satsendringer.md#januar-2027). <!--kort-->
+- Har du lagt inn energileddet selv, beholder du satsene dine. Sjekk dem mot prislisten fra nettselskapet ditt.
+- Har du Klive, kan estimatet bli for lavt i januar. Den varslede prisøkningen er ennå ikke med i denne versjonen. <!--kort-->
+- [Klive har varslet økt nettleie fra 1. januar](https://klive.no/aktuelt/nye-nettleiepriser-fra-1-januar-2027/). Sjekk [prislisten](https://klive.no/har-strom/nettleiepriser/) når du sammenligner med fakturaen.
+- Hvis en nasjonal sats mangler ved årsskiftet, viser **Reparasjoner** hvilken sats det gjelder og hvordan det påvirker beløpene dine. <!--kort-->
+- Du får bare varsel om manglende Norgespris hvis et aktivt anlegg har avtale for året. Varselet forsvinner når de relevante [satsene](docs/aarsskifte.md#hva-brukeren-ser) er på plass.
+
+### Fikset
+
+- Bruker du Tibber Pulse? Velg **Forbruk siste måler** (**Last meter consumption**) som energimåler. Har du valgt døgn- eller timeforbruk, viser **Reparasjoner** hvordan du bytter. <!--kort-->
+- Oppsettet stopper valg av døgn- og timetellere fra den innebygde Tibber-integrasjonen. [Slik bytter du sensor](docs/input-sensorer.md#tibber-pulse). Byttet gjelder nye målinger. Rapportert av @jaknudsen i [#86](https://github.com/fredrik-lindseth/Stromkalkulator/issues/86).
+- Når målerstanden går ned eller øker uvanlig mye, får du egne råd for hvert tilfelle og ser hvilken sensor du bør sjekke i **Historikk**. <!--kort-->
+- For Haringnett er energileddet rettet fra [1. august 2026](docs/satsendringer.md#haringnett-fra-august-2026). [Prislisten for 2027](https://www.haringnett.no/s/Nett_Tariffhefte_01_01_2027_Haringnett.pdf) dekker privatkunder til og med 25 kW. Over grensen vises fastleddet som ukjent.
+
+### Verifisert
+
+- Kontrollen mot [fri-nettleie](https://github.com/kraftsystemet/fri-nettleie) følger nå [Area Netts felles prisliste](https://www.area.no/om-oss/nyheter/ny-nettleie-fra-1-januar-2027) for bolig og hytte fra 1. januar. For 2026 kontrolleres boligprisene fortsatt per område.
 
 ## [1.21.0]
 

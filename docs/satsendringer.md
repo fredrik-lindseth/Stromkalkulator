@@ -20,12 +20,15 @@ Fra 1. januar gjelder prisene under. Energileddet er i øre/kWh uten mva og offe
 | [Everket](https://everket-notodden.no/uploads/2701-Nettleiepriser-Everket-6af40229ce5256fa.pdf) | 28,80 | 28,80 | 310,00 |
 | [Fjellnett](https://www.fjellnett.no/nettleie/nettleiepriser/) | 17,18 | 17,18 | Lineært fastledd |
 | [Føre](https://foere.net/nettleie/) | 21,93 | 21,93 | 372,50 |
+| [Griug](https://www.griug.no/nettleie/priser-nettleie/nettleiepriser-2027/nettleie-for-husholdning-og-fritidsbolig/) | 16,50 | 16,50 | 335,00 |
 | [Haringnett](https://www.haringnett.no/s/Nett_Tariffhefte_01_01_2027_Haringnett.pdf) | 34,00 | 26,00 | 275,00 |
 | [Høland og Setskog](https://hsev.no/uploads/2027-01-01-HSEV-nettleie-privatkunder_2026-12-18-063215_twpd.pdf) | 29,92 | 23,824 | 263,00 |
 | [Jæren Everk](https://jev.no/nettleie-for-kunder-med-forbruk-under-100-000-kwh-2-2-2-2-2-2-2-2-2) | 21,40 | 15,40 | 197,50 |
 | [Linja](https://www.linja.no/nettleige) | 25,368 | 17,368 | 348,00 |
 | [Lucerna](https://www.lucerna.no/priser) | 21,00 | 14,50 | 270,00 |
 | [Midtnett](https://midtnett.no/nettleie-informasjon-og-priser/) | 36,00 | 31,00 | 313,00 for bolig, 375,00 for hytte |
+| [Netera](https://netera.no/nettleie/avtaler/privat/) | 24,10 | 24,10 | 229,17 for 0–10 A ved 230 V |
+| [Norefjell Nett](https://norefjell-nett.no/uploads/Nettleiepriser-01.01.2027.pdf) | 33,00 | 26,00 | 266,25 |
 | [S-Nett](https://snett.no/nettleie-forbruk-under-100-000-kwh) | 30,10 | 25,10 | 299,00 |
 | [Straumen Nett](https://www.straumen-nett.no/nettleige/nettleige-private-2027) | 25,808 | 25,808 | 374,00 |
 | [Sør Aurdal Energi](https://sae.no/uploads/Kundeinformasjon/2027_01_Kundeinformasjon_tariffer.pdf) | 33,52 vinter, 29,52 sommer | 33,52 vinter, 29,52 sommer | 875,00 |
@@ -41,6 +44,9 @@ Fra 1. januar gjelder prisene under. Energileddet er i øre/kWh uten mva og offe
 - Hos Alut øker energileddet [med 2 øre/kWh](https://www.alut.no/aktuelt/nettleien-oker-fra-1-januar-2027). Beregningen forutsetter at 15,10 øre/kWh inkluderer Enova, på samme måte som 13,10 øre i 2026. Fastleddet er 3 600 kr i året til og med 3 × 125 A og 4 600 kr over denne grensen.
 - [Elmea](https://www.elmea.no/nettleie/) har dagpris fra kl. 06 til 22 alle ukedager, også i helgene.
 - Fjellnett tar 2 000 kr i året og 645 kr per kW i året, begge uten mva. Beregningen bruker sesongvektede ukestopper.
+- Hos Griug gir nøyaktig 5 kW et fastledd på 765 kr per måned. Prislisten går til og med 2 000 kW. Over denne grensen er fastleddet ukjent.
+- Netera bruker sikringsstørrelse og spenning. Fastbeløpet er 2 750, 5 500 eller 11 000 kr i året. Behold sikringsvalget ved årsskiftet. Beregningen gjelder standardavtalen med samme pris hele året. [Prislisten for liten næring](https://netera.no/nettleie/avtaler/bedrift/) oppgir energileddet uten avgifter. Med avgifter blir det 40,5 øre/kWh for husholdninger, avrundet som i prislisten.
+- Norefjell Nett bruker dagpris kl. 06–22 hver dag. Ved 5 kW går fastleddet fra 346,25 til 550 kr i måneden.
 - Sør Aurdal Energi bruker sommersatsen fra april til september. For over 8 til og med 15 kW følger fastleddet tabellen på side 2 i prislisten, 1 087,50 kr i måneden. Regneeksempelet på samme side oppgir et annet beløp.
 - Føre bruker det høyere trinnet ved nøyaktig 2 og 5 kW. Uvdal Kraftforsyning og Vevig inkluderer øvre grense i hvert trinn.
 - Haringnett oppgir privatpriser til og med 25 kW. Vang Energiverk oppgir satser under 2 000 kW. Vevig viser til [tabellen for større anlegg](https://vevig.no/nettleie-og-vilkar/nettleie-nering/) over 30 kW, med priser til og med 1 000 kW. Over de dokumenterte grensene er fastleddet ukjent.

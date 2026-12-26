@@ -23,6 +23,7 @@ from tests.conftest import _make_entry, _make_hass
         "bomlo_kraftnett",
         "elmea",
         "linja",
+        "norefjell_nett",
         "s_nett",
         "tendranett",
         "uvdal_kraftforsyning",
@@ -53,6 +54,11 @@ def test_klokketariff_ogsaa_helligdag_og_helg(selskap, dag, time, pris):
         ("fore", 2, 483.75),
         ("fore", 4.99, 483.75),
         ("fore", 5, 595),
+        ("griug", 4.99, 510),
+        ("griug", 5, 765),
+        ("norefjell_nett", 4.99, 346.25),
+        ("norefjell_nett", 5, 550),
+        ("norefjell_nett", 100, 6917.50),
         ("lucerna", 99.99, 3000),
         ("lucerna", 100, 5200),
         ("uvdal_kraftforsyning", 5, 358),
@@ -68,7 +74,7 @@ def test_trinngrense_fra_nyttaar(selskap, effekt, pris):
 
 @pytest.mark.parametrize(
     "selskap,kjent,ukjent",
-    [("vang_energiverk", 1999.99, 2000), ("vevig", 1000, 1000.01)],
+    [("griug", 2000, 2000.01), ("vang_energiverk", 1999.99, 2000), ("vevig", 1000, 1000.01)],
 )
 def test_ovre_grense_for_fastledd(coord_module, selskap, kjent, ukjent):
     coord = coord_module.NettleieCoordinator(_make_hass(), _make_entry(dso_id=selskap))
@@ -96,6 +102,33 @@ def test_alut_enova_en_gang_og_fastledd_per_sikring(dato, ore, fastledd):
         assert compute_energiledd_inkl_mva_ved(pris, AVGIFTSSONE_TILTAKSSONE, dato) * 100 == pytest.approx(
             ore
         )
+
+
+@pytest.mark.parametrize(
+    "selskap,desember,januar",
+    [
+        ("griug", (0.12318, 0.12318), (0.165, 0.165)),
+        ("netera", (0.20, 0.20), (0.241, 0.241)),
+        ("norefjell_nett", (0.23530, 0.18580), (0.33, 0.26)),
+    ],
+)
+def test_energiledd_ved_aarsskiftet(selskap, desember, januar):
+    for dato, satser in [(date(2026, 12, 31), desember), (date(2027, 1, 1), januar)]:
+        tariff = tariff_ved(DSO_LIST[selskap], dato)
+        assert (tariff.energiledd_dag_eks_mva, tariff.energiledd_natt_eks_mva) == satser
+
+
+def test_netera_beholder_sikringsvalget_ved_nyttaar():
+    gammel = tariff_ved(DSO_LIST["netera"], date(2026, 12, 31))
+    ny = tariff_ved(DSO_LIST["netera"], date(2027, 1, 1))
+    assert [t.kr_mnd for t in gammel.fastledd_sikringstrinn] == [167, 333, 667, 333, 667]
+    assert {t.id: t.kr_mnd for t in ny.fastledd_sikringstrinn} == {
+        "230v_0_10": 229.17,
+        "230v_11_63": 458.33,
+        "230v_63_125": 916.67,
+        "400v_0_40": 458.33,
+        "400v_40_80": 916.67,
+    }
 
 
 @pytest.mark.parametrize(

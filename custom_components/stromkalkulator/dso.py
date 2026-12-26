@@ -1935,7 +1935,7 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         # Griug har ikke dag/natt-differensiering, bruker samme sats for begge.
         "energiledd_dag_eks_mva": 0.12318,  # 12,32 øre/kWh ren energiledd (2026)
         "energiledd_natt_eks_mva": 0.12318,  # Flat sats - ingen dag/natt-differensiering
-        "url": "https://www.griug.no/om-nettleie-og-priser/priser/nettleiepriser-2026/",
+        "url": "https://www.griug.no/nettleie/priser-nettleie",
         "kapasitetstrinn": [
             (2, 250),
             (5, 380),
@@ -1947,6 +1947,29 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (75, 3060),
             (100, 4110),
             (float("inf"), 8150),
+        ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://www.griug.no/nettleie/priser-nettleie/nettleiepriser-2027/nettleie-for-husholdning-og-fritidsbolig/",
+                "kontrollert": "2026-12-26",
+                "energiledd_dag_eks_mva": 0.165,
+                "energiledd_natt_eks_mva": 0.165,
+                "kjent_fastledd_maks_kw": 2000,
+                "kjent_fastledd_maks_kw_inkludert": True,
+                "kapasitetstrinn": [
+                    (2, 335),
+                    (5, 510),
+                    (10, 765),
+                    (15, 1065),
+                    (20, 1360),
+                    (25, 1625),
+                    (50, 2565),
+                    (75, 4100),
+                    (100, 5505),
+                    (float("inf"), 10915),
+                ],
+            },
         ],
     },
     "haringnett": {
@@ -2466,6 +2489,26 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             {"id": "400v_40_80", "label": "40-80 A (400 V)", "kr_mnd": 667},
         ],
         "kapasitetstrinn": [],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://netera.no/nettleie/avtaler/privat/",
+                "kontrollert": "2026-12-26",
+                # Standardtariffen. 24,1 øre eks. avgifter gir 40,5 øre med avgifter
+                # ved prislistens presisjon. Fastbeløpene er 2750, 5500 og 11000 kr/år.
+                "energiledd_dag_eks_mva": 0.241,
+                "energiledd_natt_eks_mva": 0.241,
+                "fastledd_metode": FASTLEDD_OV_TREFASE,
+                "fastledd_sikringstrinn": [
+                    {"id": "230v_0_10", "label": "0-10 A (230 V)", "kr_mnd": 229.17},
+                    {"id": "230v_11_63", "label": "11-63 A (230 V)", "kr_mnd": 458.33},
+                    {"id": "230v_63_125", "label": "63-125 A (230 V)", "kr_mnd": 916.67},
+                    {"id": "400v_0_40", "label": "0-40 A (400 V)", "kr_mnd": 458.33},
+                    {"id": "400v_40_80", "label": "40-80 A (400 V)", "kr_mnd": 916.67},
+                ],
+                "kapasitetstrinn": [],
+            },
+        ],
     },
     "noranett_andoy": {
         "name": "Noranett Andøy",
@@ -2612,7 +2655,7 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         # eks. mva direkte, altså i vår egen konvensjon.
         "energiledd_dag_eks_mva": 0.23530,  # 23,53 øre/kWh ren energiledd (01.08.2026, dag 06-22)
         "energiledd_natt_eks_mva": 0.18580,  # 18,58 øre/kWh ren energiledd (01.08.2026, natt 22-06)
-        "url": "https://norefjell-nett.no/strompris",
+        "url": "https://norefjell-nett.no/nettleiepriser",
         # Kapasitetsledd i kr/mnd inkl. mva, ordrett fra Norefjell Nett sin
         # prisliste fra 01.08.2026 (samme PDF som energileddet over), avrundet til
         # hele kroner fra 266,25 / 346,25 / 478,75 og så videre. Identisk med
@@ -2628,6 +2671,28 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (75, 2794),  # 50-75 kW: 2794 kr/mnd
             (100, 3725),  # 75-100 kW: 3725 kr/mnd
             (float("inf"), 5321),  # >100 kW: 5321 kr/mnd
+        ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://norefjell-nett.no/uploads/Nettleiepriser-01.01.2027.pdf",
+                "kontrollert": "2026-12-26",
+                "energiledd_dag_eks_mva": 0.33,
+                "energiledd_natt_eks_mva": 0.26,
+                "helg_som_natt": False,
+                "kapasitetstrinn": [
+                    (2, 266.25),
+                    (5, 346.25),
+                    (10, 550),
+                    (15, 862.50),
+                    (20, 1210),
+                    (25, 1487.50),
+                    (50, 2421.25),
+                    (75, 3631.25),
+                    (100, 4842.50),
+                    (float("inf"), 6917.50),
+                ],
+            },
         ],
     },
     "r_nett": {

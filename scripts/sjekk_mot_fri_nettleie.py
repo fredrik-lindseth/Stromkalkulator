@@ -157,6 +157,24 @@ _ALUT_ENOVA = (
     "https://www.alut.no/aktuelt/nettleien-oker-fra-1-januar-2027"
 )
 
+_GRIUG_NYTTAAR = (
+    "Prislisten fra 1. januar 2027 gjelder foran forrige periode i fri-nettleie. "
+    "https://www.griug.no/nettleie/priser-nettleie/nettleiepriser-2027/nettleie-for-husholdning-og-fritidsbolig/ "
+    "https://github.com/kraftsystemet/fri-nettleie/pull/561"
+)
+
+_NETERA_NYTTAAR = (
+    "Prislisten fra 1. januar 2027 gjelder foran forrige periode i fri-nettleie. "
+    "https://netera.no/nettleie/avtaler/privat/ "
+    "https://github.com/kraftsystemet/fri-nettleie/pull/572"
+)
+
+_NOREFJELL_NETT_NYTTAAR = (
+    "Prislisten fra 1. januar 2027 gjelder foran forrige periode i fri-nettleie. "
+    "https://norefjell-nett.no/uploads/Nettleiepriser-01.01.2027.pdf "
+    "https://github.com/kraftsystemet/fri-nettleie/pull/573"
+)
+
 
 # Kjente, aksepterte funn. Her hører to slag hjemme: avvik der vi bevisst følger
 # nettselskapets egen prisside framfor fri-nettleie, og hull i dekningen der
@@ -188,6 +206,120 @@ KJENTE_AVVIK: dict[str, tuple[Unntak, ...]] = {
             signatur="14.10 vs 15.10 øre",
             gyldig_til=date(2027, 3, 1),
             grunn=_ALUT_ENOVA,
+        ),
+    ),
+    "griug": (
+        Unntak(
+            felt=FELT_DAG,
+            signatur="kommende fra 2027-01-01: 16.50 vs 12.32 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_GRIUG_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="kommende fra 2027-01-01: 16.50 vs 12.32 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_GRIUG_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="kommende fra 2027-01-01: trinn 1: 335 vs 250 kr/mnd",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_GRIUG_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_DAG,
+            signatur="16.50 vs 12.32 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_GRIUG_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="16.50 vs 12.32 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_GRIUG_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="trinn 1: 335 vs 250 kr/mnd",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_GRIUG_NYTTAAR,
+        ),
+    ),
+    "netera": (
+        Unntak(
+            felt=FELT_DAG,
+            signatur="kommende fra 2027-01-01: 24.10 vs 20.00 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NETERA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="kommende fra 2027-01-01: 24.10 vs 20.00 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NETERA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="kommende fra 2027-01-01: sikringstrinn [229, 458, 916] vs [167, 333, 667] kr/mnd",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NETERA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_DAG,
+            signatur="24.10 vs 20.00 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NETERA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="24.10 vs 20.00 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NETERA_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="sikringstrinn [229, 458, 916] vs [167, 333, 667] kr/mnd",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NETERA_NYTTAAR,
+        ),
+    ),
+    "norefjell_nett": (
+        Unntak(
+            felt=FELT_DAG,
+            signatur="kommende fra 2027-01-01: 33.00 vs 23.53 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NOREFJELL_NETT_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="kommende fra 2027-01-01: 26.00 vs 18.58 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NOREFJELL_NETT_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="kommende fra 2027-01-01: trinn 3: 550 vs 479 kr/mnd",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NOREFJELL_NETT_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_DAG,
+            signatur="33.00 vs 23.53 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NOREFJELL_NETT_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="26.00 vs 18.58 øre",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NOREFJELL_NETT_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="trinn 3: 550 vs 479 kr/mnd",
+            gyldig_til=date(2027, 2, 1),
+            grunn=_NOREFJELL_NETT_NYTTAAR,
         ),
     ),
     "tinfos": (

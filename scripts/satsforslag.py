@@ -414,7 +414,8 @@ def _behandle(
     metodebytte = {f.dato for f in udempede if f.felt == sjekk.FELT_METODE and f.utfall is sjekk.Utfall.AVVIK}
     entry = sjekk.DSO_LIST[resultat.dso_id]
     for funn in udempede:
-        rad = {"dso_id": resultat.dso_id, "slug": resultat.slug, "felt": funn.felt, "signatur": funn.signatur}
+        slug = funn.slug or resultat.slug
+        rad = {"dso_id": resultat.dso_id, "slug": slug, "felt": funn.felt, "signatur": funn.signatur}
         if funn.utfall is sjekk.Utfall.UFULLSTENDIG:
             grunn = (
                 "oppføringen i dso.py kan ikke leses"
@@ -423,7 +424,6 @@ def _behandle(
             )
             ufullstendig.append({**rad, "grunn": grunn})
             continue
-        slug = resultat.slug
         assert slug is not None  # et avvik krever en fil å avvike fra
         data = filer[slug].data
         dato = funn.dato or paa
@@ -585,8 +585,9 @@ def lag_forslag(
     for dso_id, entry in sorted(sjekk.DSO_LIST.items()):
         if dso_id == "custom" or (filter_ids and dso_id not in filter_ids):
             continue
-        slug = sjekk.match_dso(dso_id, alle_slugs)
-        if slug in avviste:
+        kilder = sjekk.tariffiler(dso_id, alle_slugs, paa)
+        slug = next((navn for navn in kilder if navn in avviste), None)
+        if slug is not None:
             ufullstendig.append(
                 {
                     "dso_id": dso_id,

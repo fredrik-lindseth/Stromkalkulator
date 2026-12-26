@@ -81,6 +81,8 @@ Har du klonet fri-nettleie, kan du legge til `--mappe fri-nettleie/tariffer` for
 
 Vakten sammenligner også kommende tariffer, altså perioder fri-nettleie har lagt inn med en dato fram i tid, og hver tariffversjon i dso.py fra og med forrige måned. En kommende tariff som mangler i dso.py, gir avvik med en gang. Før den inn som tariffversjon fra datoen når prislisten er kontrollert.
 
+For Area Nett sammenlignes boligpriser i 2026 med områdefilene og fastleddet for hytter med `area-alle.yml`. Fra 1. januar 2027 gjelder `area-alle.yml` for alle områdene. Januarkontrollen trenger fortsatt områdefilene for å sjekke desemberfakturaen.
+
 ### Kjente avvik har utløpsdato
 
 `KJENTE_AVVIK` krever felt, signatur, begrunnelse og utløpsdato. Et avvik som endrer seg, meldes på nytt. Sjekk om datasettets filnavn har endret seg før du unntar manglende treff med `FELT_MATCH`. Fjern utløpte unntak når grunnlaget er avklart.

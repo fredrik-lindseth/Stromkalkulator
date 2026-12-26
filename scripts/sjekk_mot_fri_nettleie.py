@@ -151,19 +151,6 @@ class Unntak:
     grunn: str
 
 
-# De tre geografiske filene mangler hyttekolonnen fra area-alle i 2026.
-_AREA_FRITID_GRUNN = (
-    "Fri-nettleies områdefil mangler hyttekolonnen. Områdene bruker Areas felles "
-    "hyttetabell fra 20251218_Tariffer 2026.pdf ut 2026."
-)
-
-
-_AREA_NYTTAAR = (
-    "Fri-nettleie viser fortsatt 2026-tariffen. Area har publisert felles tariff fra 2027 "
-    "på https://www.area.no/getfile.php/133651-1797406645/Dokumenter/2027%20Prisliste%20inkl%20enovaavgift-V3.pdf"
-)
-
-
 _ALUT_ENOVA = (
     "Alut oppgir en økning på 2 øre fra 2026. Enova trekkes fra som i 2026, "
     "slik at sluttprisen i tiltakssonen blir 15,10 øre/kWh. "
@@ -203,104 +190,6 @@ KJENTE_AVVIK: dict[str, tuple[Unntak, ...]] = {
             grunn=_ALUT_ENOVA,
         ),
     ),
-    "area_nett": (
-        Unntak(
-            felt=FELT_DAG,
-            signatur="kommende fra 2027-01-01: 31.00 vs 29.89 øre",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_NATT,
-            signatur="kommende fra 2027-01-01: 28.00 vs 26.89 øre",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_FASTLEDD,
-            signatur="kommende fra 2027-01-01: trinn 1: 419 vs 390 kr/mnd",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-    ),
-    "area_nett_omrade1": (
-        Unntak(
-            felt=FELT_DAG,
-            signatur="kommende fra 2027-01-01: 31.00 vs 29.89 øre",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_NATT,
-            signatur="kommende fra 2027-01-01: 28.00 vs 26.89 øre",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_FASTLEDD,
-            signatur="kommende fra 2027-01-01: trinn 1: 419 vs 525 kr/mnd",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_FASTLEDD,
-            signatur="fritidsbolig: ingen aktiv kW-trinntariff for fritid",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_FRITID_GRUNN,
-        ),
-    ),
-    "area_nett_omrade2": (
-        Unntak(
-            felt=FELT_DAG,
-            signatur="kommende fra 2027-01-01: 31.00 vs 29.89 øre",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_NATT,
-            signatur="kommende fra 2027-01-01: 28.00 vs 26.89 øre",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_FASTLEDD,
-            signatur="kommende fra 2027-01-01: trinn 1: 419 vs 390 kr/mnd",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_FASTLEDD,
-            signatur="fritidsbolig: ingen aktiv kW-trinntariff for fritid",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_FRITID_GRUNN,
-        ),
-    ),
-    "area_nett_omrade3": (
-        Unntak(
-            felt=FELT_DAG,
-            signatur="kommende fra 2027-01-01: 31.00 vs 26.90 øre",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_NATT,
-            signatur="kommende fra 2027-01-01: 28.00 vs 23.90 øre",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_FASTLEDD,
-            signatur="kommende fra 2027-01-01: trinn 1: 419 vs 358 kr/mnd",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_NYTTAAR,
-        ),
-        Unntak(
-            felt=FELT_FASTLEDD,
-            signatur="fritidsbolig: ingen aktiv kW-trinntariff for fritid",
-            gyldig_til=date(2027, 1, 1),
-            grunn=_AREA_FRITID_GRUNN,
-        ),
-    ),
     "tinfos": (
         Unntak(
             felt=FELT_FASTLEDD_METODE_UKJENT,
@@ -317,9 +206,22 @@ KJENTE_AVVIK: dict[str, tuple[Unntak, ...]] = {
 }
 
 
+# Area har felles hyttepriser i 2026 og felles priser for alle fra 2027.
+# Den utgåtte oppføringen uten område brukte område 2 i 2026.
+AREA_FELLES_FRA = date(2027, 1, 1)
+AREA_FELLES = "area-alle"
+AREA_OMRAADER = {
+    "area_nett_omrade1": "area-nettinord",
+    "area_nett_omrade2": "area-luostejok",
+    "area_nett_omrade3": "area-lega",
+    "area_nett": "area-luostejok",
+}
+
+
 # Mapping mellom våre DSO-IDer og fri-nettleie sine filnavn. Hvis vår ID kan
 # utledes direkte (med "-" → "_") trenger vi ikke oppføring her.
 EKSPLISITT_MAPPING: dict[str, str] = {
+    **AREA_OMRAADER,
     "tensio_tn": "tensio-tn",
     "tensio_ts": "tensio-ts",
     "de_nett": "denett",
@@ -354,13 +256,6 @@ EKSPLISITT_MAPPING: dict[str, str] = {
     # Vest-Telemark Kraftlag AS Nett heter Tnett; fri-nettleie omdøpte
     # telemark.yml til tnett.yml (deres issue #325).
     "telemark_nett": "tnett",
-    # Area Nett er tre prisområder hos oss og hos fri-nettleie. Den utfasede
-    # area_nett bruker område 2 som interim, så den sjekkes mot samme fil og
-    # feller exit-koden hvis de kommer ut av takt.
-    "area_nett_omrade1": "area-nettinord",
-    "area_nett_omrade2": "area-luostejok",
-    "area_nett_omrade3": "area-lega",
-    "area_nett": "area-luostejok",
 }
 
 
@@ -421,6 +316,8 @@ class Funn:
     verdier: tuple[Feltverdi, ...] = ()
     dato: date | None = None
     kommende: bool = False
+    # Et funn kan gjelde en annen kildefil enn dagens husholdningstariff.
+    slug: str | None = None
 
     @property
     def teller(self) -> bool:
@@ -494,6 +391,16 @@ def match_dso(var_id: str, remote_slugs: set[str]) -> str | None:
         if k in remote_slugs:
             return k
     return None
+
+
+def tariffiler(var_id: str, remote_slugs: set[str], paa: date) -> tuple[str, ...]:
+    """Filene kontrollen trenger, også når forrige måned bruker en eldre tariff."""
+    if var_id in AREA_OMRAADER:
+        if forste_i_forrige_maaned(paa) < AREA_FELLES_FRA:
+            return AREA_OMRAADER[var_id], AREA_FELLES
+        return (AREA_FELLES,)
+    slug = match_dso(var_id, remote_slugs)
+    return (slug,) if slug else ()
 
 
 def aktiv_tariff(data: dict[str, Any], paa: date, kundegruppe: str = "husholdning") -> dict[str, Any] | None:
@@ -1170,6 +1077,11 @@ def feil_i_oppforing(entry: Any) -> str | None:
     return None
 
 
+def _prefiks(var_id: str, slug: str, etikett: str | None) -> str:
+    kilde = f"{var_id:20s} ({slug:25s})"
+    return f"{kilde}  {etikett}" if etikett else kilde
+
+
 def _ufullstendig(var_id: str, slug: str | None, felt: str, signatur: str, melding: str) -> Resultat:
     """Ett nettselskap vi ikke fikk kontrollert, med grunnen skrevet ut."""
     prefiks = f"{var_id:20s} ({slug:25s})" if slug else f"{var_id:20s} {'':27s}"
@@ -1194,8 +1106,8 @@ def kontroller_dso(
     `hent` erstatter nettkallet, for den som alt har filene lest og kontrollert
     fra en fast commit. Uten den hentes filen fra fri-nettleies main.
     """
-    slug = match_dso(var_id, remote_slugs)
-    if slug is None:
+    navn = tariffiler(var_id, remote_slugs, paa)
+    if not navn:
         return _ufullstendig(
             var_id,
             None,
@@ -1204,6 +1116,12 @@ def kontroller_dso(
             "ingen match i fri-nettleie, kan ikke kontrolleres",
         )
 
+    def husholdning(dato: date) -> str:
+        if var_id in AREA_OMRAADER and dato >= AREA_FELLES_FRA:
+            return AREA_FELLES
+        return navn[0]
+
+    slug = husholdning(paa)
     feil = feil_i_oppforing(entry)
     if feil:
         return _ufullstendig(
@@ -1214,56 +1132,62 @@ def kontroller_dso(
             f"oppføringen i dso.py kan ikke leses: {feil}",
         )
 
-    try:
-        data = (hent or hent_yaml)(slug)
-    except OSError as feil:  # urllib.error.URLError arver OSError
-        return _ufullstendig(var_id, slug, FELT_HENTING, "henting feilet", f"henting feilet: {feil}")
-    if data is None:
-        return _ufullstendig(
-            var_id, slug, FELT_HENTING, "404 fra fri-nettleie", f"404: {slug}.yml finnes ikke lenger"
-        )
+    filer = {}
+    for fil in navn:
+        if fil not in remote_slugs:
+            return _ufullstendig(var_id, fil, FELT_MATCH, "mangler tariffil", f"mangler {fil}.yml")
+        try:
+            data = (hent or hent_yaml)(fil)
+        except OSError as feil:
+            return _ufullstendig(var_id, fil, FELT_HENTING, "henting feilet", f"henting feilet: {feil}")
+        if data is None:
+            return _ufullstendig(
+                var_id, fil, FELT_HENTING, "404 fra fri-nettleie", f"404: {fil}.yml finnes ikke lenger"
+            )
+        filer[fil] = data
 
-    tariff = aktiv_tariff(data, paa)
-    if tariff is None:
-        return _ufullstendig(
-            var_id,
-            slug,
-            FELT_TARIFF,
-            "ingen aktiv tariff for husholdning",
-            f"ingen aktiv tariff for husholdning på {paa}",
-        )
-
-    prefiks = f"{var_id:20s} ({slug:25s})"
-    funn = _sammenlign(var_id, entry, data, tariff, paa, prefiks, None, kommende=False)
-    for dato, kommende in kontrollpunkter(entry, data, paa):
-        etikett = f"kommende fra {dato}:" if kommende else f"på {dato}:"
-        periode = aktiv_tariff(data, dato)
+    # En ny periode i fellesfilen skal oppdages også før den er lagt inn hos oss.
+    punkter = {punkt for data in filer.values() for punkt in kontrollpunkter(entry, data, paa)}
+    funn = []
+    for dato, kommende in [(paa, False), *sorted(punkter)]:
+        fil = husholdning(dato)
+        etikett = None
+        if dato != paa:
+            etikett = f"kommende fra {dato}:" if kommende else f"på {dato}:"
+        periode = aktiv_tariff(filer[fil], dato)
         if periode is None:
+            if dato == paa:
+                return _ufullstendig(
+                    var_id,
+                    fil,
+                    FELT_TARIFF,
+                    "ingen aktiv tariff for husholdning",
+                    f"ingen aktiv tariff for husholdning på {paa}",
+                )
             funn.append(
                 Funn(
                     var_id,
                     FELT_TARIFF,
                     f"{etikett} ingen aktiv tariff for husholdning",
-                    f"[?] {prefiks}  {etikett} ingen aktiv tariff for husholdning",
+                    f"[?] {_prefiks(var_id, fil, etikett)}  ingen aktiv tariff for husholdning",
                     Utfall.UFULLSTENDIG,
                     dato=dato,
                     kommende=kommende,
+                    slug=fil,
                 )
             )
             continue
-        funn.extend(
-            _sammenlign(var_id, entry, data, periode, dato, f"{prefiks}  {etikett}", etikett, kommende)
-        )
+        funn.extend(_sammenlign(var_id, entry, filer, fil, periode, dato, etikett, kommende))
     return Resultat(var_id, slug, funn)
 
 
 def _sammenlign(
     var_id: str,
     entry: Mapping[str, Any],
-    data: dict[str, Any],
+    filer: dict[str, dict[str, Any]],
+    slug: str,
     tariff: dict[str, Any],
     paa: date,
-    prefiks: str,
     etikett: str | None,
     kommende: bool,
 ) -> list[Funn]:
@@ -1274,13 +1198,32 @@ def _sammenlign(
     dagens tariff aldri demper et funn i en annen.
     """
     sti, grunnlag = grunnlag_ved(entry, paa)
+    prefiks = _prefiks(var_id, slug, etikett)
     dato = None if etikett is None else paa
 
     def signatur(tekst: str) -> str:
         return tekst if etikett is None else f"{etikett} {tekst}"
 
-    def nytt(felt: str, sig: str, tekst: str, utfall: Utfall, verdier: tuple[Feltverdi, ...] = ()) -> Funn:
-        return Funn(var_id, felt, signatur(sig), tekst, utfall, verdier=verdier, dato=dato, kommende=kommende)
+    def nytt(
+        felt: str,
+        sig: str,
+        tekst: str,
+        utfall: Utfall,
+        verdier: tuple[Feltverdi, ...] = (),
+        *,
+        kilde: str = slug,
+    ) -> Funn:
+        return Funn(
+            var_id,
+            felt,
+            signatur(sig),
+            tekst,
+            utfall,
+            verdier=verdier,
+            dato=dato,
+            kommende=kommende,
+            slug=kilde,
+        )
 
     funn: list[Funn] = []
 
@@ -1386,7 +1329,10 @@ def _sammenlign(
     # være korrekt mens fritidsbolig får feil fastledd.
     for boligtype, trinn in grunnlag.get("kapasitetstrinn_per_boligtype", {}).items():
         kundegruppe = {"fritidsbolig": "fritid"}.get(boligtype, boligtype)
-        kundetariff = aktiv_tariff(data, paa, kundegruppe)
+        felles_hytte = var_id in AREA_OMRAADER and kundegruppe == "fritid" and paa.year >= 2026
+        kilde = AREA_FELLES if felles_hytte else slug
+        kundeprefiks = _prefiks(var_id, kilde, etikett)
+        kundetariff = aktiv_tariff(filer[kilde], paa, kundegruppe)
         kundetrinn = deres_trinn(kundetariff, mva_faktor_for(kundetariff)) if kundetariff else None
         if kundetariff is None or kundetrinn is None:
             # Datoen står bare i teksten. Signaturen må være lik fra dag til dag,
@@ -1396,8 +1342,9 @@ def _sammenlign(
                 nytt(
                     FELT_FASTLEDD,
                     f"{boligtype}: {mangler}",
-                    f"[K] {prefiks}  fastledd {boligtype}: {mangler} på {paa}",
+                    f"[K] {kundeprefiks}  fastledd {boligtype}: {mangler} på {paa}",
                     Utfall.UFULLSTENDIG,
+                    kilde=kilde,
                 )
             )
             continue
@@ -1414,9 +1361,10 @@ def _sammenlign(
                 nytt(
                     FELT_FASTLEDD,
                     f"{boligtype}: {avvik}",
-                    f"[K] {prefiks}  fastledd {boligtype}: {avvik}",
+                    f"[K] {kundeprefiks}  fastledd {boligtype}: {avvik}",
                     Utfall.AVVIK,
                     verdier or (),
+                    kilde=kilde,
                 )
             )
 

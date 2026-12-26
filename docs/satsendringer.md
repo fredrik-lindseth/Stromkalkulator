@@ -60,7 +60,7 @@ Kontrollert 4. november 2026 mot nettselskapenes egne prislister, etter at fri-n
 
 Føie oppgir nå trinnene med øre, og de beholdes slik. Tidligere sto de rundet til hele kroner.
 
-Areas tre husholdningsområder har egen hyttekolonne i [Areas tariffliste for 2026](https://www.area.no/getfile.php/132156-1766066155/Filer/20251218_Tariffer%202026.pdf), men fri-nettleie har bare husholdningstabellen. Hullet står som kjent unntak i satsvakten fram til 2027-tariffene er publisert.
+[Areas tariffliste for 2026](https://www.area.no/getfile.php/132156-1766066155/Filer/20251218_Tariffer%202026.pdf) har tre geografiske områder for husholdninger og en felles tabell for hytter. Fra 1. januar 2027 har [alle områdene og hyttene samme tariff](https://www.area.no/om-oss/nyheter/ny-nettleie-fra-1-januar-2027).
 
 ## Oktober 2026
 

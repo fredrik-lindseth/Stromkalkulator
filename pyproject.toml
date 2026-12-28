@@ -47,6 +47,8 @@ ha-minimum = [
 # Ved løft må Docker-bildet i tests_e2e/ følge med.
 ha-current = [
     "pytest-homeassistant==2026.12.4",
+    # Forgjengeren tok med pytest-cov, denne gjør det ikke. CI måler dekning her.
+    "pytest-cov>=4.1.0",
 ]
 
 [tool.uv]

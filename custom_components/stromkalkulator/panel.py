@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -14,6 +15,7 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
+from homeassistant.loader import async_get_integration
 
 from . import sensorgrunnlag as grunnlag
 from .const import DOMAIN, get_norgespris_max_kwh, get_stromstotte_max_kwh
@@ -51,15 +53,24 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if panel.owned is None:
             if DOMAIN in hass.data.get(frontend.DATA_PANELS, {}):
                 raise ValueError("Paneladressen er allerede i bruk")
+            # panel.js legger inn luft for hakk og hjemindikator selv.
+            kan_melde = "handle_safe_area" in inspect.signature(panel_custom.async_register_panel).parameters
+            valg: dict[str, Any] = {"handle_safe_area": True} if kan_melde else {}
+            # Uten versjon i adressen kan nettleseren kjøre gammel panel.js etter oppgradering.
+            versjon = (await async_get_integration(hass, DOMAIN)).version
             await panel_custom.async_register_panel(
                 hass,
                 frontend_url_path=DOMAIN,
                 webcomponent_name="ha-panel-stromkalkulator",
                 sidebar_title="Strøm",
                 sidebar_icon="mdi:lightning-bolt-outline",
-                module_url=_URL,
+                module_url=f"{_URL}?v={versjon}",
+                **valg,
             )
             panel.owned = hass.data[frontend.DATA_PANELS][DOMAIN]
+            if not kan_melde:
+                # Frontenden i 2026.8 leser flagget, men parameteren kom først i 2026.9.
+                panel.owned.config["_panel_custom"]["handle_safe_area"] = True
         panel.entries.add(entry.entry_id)
 
     @callback

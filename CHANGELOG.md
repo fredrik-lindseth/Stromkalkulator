@@ -27,6 +27,8 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - Energy i Home Assistant 2026.12 foreslår ikke lenger forbrukssensorene som egne målere når du bruker samme energimåler i Energy og Strømkalkulator. <!--kort-->
 - Bruker du bare effektmåler, eller en annen måler i Energy, velger du **Dismiss** på forslagene fra Strømkalkulator. Ellers kan strømmen telles to ganger. [Se hvordan forslagene virker.](docs/sensorer.md#forslag-til-målere)
 - Feltene for nettselskap og mva. på spotprisen har fått hjelpetekst i alle steg av oppsettet.
+- På telefoner med hakk eller hjemindikator får **Strøm**-siden riktig luft øverst og nederst. I Home Assistant 2026.8 og nyere ble luften lagt til to ganger, og i de eldste støttede versjonene kunne toppen havne under hakket.
+- Etter en oppgradering henter nettleseren den nye utgaven av **Strøm**-siden. Før kunne den vise den gamle en stund.
 
 ### Dokumentert
 

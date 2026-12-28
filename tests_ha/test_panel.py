@@ -1,7 +1,9 @@
 """Panelet er felles, mens tall og rettigheter må være avgrenset."""
 
+import json
 from asyncio import gather
 from datetime import timedelta
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -58,6 +60,58 @@ async def test_to_anlegg_og_reload(hass, med_frontend):
     assert [a["id"] for a in conn.send_result.call_args.args[1]] == [bolig.entry_id]
     assert await hass.config_entries.async_unload(bolig.entry_id)
     assert DOMAIN not in hass.data[frontend.DATA_PANELS]
+
+
+async def test_paneladressen_folger_versjonen(hass, med_frontend):
+    """Ny versjon skal gi ny adresse, så nettleseren ikke bruker en gammel panel.js."""
+    manifest = json.loads(Path(panel.__file__).with_name("manifest.json").read_text())
+    ventet = f"/{DOMAIN}/panel.js?v={manifest['version']}"
+
+    def adresse():
+        return hass.data[frontend.DATA_PANELS][DOMAIN].config["_panel_custom"]["module_url"]
+
+    entry = await _last(hass, "bolig", 100)
+    assert adresse() == ventet
+    # Ruten registreres uten versjon, for spørredelen inngår ikke i rutevalget.
+    assert med_frontend.await_args.args[0][0].url_path == f"/{DOMAIN}/panel.js"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert DOMAIN not in hass.data[frontend.DATA_PANELS]
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert adresse() == ventet
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("har_parameter", [True, False])
+async def test_panelet_ordner_luften_rundt_hakket_selv(hass, med_frontend, monkeypatch, har_parameter):
+    """HA skal ikke legge luft utenpå panelets egen, heller ikke i 2026.8 uten parameteren."""
+    ekte = panel_custom.async_register_panel
+    mottatt = {}
+
+    async def med_parameter(hass, *, handle_safe_area=False, **kwargs):
+        mottatt["handle_safe_area"] = handle_safe_area
+        await ekte(hass, **kwargs)
+        hass.data[frontend.DATA_PANELS][DOMAIN].config["_panel_custom"]["handle_safe_area"] = handle_safe_area
+
+    async def uten_parameter(
+        hass, frontend_url_path, webcomponent_name, sidebar_title, sidebar_icon, module_url
+    ):
+        await ekte(
+            hass,
+            frontend_url_path,
+            webcomponent_name,
+            sidebar_title=sidebar_title,
+            sidebar_icon=sidebar_icon,
+            module_url=module_url,
+        )
+
+    monkeypatch.setattr(
+        panel_custom, "async_register_panel", med_parameter if har_parameter else uten_parameter
+    )
+    entry = await _last(hass, "bolig", 100)
+    svar = hass.data[frontend.DATA_PANELS][DOMAIN].to_response()
+    assert svar["config"]["_panel_custom"]["handle_safe_area"] is True
+    assert mottatt == ({"handle_safe_area": True} if har_parameter else {})
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_kildenavn_folger_sensorene_uten_aa_dele_entitets_id(hass, med_frontend):

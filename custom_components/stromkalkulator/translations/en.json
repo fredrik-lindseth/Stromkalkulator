@@ -10,6 +10,7 @@
           "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
+          "tso": "The company that owns the power grid where you live. The name is on your grid invoice and often differs from your electricity supplier. If it is not in the list, select Egendefinert (custom) and enter the prices yourself.",
           "boligtype": "Residence: Subsidy up to 5000 kWh/month, Norgespris up to 5000 kWh/month. Holiday home: No subsidy, Norgespris up to 1000 kWh/month. Holiday home (permanent residence): Same as residence (Regulation § 11).",
           "norgespris_startvalg": "Choose when to apply Norgespris to the calculation. Select Off if you do not have Norgespris."
         }
@@ -55,6 +56,7 @@
           "egendefinert_kapasitetstrinn": "Capacity tiers from your price list (optional)"
         },
         "data_description": {
+          "spotpris_inkl_mva": "Leave off for HA-core nordpool integration (delivers excl. VAT). Turn on if your sensor already includes VAT (e.g. the older custom_components/nordpool with VAT=true, or a custom template sensor).",
           "avgiftssone": "Determines VAT and consumption tax. The VAT exemption follows county, not price area: 'Nord-Norge' covers Nordland and Troms, 'Tiltakssonen' covers Finnmark and Nord-Troms (VAT Act § 6-6). Everyone else, including NO3 (Trøndelag and Møre og Romsdal), selects 'Sør-Norge' and pays 25% VAT.",
           "energiledd_dag": "Grid tariff only, for daytime. Find the amount listed as 'energiledd' or 'overføring' on your price list, before consumption tax, Enova fee and VAT.",
           "energiledd_natt": "Grid tariff only, for night/weekend. If your grid company uses a flat rate, enter the same value as for daytime.",
@@ -83,6 +85,7 @@
           "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
+          "tso": "The company that owns the power grid where you live. The name is on your grid invoice and often differs from your electricity supplier. If it is not in the list, select Egendefinert (custom) and enter the prices yourself.",
           "boligtype": "Residence: Subsidy up to 5000 kWh/month, Norgespris up to 5000 kWh/month. Holiday home: No subsidy, Norgespris up to 1000 kWh/month. Holiday home (permanent residence): Same as residence (Regulation § 11).",
           "sikringstrinn": "The rows are quoted verbatim from the grid company price list. Note that the rate can depend on system voltage (230 V or 400 V).",
           "avgiftssone": "Set automatically from grid company. Override only if you know you belong to a different zone.",
@@ -155,6 +158,7 @@
           "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
+          "tso": "The company that owns the power grid where you live. The name is on your grid invoice and often differs from your electricity supplier. If it is not in the list, select Egendefinert (custom) and enter the prices yourself.",
           "boligtype": "Residence: Subsidy up to 5000 kWh/month, Norgespris up to 5000 kWh/month. Holiday home: No subsidy, Norgespris up to 1000 kWh/month. Holiday home (permanent residence): Same as residence (Regulation § 11).",
           "sikringstrinn": "The rows are quoted verbatim from the grid company price list. Note that the rate can depend on system voltage (230 V or 400 V).",
           "avgiftssone": "Set automatically from grid company. Override only if you know you belong to a different zone.",

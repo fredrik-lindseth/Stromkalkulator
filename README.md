@@ -29,14 +29,23 @@ Etter oppsett finner du **Strøm** i sidemenyen i Home Assistant. Se hva nettlei
 
 *I dette eksemplet utgjør nettleie og avgifter nesten en tredel av prisen per kWh. Tallene bygger på anonymiserte målinger fra juli 2026.*
 
-## Kom i gang
+<!-- ha-marketplace:exclude-start -->
+## Installer
 
-[![Åpne Strømkalkulator i Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fredrik-lindseth&repository=Stromkalkulator&category=integration)
+[![Åpne Strømkalkulator i Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fredrik-lindseth&repository=Stromkalkulator&category=integration)
 
-1. Åpne Strømkalkulator i **Settings > Marketplace**. Velg **Install** og bekreft. Start Home Assistant på nytt hvis du blir bedt om det. Ved manuell installasjon kopierer du `custom_components/stromkalkulator` til `/config/custom_components/` før omstart.
-2. Gå til **Settings > Devices & Services > Add Integration > Strømkalkulator**. Velg nettselskap og boligtype. Har du strømstøtte, velger du **Av** under **Norgespris**. Har du Norgespris, velger du når avtalen startet. [Se valgene for Norgespris.](docs/beregninger.md#norgespris-fra-2027)
-3. Velg en **effektmåler** (W) fra strømmåleren og en **spotpris-sensor** (NOK/kWh), for eksempel **Current price** fra [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Legg gjerne til en **energimåler** (kWh) for bedre fakturakontroll. [Slik velger du sensorer.](docs/input-sensorer.md)
-4. Åpne **Strøm** i sidemenyen. Har du flere anlegg, velger du anlegg øverst på siden.
+Åpne Strømkalkulator i **Settings > Marketplace**, velg **Install** og bekreft. Før Home Assistant 2026.11 finner du den i HACS. Start Home Assistant på nytt hvis du blir bedt om det.
+
+Ved manuell installasjon kopierer du `custom_components/stromkalkulator` til `/config/custom_components/` og starter Home Assistant på nytt.
+<!-- ha-marketplace:exclude-end -->
+
+## Sett opp
+
+1. Gå til **Settings > Devices & Services > Add Integration > Strømkalkulator**. Velg nettselskap og boligtype. Har du strømstøtte, velger du **Av** under **Norgespris**. Har du Norgespris, velger du når avtalen startet. [Se valgene for Norgespris.](docs/beregninger.md#norgespris-fra-2027)
+2. Velg en **effektmåler** (W) fra strømmåleren og en **spotpris-sensor** (NOK/kWh), for eksempel **Current price** fra [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Legg gjerne til en **energimåler** (kWh) for bedre fakturakontroll. [Slik velger du sensorer.](docs/input-sensorer.md)
+3. Åpne **Strøm** i sidemenyen. Har du flere anlegg, velger du anlegg øverst på siden.
+
+[Se alle innstillingene.](docs/innstillinger.md)
 
 Med **Tibber Pulse** velger du **Forbruk siste måler** (**Last meter consumption**) som energimåler. **Akkumulert forbruk** starter på nytt ved midnatt. Mangler målerstanden, kan du la feltet stå tomt og få et anslag fra effektmåleren. [Slik bytter du sensor hvis du får et varsel om målerhopp.](docs/input-sensorer.md#tibber-pulse)
 
@@ -115,6 +124,10 @@ Strømkalkulator er laget for husholdninger med egen strømmåler. Panelet viser
 - [Vis pris, kostnader og sammenligningen på ett kort](docs/dashboard-eksempler.md#strøm-i-hverdagen).
 - [Sett opp Energy Dashboard](docs/sensorer.md#energy-dashboard) med strømmålerens kWh-sensor og **Akkumulert strømkostnad**.
 - [Se alle sensorer og veiledninger](docs/README.md), inkludert beregninger, begrensninger og utvikling.
+
+## Fjern Strømkalkulator
+
+Slett anlegget under **Settings > Devices & Services > Strømkalkulator**, og avinstaller deretter i Marketplace. [Se hva som blir liggende igjen.](docs/innstillinger.md#fjern-strømkalkulator)
 
 ## Kilder og lisens
 

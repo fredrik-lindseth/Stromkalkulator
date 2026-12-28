@@ -21,6 +21,7 @@ from .const import (
     AVGIFTSSONE_STANDARD,
     CONF_AVGIFTSSONE,
     CONF_DSO,
+    CONF_ENERGY_SENSOR,
     DEFAULT_DSO,
     DEFAULT_NAME,
     DOMAIN,
@@ -318,6 +319,17 @@ class NettleieBaseSensor(CoordinatorEntity, SensorEntity):
         data = self.coordinator.data or {}
         prefiks = "previous_month_" if forrige_maaned else ""
         return {nokkel: data[f"{prefiks}{nokkel}"] for nokkel in nokler if f"{prefiks}{nokkel}" in data}
+
+    def _energikilde(self) -> dict[str, Any]:
+        """`source` med brukerens energimåler, tom uten valgt måler.
+
+        Energy i HA foreslår alle energisensorer med statistikk som ikke er satt
+        opp der, men hopper over dem der `source` peker på en måler som alt er
+        med. Samme attributt som `utility_meter` bruker. Uten den kan brukeren
+        legge til månedsforbruket ved siden av måleren og telle strømmen dobbelt.
+        """
+        kilde = self._entry.data.get(CONF_ENERGY_SENSOR)
+        return {"source": kilde} if kilde else {}
 
     def _idag(self) -> date:
         """Dagens dato i Europe/Oslo, som avgiftene på visningssensorene slås opp på."""
@@ -1280,6 +1292,11 @@ class MaanedligForbrukDagSensor(MaanedligBaseSensor):
             return cast("float | None", self.coordinator.data.get("monthly_consumption_dag_kwh"))
         return None
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Pek på energimåleren, se `_energikilde`."""
+        return self._energikilde() or None
+
 
 class MaanedligForbrukNattSensor(MaanedligBaseSensor):
     """Sensor for monthly night tariff consumption."""
@@ -1299,6 +1316,11 @@ class MaanedligForbrukNattSensor(MaanedligBaseSensor):
         if self.coordinator.data:
             return cast("float | None", self.coordinator.data.get("monthly_consumption_natt_kwh"))
         return None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Pek på energimåleren, se `_energikilde`."""
+        return self._energikilde() or None
 
 
 class MaanedligForbrukTotalSensor(MaanedligBaseSensor):
@@ -1332,6 +1354,7 @@ class MaanedligForbrukTotalSensor(MaanedligBaseSensor):
                 "natt_kwh": natt,
                 "dag_pct": round(dag / total * 100, 1) if total > 0 else 0.0,
                 "natt_pct": round(natt / total * 100, 1) if total > 0 else 0.0,
+                **self._energikilde(),
             }
         return None
 
@@ -1720,7 +1743,7 @@ class ForrigeMaanedForbrukDagSensor(ForrigeMaanedBaseSensor):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Return the month name."""
         if self.coordinator.data:
-            return {"maaned": self.coordinator.data.get("previous_month_name")}
+            return {"maaned": self.coordinator.data.get("previous_month_name"), **self._energikilde()}
         return None
 
 
@@ -1747,7 +1770,7 @@ class ForrigeMaanedForbrukNattSensor(ForrigeMaanedBaseSensor):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Return the month name."""
         if self.coordinator.data:
-            return {"maaned": self.coordinator.data.get("previous_month_name")}
+            return {"maaned": self.coordinator.data.get("previous_month_name"), **self._energikilde()}
         return None
 
 
@@ -1778,6 +1801,7 @@ class ForrigeMaanedForbrukTotalSensor(ForrigeMaanedBaseSensor):
                 "maaned": self.coordinator.data.get("previous_month_name"),
                 "dag_kwh": self.coordinator.data.get("previous_month_consumption_dag_kwh"),
                 "natt_kwh": self.coordinator.data.get("previous_month_consumption_natt_kwh"),
+                **self._energikilde(),
             }
         return None
 

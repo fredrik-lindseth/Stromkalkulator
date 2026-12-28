@@ -117,6 +117,23 @@ def test_nb_er_ordrett_lik_strings() -> None:
     assert not drift, f"nb.json har drevet fra strings.json på: {drift}"
 
 
+@pytest.mark.parametrize("sprakfil", [STRINGS, *SPRAKFILER], ids=lambda p: p.name)
+def test_alle_felt_har_hjelpetekst(sprakfil: Path) -> None:
+    """Hvert felt i oppsettet og innstillingene skal ha en tekst under seg.
+
+    Et felt uten hjelpetekst lar brukeren gjette, og feil nettselskap eller mva
+    valgt feil gir gale beløp uten at noe annet sier fra.
+    """
+    innhold = json.loads(sprakfil.read_text(encoding="utf-8"))
+    avvik = {
+        f"{flyt}.{navn}": sorted(set(steg.get("data", {})) ^ set(steg.get("data_description", {})))
+        for flyt in ("config", "options")
+        for navn, steg in innhold[flyt]["step"].items()
+        if set(steg.get("data", {})) != set(steg.get("data_description", {}))
+    }
+    assert not avvik, f"{sprakfil.name} har felt uten hjelpetekst, eller hjelpetekst uten felt: {avvik}"
+
+
 TRINN_PAR = re.compile(r"\d+(?:[.,]\d+)?\s*:\s*\d")
 
 FASTLEDD_NOKLER = ("kapasitetstrinn", "trinntabell", "egendefinert_fastledd")

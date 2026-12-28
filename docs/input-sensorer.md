@@ -1,5 +1,7 @@
 # Velg sensorer
 
+Strømkalkulator leser sensorene hvert minutt. [Se de andre innstillingene.](innstillinger.md)
+
 | Felt i oppsettet | Hva du velger | Godtatte enheter |
 | --- | --- | --- |
 | Effektmåler (W) | Husets effekt akkurat nå fra AMS/HAN-leseren (OBIS 1.7.0) | `W`, `kW`, `MW` |
@@ -36,6 +38,8 @@ Har du allerede valgt en av dem, får du et varsel under **Innstillinger > Repar
 1. Gå til **Innstillinger > Enheter og tjenester > Strømkalkulator** og velg **Konfigurer** for riktig anlegg.
 2. Velg **Forbruk siste måler** under **Energimåler-sensor (kWh, valgfri)**. Mangler sensoren, kan du tømme feltet for å få et anslag fra effektmåleren. Behold effektmåleren i watt.
 3. Lagre. Første avlesning fra den nye måleren blir utgangspunktet for videre målinger. Tidligere forbruk blir stående.
+
+Fra Home Assistant 2027.1 vil et Tibber-oppsett fra før 2026.1 slutte å virke hvis du ikke har logget inn på nytt siden da. Da må Tibber [slettes og legges til igjen](https://github.com/home-assistant/core/pull/199015). Åpne deretter **Konfigurer** i Strømkalkulator og sjekk at feltene fortsatt viser riktige Tibber-sensorer.
 
 ## Spotpris og mva
 

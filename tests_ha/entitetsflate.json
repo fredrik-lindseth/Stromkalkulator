@@ -116,6 +116,7 @@
     "entity_category": null,
     "ikon": "mdi:weather-sunny",
     "navn": "Forrige måned Last month consumption day tariff",
+    "source": "sensor.smoke_energy",
     "state_class": "total",
     "translation_key": "forrige_maaned_forbruk_dag",
     "unique_id_suffiks": "forrige_maaned_forbruk_dag"
@@ -127,6 +128,7 @@
     "entity_category": null,
     "ikon": "mdi:weather-night",
     "navn": "Forrige måned Last month consumption night/weekend",
+    "source": "sensor.smoke_energy",
     "state_class": "total",
     "translation_key": "forrige_maaned_forbruk_natt",
     "unique_id_suffiks": "forrige_maaned_forbruk_natt"
@@ -138,6 +140,7 @@
     "entity_category": null,
     "ikon": "mdi:lightning-bolt",
     "navn": "Forrige måned Last month consumption total",
+    "source": "sensor.smoke_energy",
     "state_class": "total",
     "translation_key": "forrige_maaned_forbruk_total",
     "unique_id_suffiks": "forrige_maaned_forbruk_total"
@@ -204,6 +207,7 @@
     "entity_category": null,
     "ikon": "mdi:weather-sunny",
     "navn": "Månedlig forbruk Monthly consumption day tariff",
+    "source": "sensor.smoke_energy",
     "state_class": "total_increasing",
     "translation_key": "maanedlig_forbruk_dag",
     "unique_id_suffiks": "maanedlig_forbruk_dag"
@@ -215,6 +219,7 @@
     "entity_category": null,
     "ikon": "mdi:weather-night",
     "navn": "Månedlig forbruk Monthly consumption night/weekend",
+    "source": "sensor.smoke_energy",
     "state_class": "total_increasing",
     "translation_key": "maanedlig_forbruk_natt",
     "unique_id_suffiks": "maanedlig_forbruk_natt"
@@ -226,6 +231,7 @@
     "entity_category": null,
     "ikon": "mdi:lightning-bolt",
     "navn": "Månedlig forbruk Monthly consumption total",
+    "source": "sensor.smoke_energy",
     "state_class": "total_increasing",
     "translation_key": "maanedlig_forbruk_total",
     "unique_id_suffiks": "maanedlig_forbruk_total"

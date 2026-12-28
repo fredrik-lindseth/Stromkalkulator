@@ -10,6 +10,7 @@
           "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
+          "tso": "Selskapet som eier strømnettet der du bor. Navnet står på nettleiefakturaen og er ofte et annet enn strømleverandøren. Finner du det ikke i listen, velger du Egendefinert og legger inn prisene selv.",
           "boligtype": "Bolig: Strømstøtte opptil 5000 kWh/mnd, Norgespris opptil 5000 kWh/mnd. Fritidsbolig: Ingen strømstøtte, Norgespris opptil 1000 kWh/mnd. Fritidsbolig (fast bosted): Samme som bolig (Forskrift § 11).",
           "norgespris_startvalg": "Velg når Norgespris skal gjelde i beregningen. Velg Av hvis du ikke har Norgespris."
         }
@@ -55,6 +56,7 @@
           "egendefinert_kapasitetstrinn": "Kapasitetstrinn fra prislisten din (valgfritt)"
         },
         "data_description": {
+          "spotpris_inkl_mva": "La stå av for HA-core nordpool-integrasjon (leverer eks. mva). Slå på hvis sensoren din allerede inkluderer mva (f.eks. eldre custom_components/nordpool med VAT=true, eller egendefinert template-sensor).",
           "avgiftssone": "Bestemmer mva og forbruksavgift. Mva-fritaket følger fylke, ikke prisområde: «Nord-Norge» gjelder Nordland og Troms, «Tiltakssonen» gjelder Finnmark og Nord-Troms (mval. § 6-6). Alle andre, inkludert NO3 (Trøndelag og Møre og Romsdal), velger «Sør-Norge» og betaler 25 % mva.",
           "energiledd_dag": "Ren nettleie for dag. Finn beløpet «energiledd» eller «overføring» på prislisten din, før forbruksavgift, Enova og mva.",
           "energiledd_natt": "Ren nettleie for natt/helg. Hvis nettselskapet bruker flat sats, sett samme verdi som dag.",
@@ -83,6 +85,7 @@
           "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
+          "tso": "Selskapet som eier strømnettet der du bor. Navnet står på nettleiefakturaen og er ofte et annet enn strømleverandøren. Finner du det ikke i listen, velger du Egendefinert og legger inn prisene selv.",
           "boligtype": "Bolig: Strømstøtte opptil 5000 kWh/mnd, Norgespris opptil 5000 kWh/mnd. Fritidsbolig: Ingen strømstøtte, Norgespris opptil 1000 kWh/mnd. Fritidsbolig (fast bosted): Samme som bolig (Forskrift § 11).",
           "sikringstrinn": "Radene er gjengitt ordrett fra nettselskapets prisliste. Merk at satsen kan avhenge av systemspenning (230 V eller 400 V).",
           "avgiftssone": "Settes automatisk fra nettselskap. Overstyr kun hvis du vet du tilhører en annen sone.",
@@ -155,6 +158,7 @@
           "norgespris_startvalg": "Norgespris"
         },
         "data_description": {
+          "tso": "Selskapet som eier strømnettet der du bor. Navnet står på nettleiefakturaen og er ofte et annet enn strømleverandøren. Finner du det ikke i listen, velger du Egendefinert og legger inn prisene selv.",
           "boligtype": "Bolig: Strømstøtte opptil 5000 kWh/mnd, Norgespris opptil 5000 kWh/mnd. Fritidsbolig: Ingen strømstøtte, Norgespris opptil 1000 kWh/mnd. Fritidsbolig (fast bosted): Samme som bolig (Forskrift § 11).",
           "sikringstrinn": "Radene er gjengitt ordrett fra nettselskapets prisliste. Merk at satsen kan avhenge av systemspenning (230 V eller 400 V).",
           "avgiftssone": "Settes automatisk fra nettselskap. Overstyr kun hvis du vet du tilhører en annen sone.",

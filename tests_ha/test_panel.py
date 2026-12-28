@@ -1,7 +1,9 @@
 """Panelet er felles, mens tall og rettigheter må være avgrenset."""
 
+import json
 from asyncio import gather
 from datetime import timedelta
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -58,6 +60,25 @@ async def test_to_anlegg_og_reload(hass, med_frontend):
     assert [a["id"] for a in conn.send_result.call_args.args[1]] == [bolig.entry_id]
     assert await hass.config_entries.async_unload(bolig.entry_id)
     assert DOMAIN not in hass.data[frontend.DATA_PANELS]
+
+
+async def test_paneladressen_folger_versjonen(hass, med_frontend):
+    """Ny versjon skal gi ny adresse, så nettleseren ikke bruker en gammel panel.js."""
+    manifest = json.loads(Path(panel.__file__).with_name("manifest.json").read_text())
+    ventet = f"/{DOMAIN}/panel.js?v={manifest['version']}"
+
+    def adresse():
+        return hass.data[frontend.DATA_PANELS][DOMAIN].config["_panel_custom"]["module_url"]
+
+    entry = await _last(hass, "bolig", 100)
+    assert adresse() == ventet
+    # Ruten registreres uten versjon, for spørredelen inngår ikke i rutevalget.
+    assert med_frontend.await_args.args[0][0].url_path == f"/{DOMAIN}/panel.js"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert DOMAIN not in hass.data[frontend.DATA_PANELS]
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert adresse() == ventet
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 @pytest.mark.parametrize("har_parameter", [True, False])

@@ -21,7 +21,6 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.stromkalkulator.const import (
     CONF_AVGIFTSSONE,
@@ -39,6 +38,7 @@ from custom_components.stromkalkulator.const import (
 )
 from custom_components.stromkalkulator.dso import DSO_LIST
 from custom_components.stromkalkulator.norgespris_avtale import CONFIG_ENTRY_VERSION
+from tests_ha._testpakke import MockConfigEntry, async_fire_time_changed
 
 OSLO = ZoneInfo("Europe/Oslo")
 POWER_SENSOR = "sensor.tariffvakt_power"

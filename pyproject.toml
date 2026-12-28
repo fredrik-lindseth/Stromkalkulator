@@ -10,10 +10,13 @@ license = "MIT"
 # Fire grupper, fire miljøer. `unit` og `kvalitet` kjenner ikke Home Assistant
 # i det hele tatt; tests/conftest.py stubber HA bort, og en ekte homeassistant i
 # samme miljø ville kollidert med stubbene. `ha-minimum` og `ha-current` er de
-# to ekte-HA-miljøene, låst til hver sin plugin-versjon som selv pinner HA
+# to ekte-HA-miljøene, låst til hver sin testpakke som selv pinner HA
 # eksakt (se tabellen i docs/testing.md).
 unit = [
-    "pytest>=8.0.0",
+    # pytest 9.2 rydder opp etter monkeypatch.setattr på en annen måte og
+    # sletter da attributter på MagicMock-stubbene i tests/, så testene etterpå
+    # feiler. Grensen kan fjernes når stubbene tåler det.
+    "pytest>=8.0.0,<9.2",
     "pytest-cov>=4.1.0",
     "hypothesis>=6.0.0",
     "pyyaml>=6.0",
@@ -30,6 +33,8 @@ kvalitet = [
 # Minimum = versjonen hacs.json lover brukerne. Tallet står bare der og i
 # uv.lock; plugin-versjonen under drar inn den HA-en, og
 # tests/test_testkommandoer.py feller det hvis de to ikke er den samme.
+# Må bli på forgjengeren til pytest-homeassistant, som ikke finnes for så
+# gamle HA-versjoner. tests_ha/_testpakke.py velger den miljøet har.
 ha-minimum = [
     "pytest-homeassistant-custom-component==0.13.201",
     # HA-minimum pinner denne prereleasen transitivt. uv regner bare
@@ -37,10 +42,11 @@ ha-minimum = [
     # for at minimum-grenen skal kunne løses. Samme versjon som HA ber om.
     "aiohasupervisor==0.2.2b5",
 ]
-# Current = nyeste HA vi har sett på. Låst eksplisitt, aldri flytende:
-# 0.13.375 pinner homeassistant==2026.10.4 og krever Python 3.14.
+# Current = nyeste HA vi har sett på. Låst eksplisitt, aldri flytende. HA gir
+# selv ut testpakken, med samme versjonsnummer som HA, og den krever Python 3.14.
+# Ved løft må Docker-bildet i tests_e2e/ følge med.
 ha-current = [
-    "pytest-homeassistant-custom-component==0.13.375",
+    "pytest-homeassistant==2026.12.4",
 ]
 
 [tool.uv]
@@ -56,6 +62,9 @@ default-groups = []
 # homeassistant. uv løser dem som atskilte grener i uv.lock.
 conflicts = [
     [{ group = "ha-minimum" }, { group = "ha-current" }],
+    # HAs testpakke pinner en nyere pytest enn unit-miljøet tåler, og de to
+    # installeres aldri sammen.
+    [{ group = "unit" }, { group = "ha-current" }],
 ]
 
 [tool.uv.dependency-groups]

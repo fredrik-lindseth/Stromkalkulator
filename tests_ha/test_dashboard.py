@@ -10,7 +10,8 @@ import yaml
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers.template import Template
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_mock_service
+
+from tests_ha._testpakke import async_mock_service
 
 VEILEDNING = Path(__file__).resolve().parents[1] / "docs" / "dashboard-eksempler.md"
 SAMMENLIGNING = "sensor.manedlig_forbruk_norgespris_savings"

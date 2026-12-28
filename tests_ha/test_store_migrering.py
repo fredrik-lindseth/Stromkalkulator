@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 from homeassistant.helpers.storage import Store
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.stromkalkulator import const
 from custom_components.stromkalkulator.const import DOMAIN
 from custom_components.stromkalkulator.dso import DSO_LIST, TARIFFELT
+from tests_ha._testpakke import MockConfigEntry, async_fire_time_changed
 
 
 @pytest.mark.parametrize("gammel_dso_nokkel", [True, False], ids=["dso-til-entry", "entry-format-v1"])

@@ -14,7 +14,6 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator.const import (
     CONF_AVGIFTSSONE,
@@ -31,6 +30,7 @@ from custom_components.stromkalkulator.const import (
 )
 from custom_components.stromkalkulator.dso import DSO_LIST
 from custom_components.stromkalkulator.inputadapter import BASELINE_NOKKEL, Gyldig, Utilgjengelig
+from tests_ha._testpakke import MockConfigEntry
 
 POWER_SENSOR = "sensor.input_power"
 SPOT_SENSOR = "sensor.input_spot_price"

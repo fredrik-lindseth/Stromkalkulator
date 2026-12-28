@@ -27,11 +27,11 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import frame
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_test_home_assistant
 
 from custom_components.stromkalkulator import const
 from custom_components.stromkalkulator.coordinator import NettleieCoordinator
 from tests_ha._norgespris_prosessomstart import EFFEKT, INNSTILLINGER, ROOT, Klokke, _sett_pris
+from tests_ha._testpakke import MockConfigEntry, async_test_home_assistant
 
 DAG = timedelta(days=1)
 

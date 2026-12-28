@@ -18,8 +18,11 @@ REPO = Path(__file__).resolve().parents[1]
 
 # Nøkkelen er navnerommet pluss en base36-hale på fire til åtte tegn. Vanlige
 # ord med samme form står i unntakslisten; `(?![-\w])` slipper gjennom
-# lengre sammensetninger som URL-slugger.
-SAKSNOKKEL = re.compile(r"\bstromkalkulator-(?!pakken\b)[0-9a-z]{4,8}(?![-\w])")
+# lengre sammensetninger som URL-slugger. uv.lock kaller dependency-gruppen
+# `unit` for `group-15-stromkalkulator-unit`, og bare den formen er unntatt.
+SAKSNOKKEL = re.compile(
+    r"\bstromkalkulator-(?!pakken\b)(?!(?<=group-15-stromkalkulator-)unit\b)[0-9a-z]{4,8}(?![-\w])"
+)
 
 
 def _sporede_filer(repo: Path = REPO) -> list[Path]:

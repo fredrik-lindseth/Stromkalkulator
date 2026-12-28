@@ -16,7 +16,6 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator.config_flow import _ore
 from custom_components.stromkalkulator.const import (
@@ -36,6 +35,7 @@ from custom_components.stromkalkulator.const import (
     compute_energiledd_inkl_mva_ved,
 )
 from custom_components.stromkalkulator.dso import DSO_LIST, TARIFFELT
+from tests_ha._testpakke import MockConfigEntry
 
 POWER_SENSOR = "sensor.versjon_power"
 SPOT_SENSOR = "sensor.versjon_spot_price"

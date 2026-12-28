@@ -9,9 +9,9 @@
 | `just test-fast` | Vanlige endringer og pre-push | 3.13 | Stubbet |
 | `just test` | Endringer i beregninger, tariffer, fakturafixturer eller replay-grunnlag | 3.13 | Stubbet |
 | `just test-ha target=minimum` | Ekte HA, minimum fra `hacs.json` | 3.13 | 2025.1.0 |
-| `just test-ha target=current` | Ekte HA, nyeste prøvde versjon | 3.14 | 2026.10.4 |
+| `just test-ha target=current` | Ekte HA, nyeste prøvde versjon | 3.14 | 2026.12.4 |
 
-Kjør begge HA-målene ved endringer i setup, config-flow, entiteter, migrering eller repairs. HA-gruppene er låst separat i `uv.lock` via `pytest-homeassistant-custom-component` (0.13.201 for minimum og 0.13.375 for current).
+Kjør begge HA-målene ved endringer i setup, config-flow, entiteter, migrering eller repairs. HA-gruppene er låst separat i `uv.lock`: current via `pytest-homeassistant` 2026.12.4, som HA gir ut med samme versjonsnummer som HA, og minimum via forgjengeren `pytest-homeassistant-custom-component` 0.13.201. Pakkene kan ikke ligge i samme miljø. Testene i `tests_ha/` henter derfor hjelpere som `MockConfigEntry` fra `tests_ha/_testpakke.py`, som bruker pakken miljøet har. Docker-E2E kjører samme HA-versjon som current.
 
 `just test-fast` kjører `just test-unit-fast` og `just check`. `just test` kjører hele `just test-unit` og de samme kvalitetssjekkene. Hurtigtesten utelater bare hele månedsavspillinger merket `full_replay`. Ved feilsøking kan du avgrense med for eksempel `just test-unit -k energiledd`.
 

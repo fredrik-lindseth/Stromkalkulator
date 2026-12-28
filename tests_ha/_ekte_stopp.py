@@ -14,7 +14,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import frame
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_test_home_assistant
 
 from custom_components.stromkalkulator import _stopp_satsvakt
 from custom_components.stromkalkulator.const import DOMAIN
@@ -26,6 +25,7 @@ from tests_ha._norgespris_prosessomstart import (
     _sett_pris,
     _sett_teller,
 )
+from tests_ha._testpakke import MockConfigEntry, async_test_home_assistant
 
 START = datetime(2026, 6, 15, 10, tzinfo=UTC)
 MAALT = START + timedelta(minutes=1)

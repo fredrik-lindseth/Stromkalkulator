@@ -14,14 +14,14 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import frame
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_test_home_assistant,
-)
 
 from custom_components.stromkalkulator import const
 from custom_components.stromkalkulator.config_flow import CONF_NORGESPRIS_STARTVALG
 from custom_components.stromkalkulator.sensor import AkkumulertKostnadSensor
+from tests_ha._testpakke import (
+    MockConfigEntry,
+    async_test_home_assistant,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ENERGI = "sensor.prosess_energi"

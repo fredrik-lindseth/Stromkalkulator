@@ -7,7 +7,7 @@ Covers bugs found from user reports:
 - Energiledd must support 4+ decimal places
 
 Note: Some tests use regex on source code (fragile by design) because we
-cannot run HA config flow without pytest-homeassistant-custom-component.
+cannot run HA config flow without Home Assistant's test package.
 These structural checks catch real constraints that have caused bugs.
 """
 
@@ -43,7 +43,7 @@ class TestNumberSelectorStep:
 
     Source-guard, ikke atferdstest: en ekte atferdstest måtte instansiere
     HA-selectorene og lese NumberSelectorConfig.step, men selector-modulen er
-    en MagicMock i denne suiten (ingen pytest-homeassistant-custom-component),
+    en MagicMock i denne suiten (ingen ekte HA),
     så konfig-verdiene finnes ikke å inspisere. Vi skanner kilden i stedet.
     step < 0.001 krasjer HA og step=0.001 avrunder bort presisjon (begge er
     ekte bugs vi har hatt), så guarden fanger noe reelt. Kosmetiske renames

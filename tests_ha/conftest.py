@@ -1,7 +1,7 @@
 """Conftest for ekte-HA-testene.
 
-Dette treet kjøres mot en ekte Home Assistant fra
-pytest-homeassistant-custom-component, i motsetning til `tests/`, som stubber
+Dette treet kjøres mot en ekte Home Assistant fra HAs testpakke (se
+`_testpakke.py` for hvilken), i motsetning til `tests/`, som stubber
 `homeassistant.*` i `sys.modules`. De to kan ikke dele miljø: stubbene og den
 ekte pakken ville kollidert i samme `sys.modules`. Derfor ligger de i hvert sitt
 katalogtre med hver sin conftest, og i hvert sitt virtuelle miljø
@@ -39,5 +39,21 @@ def pytest_collection_modifyitems(session, config, items: list) -> None:
 
 @pytest.fixture(autouse=True)
 def _enable_custom(enable_custom_integrations):
-    """Slå på lasting av custom_components/ for alle ekte-HA-tester."""
+    """Slå på lasting av custom_components/ for alle ekte-HA-tester.
+
+    `pytest-homeassistant` gjør det av seg selv, men testpakken i `ha-minimum`
+    gjør det ikke.
+    """
     yield
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """Gi HA en egen, midlertidig konfigurasjonsmappe per test.
+
+    `pytest-homeassistant` bruker ellers `tests/testing_config` i repoet, og HA
+    skriver blant annet blåkopier dit. Da ble arbeidstreet skittent, og filer
+    fra én kjøring lå igjen til den neste. Testpakken i `ha-minimum` har sin
+    egen mappe og bruker ikke denne fixturen.
+    """
+    return str(tmp_path_factory.mktemp("ha-config"))

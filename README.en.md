@@ -29,14 +29,23 @@ After setup, open **Strøm** in the Home Assistant sidebar. See your estimated m
 
 *In this example, grid charges and taxes account for nearly a third of the price per kWh. Figures are based on anonymised readings from July 2026.*
 
-## Getting started
+<!-- ha-marketplace:exclude-start -->
+## Installation
 
-[![Open Strømkalkulator in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fredrik-lindseth&repository=Stromkalkulator&category=integration)
+[![Open Strømkalkulator in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fredrik-lindseth&repository=Stromkalkulator&category=integration)
 
-1. Open Strømkalkulator in **Settings > Marketplace**. Select **Install** and confirm. Restart Home Assistant if prompted. For manual installation, copy `custom_components/stromkalkulator` to `/config/custom_components/` before restarting.
-2. Go to **Settings > Devices & Services > Add Integration > Strømkalkulator**. Select your grid company and property type. For the electricity subsidy, select **Off** under **Norgespris**. For Norgespris, choose when your agreement started. [See the Norgespris options (Norwegian).](docs/beregninger.md#norgespris-fra-2027)
-3. Select a **power meter** (W) from your electricity meter and a **spot price sensor** (NOK/kWh), such as **Current price** from [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Add an **energy meter** (kWh) for a better invoice comparison. [How to choose sensors (Norwegian).](docs/input-sensorer.md)
-4. Open **Strøm** in the sidebar. If you have several properties, select one at the top of the page.
+Open Strømkalkulator in **Settings > Marketplace**, select **Install** and confirm. Before Home Assistant 2026.11, you find it in HACS. Restart Home Assistant if prompted.
+
+For manual installation, copy `custom_components/stromkalkulator` to `/config/custom_components/` and restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
+
+## Setup
+
+1. Go to **Settings > Devices & Services > Add Integration > Strømkalkulator**. Select your grid company and property type. For the electricity subsidy, select **Off** under **Norgespris**. For Norgespris, choose when your agreement started. [See the Norgespris options (Norwegian).](docs/beregninger.md#norgespris-fra-2027)
+2. Select a **power meter** (W) from your electricity meter and a **spot price sensor** (NOK/kWh), such as **Current price** from [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Add an **energy meter** (kWh) for a better invoice comparison. [How to choose sensors (Norwegian).](docs/input-sensorer.md)
+3. Open **Strøm** in the sidebar. If you have several properties, select one at the top of the page.
+
+[See all settings (Norwegian).](docs/innstillinger.md)
 
 With **Tibber Pulse**, choose **Last meter consumption** as the energy meter. **Accumulated consumption** resets at midnight. If the meter reading is unavailable, leave the field blank to estimate usage from power. If you see “The energy meter reading dropped” or the older “A jump in the energy meter was discarded”, check your selection under **Settings > Devices & Services > Strømkalkulator > Configure**. [Tibber Pulse troubleshooting (Norwegian).](docs/input-sensorer.md#tibber-pulse)
 
@@ -115,6 +124,10 @@ Strømkalkulator is designed for households with their own electricity meter. Th
 - [Show prices, costs and the comparison in one card](docs/dashboard-eksempler.md#strøm-i-hverdagen) (Norwegian).
 - [Set up the Energy Dashboard](docs/sensors.en.md#energy-dashboard) with your meter's kWh sensor and **Accumulated electricity cost**.
 - [Find all sensors](docs/sensors.en.md) and [browse the documentation](docs/README.md).
+
+## Removing Strømkalkulator
+
+Delete the entry under **Settings > Devices & Services > Strømkalkulator**, then uninstall it in Marketplace. [See what is left behind (Norwegian).](docs/innstillinger.md#fjern-strømkalkulator)
 
 ## Sources and license
 

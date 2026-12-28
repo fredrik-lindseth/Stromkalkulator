@@ -5,6 +5,7 @@
 ## Bruk
 
 - [Velg riktige sensorer](input-sensorer.md) · [Tibber Pulse og varsel om målerhopp](input-sensorer.md#tibber-pulse)
+- [Se alle innstillingene](innstillinger.md) · [Fjern Strømkalkulator](innstillinger.md#fjern-strømkalkulator)
 - [Vis pris, kostnader og Norgespris på dashbordet](dashboard-eksempler.md#strøm-i-hverdagen)
 - [Finn en sensor](sensorer.md) · [Energy Dashboard](sensorer.md#energy-dashboard) · [English](sensors.en.md)
 - [Kontroller nettleiefakturaen](fakturaer/verifiser-din-faktura.md) · [Bidra med en faktura](fakturaer/bidra-med-faktura.md)

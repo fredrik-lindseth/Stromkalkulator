@@ -9,10 +9,24 @@ Sensors marked _(optional)_ are disabled by default.
 ## Energy Dashboard
 
 1. Enable **Accumulated electricity cost** (**Akkumulert strømkostnad**) on the **Månedlig forbruk** device.
-2. Go to **Settings > Dashboards > Energy > Add consumption**. Select your electricity meter’s kWh sensor under **Consumed energy**.
-3. Select **Use an entity tracking total costs** and **Accumulated electricity cost**.
+2. Go to **Settings > Dashboards > Energy** and select **Add grid connection**. Select your electricity meter’s kWh sensor under **Energy imported from grid**. Older versions of Home Assistant call these **Add consumption** and **Consumed energy**.
+3. Select **Use an entity tracking the total costs** and **Accumulated electricity cost**.
 
 If you use **Total price incl. fees** with **Use an entity with current price**, the fixed charge is spread per kWh and the monthly amount can be off. [See the example calculation (Norwegian).](beregninger.md#totalpris)
+
+### Suggested meters
+
+From Home Assistant 2026.12, Energy suggests meters that are not set up yet. Only add your electricity meter. The consumption sensors from Strømkalkulator show the same electricity, so adding one of them as well counts it twice.
+
+If you have selected an energy meter in Strømkalkulator and use the same meter in Energy, the consumption sensors are not suggested. Otherwise, select **Dismiss** on the suggestions from Strømkalkulator. This also applies to the export sensors. The choice is stored per user and can be undone under **Show dismissed meters**.
+
+### Fixed costs
+
+Home Assistant 2027.1 is expected to add **Fixed costs** to Energy. **Accumulated electricity cost** already includes the fixed grid charge. Use either that sensor or the grid charge as a fixed cost, never both.
+
+Your electricity supplier's monthly fee is not included in Strømkalkulator. You can add it with **Use a fixed amount** and **Every month**.
+
+Do not pick a sensor from Strømkalkulator under **Use an entity with the current amount**. Energy reads the amount when the period starts, before the month's capacity charge is known. **Kapasitetstrinn** also has a unit that Energy does not accept.
 
 ## Grid tariff (Nettleie)
 
@@ -107,6 +121,8 @@ Resets automatically at the change of month.
 | Månedlig forbruk totalt    | kWh  | Sum of day and night                               |
 
 Attributes on "Månedlig forbruk totalt": `dag_kwh`, `natt_kwh`, `dag_pct`, `natt_pct`.
+
+The consumption sensors here and under **Forrige måned** have the attribute `source` with the energy meter you selected. Without an energy meter the attribute is missing. [How Energy uses it.](#suggested-meters)
 
 ### Costs
 

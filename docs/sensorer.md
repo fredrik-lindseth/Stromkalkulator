@@ -7,10 +7,24 @@ Sensorer merket _(valgfri)_ er deaktivert som standard. Du kan slå dem på i en
 ## Energy Dashboard
 
 1. Aktiver **Akkumulert strømkostnad** på enheten **Månedlig forbruk**.
-2. Gå til **Settings > Dashboards > Energy > Add consumption**. Velg strømmålerens kWh-sensor under **Consumed energy**.
-3. Velg **Use an entity tracking total costs** og **Akkumulert strømkostnad**.
+2. Gå til **Settings > Dashboards > Energy** og velg **Add grid connection**. Velg strømmålerens kWh-sensor under **Energy imported from grid**. I eldre versjoner av Home Assistant heter valgene **Add consumption** og **Consumed energy**.
+3. Velg **Use an entity tracking the total costs** og **Akkumulert strømkostnad**.
 
 Med **Use an entity with current price** kan du bruke **Totalpris inkl. avgifter**. Da fordeles kapasitetsleddet per kWh, og månedsbeløpet kan bli feil. [Se regneeksempel.](beregninger.md#totalpris)
+
+### Forslag til målere
+
+Fra Home Assistant 2026.12 foreslår Energy målere som ikke er satt opp. Legg bare til strømmåleren din. Forbrukssensorene fra Strømkalkulator viser den samme strømmen, så legger du til en av dem også, telles forbruket to ganger.
+
+Har du valgt energimåler i Strømkalkulator og bruker den samme måleren i Energy, foreslås ikke forbrukssensorene. Ellers velger du **Dismiss** på forslagene fra Strømkalkulator. Det gjelder også eksportsensorene. Valget lagres per bruker og kan angres under **Show dismissed meters**.
+
+### Faste kostnader
+
+Home Assistant 2027.1 får etter planen **Fixed costs** i Energy. **Akkumulert strømkostnad** inneholder allerede fastleddet i nettleien. Bruk enten den sensoren eller fastleddet som fast kostnad, aldri begge.
+
+Månedsgebyret til strømleverandøren er ikke med i Strømkalkulator. Det kan du legge inn med **Use a fixed amount** og **Every month**.
+
+Ikke velg en sensor fra Strømkalkulator under **Use an entity with the current amount**. Energy leser beløpet når perioden starter, og da er månedens fastledd ennå ikke kjent. **Kapasitetstrinn** har dessuten en enhet Energy ikke godtar.
 
 ## Nettleie
 
@@ -120,6 +134,8 @@ Nullstilles automatisk ved månedsskifte.
 | Månedlig forbruk totalt    | kWh   | Sum av dag og natt                        |
 
 Attributter på "Månedlig forbruk totalt": `dag_kwh`, `natt_kwh`, `dag_pct`, `natt_pct`.
+
+Forbrukssensorene her og under **Forrige måned** har attributtet `source` med energimåleren du har valgt. Uten energimåler mangler attributtet. [Slik bruker Energy det.](#forslag-til-målere)
 
 ### Kostnader
 

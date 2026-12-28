@@ -64,7 +64,7 @@ MAANEDSNAVN = (
     "november",
     "desember",
 )
-IMAGE = "ghcr.io/home-assistant/home-assistant:2026.10.4@sha256:21935614df6d9f24f680a1ef749f0570d2d6b7936c606c0a44253ae875865c04"
+IMAGE = "ghcr.io/home-assistant/home-assistant:2026.12.4@sha256:5501371073e240d0577c82c5558e1020849de6b9d33547cdffd06983b68d5bdc"
 
 
 def command(args: list[str], *, timeout: int = 180, env: dict | None = None) -> str:

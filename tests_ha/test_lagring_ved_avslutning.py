@@ -9,9 +9,9 @@ from datetime import datetime
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.helpers.storage import Store
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.stromkalkulator.const import DOMAIN
+from tests_ha._testpakke import MockConfigEntry, async_fire_time_changed
 
 ENERGI_ATTRS = {"unit_of_measurement": "kWh", "state_class": "total_increasing"}
 

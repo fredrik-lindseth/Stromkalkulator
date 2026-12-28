@@ -54,9 +54,9 @@ tidlig feilende scenario betyr at etterfølgende scenarioer ikke er prøvd.
 Kjør uten pipe til `tail`, eller bruk `set -o pipefail`, slik at testens
 exit-kode ikke erstattes av utskriftskommandoens.
 
-Image: `ghcr.io/home-assistant/home-assistant:2026.10.4`, linux/amd64-manifest
-`sha256:21935614df6d9f24f680a1ef749f0570d2d6b7936c606c0a44253ae875865c04`.
-Digest ble lest fra GHCR 4. november 2026. Ved oppgradering må Compose,
+Image: `ghcr.io/home-assistant/home-assistant:2026.12.4`, linux/amd64-manifest
+`sha256:5501371073e240d0577c82c5558e1020849de6b9d33547cdffd06983b68d5bdc`.
+Digest ble lest fra GHCR 29. desember 2026. Ved oppgradering må Compose,
 imageverdien i `run.py` og current-testmålet vurderes sammen.
 
 ## En instans du kan klikke i

@@ -22,7 +22,6 @@ from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator import NORGESPRIS_ISSUE_PREFIX
 from custom_components.stromkalkulator.config_flow import CONF_NORGESPRIS_STARTVALG
@@ -51,6 +50,7 @@ from custom_components.stromkalkulator.norgespris_avtale import (
     har_norgespris_ved,
 )
 from custom_components.stromkalkulator.tariff import tariff_ved
+from tests_ha._testpakke import MockConfigEntry
 
 POWER_SENSOR = "sensor.konfig_power"
 SPOT_SENSOR = "sensor.konfig_spot_price"

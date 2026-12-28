@@ -10,7 +10,6 @@ from homeassistant import config_entries, loader
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator.config_flow import CONF_NORGESPRIS_STARTVALG
 from custom_components.stromkalkulator.const import (
@@ -25,6 +24,7 @@ from custom_components.stromkalkulator.const import (
     DOMAIN,
 )
 from custom_components.stromkalkulator.nordpool_mva import async_nordpool_mva_konflikt
+from tests_ha._testpakke import MockConfigEntry
 from tests_ha.test_konfig import (
     POWER_SENSOR,
     SPOT_SENSOR,

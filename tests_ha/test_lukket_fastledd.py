@@ -4,10 +4,10 @@ from datetime import datetime
 
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.stromkalkulator.const import DOMAIN
 from custom_components.stromkalkulator.dso import DSO_LIST, TARIFFELT
+from tests_ha._testpakke import MockConfigEntry, async_fire_time_changed
 
 
 async def test_manglende_historisk_aarsgrunnlag_gir_unknown_nettleie(hass):

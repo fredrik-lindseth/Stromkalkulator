@@ -24,7 +24,6 @@ import yaml
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import Template
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator.const import (
     CONF_AVGIFTSSONE,
@@ -38,6 +37,7 @@ from custom_components.stromkalkulator.const import (
     DOMAIN,
 )
 from custom_components.stromkalkulator.dso import DSO_LIST, TARIFFELT
+from tests_ha._testpakke import MockConfigEntry
 
 PAKKE = Path(__file__).resolve().parents[1] / "packages" / "stromkalkulator_test.yaml"
 OSLO = ZoneInfo("Europe/Oslo")

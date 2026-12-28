@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 from homeassistant.helpers.storage import Store
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator import panel
 from custom_components.stromkalkulator.const import DOMAIN
+from tests_ha._testpakke import MockConfigEntry
 from tests_ha.test_konfig import _frontend_forhaandsutfylling
 from tests_ha.test_panel import med_frontend as med_frontend
 from tests_ha.test_to_entries import _energi, _last

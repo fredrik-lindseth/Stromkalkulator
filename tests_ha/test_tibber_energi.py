@@ -9,10 +9,10 @@ from homeassistant import loader
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator.const import CONF_ENERGY_SENSOR, DOMAIN
 from custom_components.stromkalkulator.sensorkilder import async_er_tibber_periodeteller
+from tests_ha._testpakke import MockConfigEntry
 from tests_ha.test_konfig import (
     POWER_SENSOR,
     SPOT_SENSOR,

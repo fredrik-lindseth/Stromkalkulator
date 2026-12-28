@@ -31,9 +31,9 @@ from pathlib import Path
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import icon as ic
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator.const import DOMAIN
+from tests_ha._testpakke import MockConfigEntry
 from tests_ha.test_smoke import POWER_SENSOR, SPOT_SENSOR, _entry_data
 
 FLATE = Path(__file__).parent / "entitetsflate.json"

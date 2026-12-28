@@ -13,9 +13,9 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.stromkalkulator.const import DOMAIN
+from tests_ha._testpakke import MockConfigEntry, async_fire_time_changed
 
 ENERGY = "sensor.kalender_energi"
 ENERGY_ATTRS = {"unit_of_measurement": "kWh", "state_class": "total_increasing"}

@@ -19,7 +19,6 @@ from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator.config_flow import CONF_NORGESPRIS_STARTVALG
 from custom_components.stromkalkulator.const import (
@@ -38,6 +37,7 @@ from custom_components.stromkalkulator.const import (
     CONF_TARIFFMODUS,
     DOMAIN,
 )
+from tests_ha._testpakke import MockConfigEntry
 
 POWER_SENSOR = "sensor.custom_power"
 SPOT_SENSOR = "sensor.custom_spot_price"

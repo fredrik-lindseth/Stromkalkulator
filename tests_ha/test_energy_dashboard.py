@@ -8,15 +8,15 @@ import pytest
 from homeassistant.components import sensor
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.components.recorder.common import (
+
+from custom_components.stromkalkulator.const import DOMAIN
+from custom_components.stromkalkulator.sensor import AkkumulertKostnadSensor
+from tests_ha._testpakke import MockConfigEntry
+from tests_ha._testpakke_recorder import (
     async_wait_recording_done,
     do_adhoc_statistics,
     statistics_during_period,
 )
-
-from custom_components.stromkalkulator.const import DOMAIN
-from custom_components.stromkalkulator.sensor import AkkumulertKostnadSensor
 
 
 @pytest.fixture

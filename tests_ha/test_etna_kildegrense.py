@@ -3,10 +3,10 @@
 import pytest
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator.const import DOMAIN
 from custom_components.stromkalkulator.coordinator import DailyMaxEntry
+from tests_ha._testpakke import MockConfigEntry
 
 
 @pytest.mark.parametrize(

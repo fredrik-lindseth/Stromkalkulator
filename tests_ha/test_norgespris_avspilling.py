@@ -7,13 +7,13 @@ from statistics import fmean
 
 import pytest
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.stromkalkulator import const
 from custom_components.stromkalkulator.config_flow import CONF_NORGESPRIS_STARTVALG
 from custom_components.stromkalkulator.dso import DSO_LIST, TARIFFELT
 from custom_components.stromkalkulator.sensor import AkkumulertKostnadSensor
 from tests_e2e.fixture import ROOT
+from tests_ha._testpakke import MockConfigEntry, async_fire_time_changed
 
 ENERGI = "sensor.avspilling_energi"
 EFFEKT = "sensor.avspilling_effekt"

@@ -27,7 +27,6 @@ from freezegun import freeze_time
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, flush_store
 
 from custom_components.stromkalkulator import (
     _SATSVAKT_UNSUB,
@@ -49,6 +48,7 @@ from custom_components.stromkalkulator.const import (
     DOMAIN,
 )
 from custom_components.stromkalkulator.dso import DSO_LIST
+from tests_ha._testpakke import MockConfigEntry, async_fire_time_changed, flush_store
 
 OSLO = ZoneInfo("Europe/Oslo")
 POWER_SENSOR = "sensor.satsvakt_power"

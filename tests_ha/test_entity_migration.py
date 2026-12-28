@@ -1,9 +1,9 @@
 """Ekte-HA-bevis for opprydding etter sensor -> binary_sensor-migrering."""
 
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator.const import DOMAIN
+from tests_ha._testpakke import MockConfigEntry
 
 
 async def test_legacy_sensor_entries_are_removed_before_binary_sensors_are_created(hass):

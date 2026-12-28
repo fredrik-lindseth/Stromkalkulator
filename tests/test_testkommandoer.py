@@ -69,6 +69,13 @@ TEST_RECIPES = {
 
 HA_TARGETS = {"minimum", "current"}
 
+# HAs egen testpakke finnes ikke for minimumsversjonen. Det ene navnet er
+# prefiks av det andre, så de sammenlignes hele.
+HA_TESTPAKKER = {
+    "ha-minimum": "pytest-homeassistant-custom-component",
+    "ha-current": "pytest-homeassistant",
+}
+
 # Det `just check` faktisk skal gjøre. Vakten sjekket at oppskriften het
 # «check», ikke at den kjørte noe, så mypy, ruff format eller vulture kunne
 # falle ut uten at noe felte. Bredden står med: `ruff check .` dekker hele
@@ -353,20 +360,40 @@ def test_python_versjonene_i_justfile_star_i_docs(recipes: dict[str, list[str]])
         )
 
 
-def test_plugin_pinningene_star_i_docs() -> None:
-    """HA-versjonen følger av plugin-versjonen, så begge må stå samme sted."""
-    pyproject = tomllib.loads(_les(REPO / "pyproject.toml"))
+def test_testpakkene_er_laast_og_star_i_docs(recipes: dict[str, list[str]]) -> None:
+    """HA-versjonen følger av testpakken, så begge må stå samme sted."""
+    grupper = tomllib.loads(_les(REPO / "pyproject.toml"))["dependency-groups"]
     testing = _les(TESTING)
-    for gruppe in ("ha-minimum", "ha-current"):
-        (pin,) = [
-            krav
-            for krav in pyproject["dependency-groups"][gruppe]
-            if krav.startswith("pytest-homeassistant-custom-component")
-        ]
-        versjon = pin.split("==")[1]
-        assert versjon in testing, (
-            f"{gruppe} er låst til plugin {versjon}, men docs/testing.md nevner den ikke"
+    for gruppe, pakke in HA_TESTPAKKER.items():
+        testpakker = [krav for krav in grupper[gruppe] if krav.startswith("pytest-homeassistant")]
+        assert len(testpakker) == 1, f"{gruppe} skal ha nøyaktig én testpakke, har {testpakker}"
+        navn, _, versjon = testpakker[0].partition("==")
+        assert navn == pakke, f"{gruppe} skal bruke {pakke}, ikke {navn}"
+        assert versjon, f"{gruppe} må låse {pakke} til en eksakt versjon"
+        assert f"`{pakke}` {versjon}" in testing, (
+            f"{gruppe} er låst til {pakke} {versjon}, men docs/testing.md nevner den ikke"
         )
+        if gruppe == "ha-current":
+            assert versjon == _ha_versjon_per_mal(recipes)["current"], (
+                "pytest-homeassistant har samme versjonsnummer som HA, men uv.lock løser en annen HA"
+            )
+
+
+def test_ha_testene_henter_hjelpere_bare_via_testpakke_modulene() -> None:
+    """En direkte import av den ene pakken virker bare i det ene HA-miljøet."""
+    direkte = {
+        sti.name
+        for sti in (REPO / "tests_ha").glob("*.py")
+        if re.search(r"^\s*(?:from|import) pytest_homeassistant", _les(sti), re.MULTILINE)
+    }
+    assert direkte == {"_testpakke.py", "_testpakke_recorder.py"}
+
+
+def test_docker_e2e_kjorer_samme_ha_som_current(recipes: dict[str, list[str]]) -> None:
+    current = _ha_versjon_per_mal(recipes)["current"]
+    for navn in ("compose.yaml", "run.py", "README.md"):
+        versjoner = re.findall(r"home-assistant/home-assistant:([\w.]+)", _les(REPO / "tests_e2e" / navn))
+        assert versjoner == [current], f"tests_e2e/{navn} bruker HA {versjoner}, men current er {current}"
 
 
 def test_hooken_kjorer_samme_oppskrift_som_justfile(recipes: dict[str, list[str]]) -> None:

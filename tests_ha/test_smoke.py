@@ -3,7 +3,7 @@
 Unit-testene under `tests/` stubber bort `homeassistant.*`, så config-flow-
 rendering, entitetsregistrering og plattform-setup blir aldri kjørt mot ekte HA
 der. Denne fila laster integrasjonen i en ekte HomeAssistant-instans via
-pytest-homeassistant-custom-component.
+HAs testpakke (se `_testpakke.py`).
 
 Kjøres av `just test-ha target=minimum` og `target=current`. sys.path og
 `enable_custom_integrations` settes i tests_ha/conftest.py.
@@ -18,7 +18,6 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import icon
 from homeassistant.loader import async_get_custom_components
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.stromkalkulator.const import (
     CONF_AVGIFTSSONE,
@@ -33,6 +32,7 @@ from custom_components.stromkalkulator.const import (
     DOMAIN,
 )
 from custom_components.stromkalkulator.dso import DSO_LIST
+from tests_ha._testpakke import MockConfigEntry
 
 POWER_SENSOR = "sensor.smoke_power"
 SPOT_SENSOR = "sensor.smoke_spot_price"

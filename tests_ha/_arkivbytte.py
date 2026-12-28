@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_test_home_assistant
 
 from custom_components.stromkalkulator.const import DOMAIN
 from custom_components.stromkalkulator.coordinator import NettleieCoordinator
 from tests_ha._norgespris_prosessomstart import EFFEKT, ENERGI, INNSTILLINGER, Klokke, _sett_pris
+from tests_ha._testpakke import MockConfigEntry, async_test_home_assistant
 
 START = datetime(2026, 6, 1, 21, tzinfo=UTC)  # 23.00 i Oslo
 MIDNATT = START + timedelta(days=1, hours=1)

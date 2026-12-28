@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -51,6 +52,9 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if panel.owned is None:
             if DOMAIN in hass.data.get(frontend.DATA_PANELS, {}):
                 raise ValueError("Paneladressen er allerede i bruk")
+            # panel.js legger inn luft for hakk og hjemindikator selv.
+            kan_melde = "handle_safe_area" in inspect.signature(panel_custom.async_register_panel).parameters
+            valg: dict[str, Any] = {"handle_safe_area": True} if kan_melde else {}
             await panel_custom.async_register_panel(
                 hass,
                 frontend_url_path=DOMAIN,
@@ -58,8 +62,12 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 sidebar_title="Strøm",
                 sidebar_icon="mdi:lightning-bolt-outline",
                 module_url=_URL,
+                **valg,
             )
             panel.owned = hass.data[frontend.DATA_PANELS][DOMAIN]
+            if not kan_melde:
+                # Frontenden i 2026.8 leser flagget, men parameteren kom først i 2026.9.
+                panel.owned.config["_panel_custom"]["handle_safe_area"] = True
         panel.entries.add(entry.entry_id)
 
     @callback

@@ -24,6 +24,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - Oppsettet stopper valg av døgn- og timetellere fra den innebygde Tibber-integrasjonen. [Slik bytter du sensor](docs/input-sensorer.md#tibber-pulse). Byttet gjelder nye målinger. Rapportert av @jaknudsen i [#86](https://github.com/fredrik-lindseth/Stromkalkulator/issues/86).
 - Når målerstanden går ned eller øker uvanlig mye, får du egne råd for hvert tilfelle og ser hvilken sensor du bør sjekke i **Historikk**. <!--kort-->
 - For Haringnett er energileddet rettet fra [1. august 2026](docs/satsendringer.md#haringnett-fra-august-2026). [Prislisten for 2027](https://www.haringnett.no/s/Nett_Tariffhefte_01_01_2027_Haringnett.pdf) dekker privatkunder til og med 25 kW. Over grensen vises fastleddet som ukjent.
+- På telefoner med hakk eller hjemindikator får **Strøm**-siden riktig luft øverst og nederst. I Home Assistant 2026.8 og nyere ble luften lagt til to ganger, og i de eldste støttede versjonene kunne toppen havne under hakket.
 
 ### Verifisert
 

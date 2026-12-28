@@ -60,6 +60,39 @@ async def test_to_anlegg_og_reload(hass, med_frontend):
     assert DOMAIN not in hass.data[frontend.DATA_PANELS]
 
 
+@pytest.mark.parametrize("har_parameter", [True, False])
+async def test_panelet_ordner_luften_rundt_hakket_selv(hass, med_frontend, monkeypatch, har_parameter):
+    """HA skal ikke legge luft utenpå panelets egen, heller ikke i 2026.8 uten parameteren."""
+    ekte = panel_custom.async_register_panel
+    mottatt = {}
+
+    async def med_parameter(hass, *, handle_safe_area=False, **kwargs):
+        mottatt["handle_safe_area"] = handle_safe_area
+        await ekte(hass, **kwargs)
+        hass.data[frontend.DATA_PANELS][DOMAIN].config["_panel_custom"]["handle_safe_area"] = handle_safe_area
+
+    async def uten_parameter(
+        hass, frontend_url_path, webcomponent_name, sidebar_title, sidebar_icon, module_url
+    ):
+        await ekte(
+            hass,
+            frontend_url_path,
+            webcomponent_name,
+            sidebar_title=sidebar_title,
+            sidebar_icon=sidebar_icon,
+            module_url=module_url,
+        )
+
+    monkeypatch.setattr(
+        panel_custom, "async_register_panel", med_parameter if har_parameter else uten_parameter
+    )
+    entry = await _last(hass, "bolig", 100)
+    svar = hass.data[frontend.DATA_PANELS][DOMAIN].to_response()
+    assert svar["config"]["_panel_custom"]["handle_safe_area"] is True
+    assert mottatt == ({"handle_safe_area": True} if har_parameter else {})
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_kildenavn_folger_sensorene_uten_aa_dele_entitets_id(hass, med_frontend):
     entry = await _last(hass, "bolig", 100)
     for felt, navn in (("energi", "AMS Total"), ("effekt", "AMS Effekt"), ("spot", "Nord Pool NO5")):

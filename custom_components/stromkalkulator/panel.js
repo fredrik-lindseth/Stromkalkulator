@@ -430,8 +430,12 @@ const css = /* css */ `
     --small: var(--ha-font-size-s, 12px);
     --compact: var(--ha-line-height-condensed, 1.2);
     --toolbar: var(--sidebar-background-color, var(--card-background-color));
-    --safe-left: var(--safe-area-inset-left, 0px);
-    --safe-right: var(--safe-area-inset-right, 0px);
+    /* Eldre HA mangler variablene, så env() er reserve. Sidemenyen tar luften
+       på sin side, og da er content-variablene null. */
+    --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    --safe-left: var(--safe-area-content-inset-left, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    --safe-right: var(--safe-area-content-inset-right, var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
     display: block;
     height: 100%;
     overflow: auto;
@@ -466,7 +470,7 @@ const css = /* css */ `
     flex-wrap: wrap;
     gap: 0 var(--s2);
     min-height: var(--header-height, 56px);
-    padding: var(--safe-area-inset-top, 0px) calc(var(--safe-right) + var(--s4)) 0 calc(var(--safe-left) + var(--s1));
+    padding: var(--safe-top) calc(var(--safe-right) + var(--s4)) 0 calc(var(--safe-left) + var(--s1));
     color: var(--sidebar-text-color, var(--primary-text-color));
     background: var(--toolbar);
     border-bottom: 1px solid var(--edge);
@@ -539,7 +543,7 @@ const css = /* css */ `
     box-sizing: content-box;
     max-width: var(--ha-content-width-wide, 1280px);
     margin: auto;
-    padding: var(--s6) calc(var(--safe-right) + var(--gutter)) calc(var(--s6) + var(--safe-area-inset-bottom, 0px)) calc(var(--safe-left) + var(--gutter));
+    padding: var(--s6) calc(var(--safe-right) + var(--gutter)) calc(var(--s6) + var(--safe-bottom)) calc(var(--safe-left) + var(--gutter));
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s4);
@@ -675,7 +679,7 @@ const css = /* css */ `
   footer { text-align: center; font-size: var(--small) }
   @container (max-width: 1150px) {
     nav { order: 2; flex-basis: 100%; --header-height: 48px }
-    header { padding-top: calc(var(--s1) + var(--safe-area-inset-top, 0px)) }
+    header { padding-top: calc(var(--s1) + var(--safe-top)) }
   }
   @container (max-width: 760px) {
     .costs { grid-row: 3 }

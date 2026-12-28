@@ -3537,12 +3537,11 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "energiledd_dag_eks_mva": 0.18998,  # 19,00 øre/kWh ren energiledd (2024)
         "energiledd_natt_eks_mva": 0.18998,  # Flat sats - ingen dag/natt-differensiering
         "url": "https://www.tinfos.no/tinfos-nett/",
-        # Tinfos publiserer ikke tariffen sin, og fri-nettleie har en åpen TODO
-        # på det (tinfos.yml: "Tinfos publiserer ikke tariffer på sine sider.
-        # Har sendt epost til post@tinfos.no", sist_oppdatert 2024-11-24). Vi vet
-        # altså ikke hvilken kW-verdi trinnene slås opp med, og regner som
-        # NVE-modellen. Beløpet er derfor uverifisert, og sensoren sier det.
-        # Trinnprisene under er fri-nettleies kr/år eks. mva delt på 12 med 25 % mva.
+        # Tinfos publiserer ikke tariffen sin. Trinnprisene under er fri-nettleies
+        # kr/år eks. mva delt på 12 med 25 % mva. De er de samme som Tinfos har
+        # rapportert til NVE for 2024 og 2025. Fra 2027 brukes NVEs data direkte.
+        # Ingen av kildene sier hvilken kW-verdi trinnene slås opp med. Vi regner
+        # som NVE-modellen, og sensoren sier at metoden er uverifisert.
         "fastledd_metode": FASTLEDD_UKJENT,
         "kapasitetstrinn": [
             (5, 329),  # 3945/12
@@ -3552,6 +3551,30 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (25, 1079),  # 12945/12
             (50, 1641),  # 19695/12
             (float("inf"), 4688),  # 56250/12
+        ],
+        "tariffversjoner": [
+            {
+                # NVEs data, rapportert av Tinfos selv. Fastledd er fastleddEks * 1,25.
+                # energileddEks er 20 øre og regnes her som inkl. 1 øre Enova: NVEs
+                # energileddInk legger bare til forbruksavgift og mva, og for 17 av
+                # 19 kontrollerte nettselskap ligger feltet nøyaktig 1 øre over
+                # prislisten. Tinfos har ikke bekreftet det.
+                "gyldig_fra": "2027-01-01",
+                "kilde": "https://nettleietariffer.dataplattform.nve.no/v1/NettleiePerOmradePrTimeHusholdningFritidEffekttariffer?ValgtDato=2027-01-01&Tariffgruppe=Husholdning&FylkeNr=40&OrganisasjonsNr=916763476",
+                "kontrollert": "2026-12-29",
+                "energiledd_dag_eks_mva": 0.19,
+                "energiledd_natt_eks_mva": 0.19,
+                "fastledd_metode": FASTLEDD_UKJENT,
+                "kapasitetstrinn": [
+                    (5, 562.50),
+                    (10, 885),
+                    (15, 1207.50),
+                    (20, 1530),
+                    (25, 1853.75),
+                    (50, 2821.25),
+                    (float("inf"), 8057.50),
+                ],
+            },
         ],
     },
     "sor_aurdal_energi": {

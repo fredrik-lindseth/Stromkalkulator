@@ -168,6 +168,19 @@ _ENIDA_FEBRUAR = (
     "https://enida.no/uploads/Tariffhefte-01.02.2027.pdf"
 )
 
+_TINFOS_METODE = (
+    "Verken tinfos.no eller fri-nettleie sier hvilken kW-verdi kapasitetstrinnet "
+    "slås opp med (døgnmaks, månedsmaks, snitt av tre). Prisene sammenlignes "
+    "likevel som kW-trinn. Fornyes ved å spørre nettselskapet, eller ved å lese "
+    "det av en ekte faktura."
+)
+
+_TINFOS_NYTTAAR = (
+    "Prisene fra 1. januar 2027 er hentet fra NVE, fordi Tinfos ikke publiserer dem. "
+    "Fri-nettleie har fortsatt satsene fra 2024. "
+    "https://github.com/kraftsystemet/fri-nettleie/issues/575"
+)
+
 
 # Kjente, aksepterte funn. Her hører to slag hjemme: avvik der vi bevisst følger
 # nettselskapets egen prisside framfor fri-nettleie, og hull i dekningen der
@@ -286,12 +299,32 @@ KJENTE_AVVIK: dict[str, tuple[Unntak, ...]] = {
             felt=FELT_FASTLEDD_METODE_UKJENT,
             signatur="fastledd-metode ikke kartlagt",
             gyldig_til=date(2027, 3, 1),
-            grunn=(
-                "Verken tinfos.no eller fri-nettleie sier hvilken kW-verdi kapasitetstrinnet "
-                "slås opp med (døgnmaks, månedsmaks, snitt av tre). Prisene sammenlignes "
-                "likevel som kW-trinn. Fornyes ved å spørre nettselskapet, eller ved å lese "
-                "det av en ekte faktura."
-            ),
+            grunn=_TINFOS_METODE,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD_METODE_UKJENT,
+            signatur="kommende fra 2027-01-01: fastledd-metode ikke kartlagt",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_TINFOS_METODE,
+        ),
+        # I januar kontrolleres også tariffen for desember.
+        Unntak(
+            felt=FELT_FASTLEDD_METODE_UKJENT,
+            signatur="på 2026-12-01: fastledd-metode ikke kartlagt",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_TINFOS_METODE,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="kommende fra 2027-01-01: trinn 1: 562 vs 329 kr/mnd",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_TINFOS_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="trinn 1: 562 vs 329 kr/mnd",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_TINFOS_NYTTAAR,
         ),
     ),
 }

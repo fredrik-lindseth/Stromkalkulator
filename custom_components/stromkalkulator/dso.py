@@ -1718,6 +1718,27 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
             (100, 2500),
             (float("inf"), 5000),
         ],
+        "tariffversjoner": [
+            {
+                "gyldig_fra": "2027-02-01",
+                "kilde": "https://enida.no/uploads/Tariffhefte-01.02.2027.pdf",
+                "kontrollert": "2026-12-29",
+                "energiledd_dag_eks_mva": 0.3192,
+                "energiledd_natt_eks_mva": 0.2310,
+                "kapasitetstrinn": [
+                    (2, 290),
+                    (5, 350),
+                    (10, 510),
+                    (15, 750),
+                    (20, 937.50),
+                    (25, 1225),
+                    (50, 1937.50),
+                    (75, 3125),
+                    (100, 4125),
+                    (float("inf"), 6250),
+                ],
+            },
+        ],
     },
     "everket": {
         "name": "Everket",

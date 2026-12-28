@@ -12,6 +12,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 ### Endret
 
 - Fra 1. januar oppdateres nettleien automatisk for flere nettselskaper. [Se hvilke priser som endres](docs/satsendringer.md#januar-2027). <!--kort-->
+- Har du Enida, oppdateres nettleien [fra 1. februar 2027](docs/satsendringer.md#februar-2027). Energileddet øker, og det samme gjør fastleddet fra 5 kW og oppover.
 - Har du lagt inn energileddet selv, beholder du satsene dine. Sjekk dem mot prislisten fra nettselskapet ditt.
 - Har du Klive, kan estimatet bli for lavt i januar. Den varslede prisøkningen er ennå ikke med i denne versjonen. <!--kort-->
 - [Klive har varslet økt nettleie fra 1. januar](https://klive.no/aktuelt/nye-nettleiepriser-fra-1-januar-2027/). Sjekk [prislisten](https://klive.no/har-strom/nettleiepriser/) når du sammenligner med fakturaen.

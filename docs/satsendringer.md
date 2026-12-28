@@ -6,6 +6,14 @@ nettselskap. CHANGELOG sier at satsene er oppdatert. Her står hvilke.
 Reglene for hvordan en sats endres, altså kildekrav, mva-kolonner og
 drift-vakten, står i [domain-rules.md](domain-rules.md#endre-satser).
 
+## Februar 2027
+
+Enida endrer prisene [fra 1. februar](https://enida.no/nye-nettleiepriser-fra-1-februar-2027). Energileddet er i øre/kWh uten mva og offentlige avgifter. Fastleddet er i kr per måned med mva.
+
+| Nettselskap og prisliste | Energiledd dag/natt, før → nå | Fastledd |
+| --- | --- | --- |
+| [Enida](https://enida.no/uploads/Tariffhefte-01.02.2027.pdf) | 27,00/21,00 → 31,92/23,10 | 290, 350, 510, 750, 937,50, 1225, 1937,50, 3125, 4125 og 6250; de to første er uendret |
+
 ## Januar 2027
 
 Fra 1. januar gjelder prisene under. Energileddet er i øre/kWh uten mva og offentlige avgifter. Fastleddet viser første kapasitetstrinn i kr per måned for bolig, med mva der den gjelder. Lenken på hvert nettselskap går til prislisten med alle trinnene.
@@ -50,6 +58,18 @@ Fra 1. januar gjelder prisene under. Energileddet er i øre/kWh uten mva og offe
 - Sør Aurdal Energi bruker sommersatsen fra april til september. For over 8 til og med 15 kW følger fastleddet tabellen på side 2 i prislisten, 1 087,50 kr i måneden. Regneeksempelet på samme side oppgir et annet beløp.
 - Føre bruker det høyere trinnet ved nøyaktig 2 og 5 kW. Uvdal Kraftforsyning og Vevig inkluderer øvre grense i hvert trinn.
 - Haringnett oppgir privatpriser til og med 25 kW. Vang Energiverk oppgir satser under 2 000 kW. Vevig viser til [tabellen for større anlegg](https://vevig.no/nettleie-og-vilkar/nettleie-nering/) over 30 kW, med priser til og med 1 000 kW. Over de dokumenterte grensene er fastleddet ukjent.
+
+### Uendrede priser fra nyttår
+
+Disse nettselskapene har publisert de samme husholdningsprisene for 2027 som ved utgangen av 2026. Bare forbruksavgiften endres.
+
+- [Breheim Nett](https://www.breheimnett.no/nettleige2027)
+- [DE Nett](https://denett.no/uploads/Nettleietariffer-fra-01.01.2027.pdf)
+- [Indre Hordaland Kraftnett](https://ihk.no/prisar/nettleige)
+- [Kystnett](https://kystnett.no/Nettleie/?Article=68)
+- Noranett for [Andøy](https://www.noranett.no/nettleiepriser/nettleiepriser-andoy-fra-1-1-2027-article4240-2415.html) og [Harstad/Narvik](https://www.noranett.no/nettleiepriser/nettleiepriser-harstad-narvik-fra-1-1-2027-article4241-2415.html)
+- [Romsdalsnett](https://www.romsdalsnettas.no/s/Tariff-01012027.pdf)
+- [Stram](https://www.stram.no/nettleiepris)
 
 ### Haringnett fra august 2026
 

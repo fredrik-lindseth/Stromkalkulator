@@ -6,6 +6,14 @@ nettselskap. CHANGELOG sier at satsene er oppdatert. Her står hvilke.
 Reglene for hvordan en sats endres, altså kildekrav, mva-kolonner og
 drift-vakten, står i [domain-rules.md](domain-rules.md#endre-satser).
 
+## Februar 2027
+
+Enida endrer prisene [fra 1. februar](https://enida.no/nye-nettleiepriser-fra-1-februar-2027). Energileddet er i øre/kWh uten mva og offentlige avgifter. Fastleddet er i kr per måned med mva.
+
+| Nettselskap og prisliste | Energiledd dag/natt, før → nå | Fastledd |
+| --- | --- | --- |
+| [Enida](https://enida.no/uploads/Tariffhefte-01.02.2027.pdf) | 27,00/21,00 → 31,92/23,10 | 290, 350, 510, 750, 937,50, 1225, 1937,50, 3125, 4125 og 6250; de to første er uendret |
+
 ## Januar 2027
 
 Fra 1. januar gjelder prisene under. Energileddet er i øre/kWh uten mva og offentlige avgifter. Fastleddet viser første kapasitetstrinn i kr per måned for bolig, med mva der den gjelder. Lenken på hvert nettselskap går til prislisten med alle trinnene.
@@ -35,6 +43,7 @@ Fra 1. januar gjelder prisene under. Energileddet er i øre/kWh uten mva og offe
 | [Tendranett](https://www.tendranett.no/filer/Privat.png) | 29,76 | 23,44 | 265,00 |
 | [Tensio TN](https://www.tensio.no/no/kunde/nettleie/nettleiepriser-for-privat) | 31,60 | 15,90 | 169,00 |
 | [Tensio TS](https://www.tensio.no/no/kunde/nettleie/nettleiepriser-for-privat) | 26,50 | 13,10 | 162,00 |
+| [Tinfos (NVE)](https://nettleietariffer.dataplattform.nve.no/v1/NettleiePerOmradePrTimeHusholdningFritidEffekttariffer?ValgtDato=2027-01-01&Tariffgruppe=Husholdning&FylkeNr=40&OrganisasjonsNr=916763476) | 19,00 | 19,00 | 562,50 |
 | [Uvdal Kraftforsyning](https://uvdalkraft.no/pdf/Tariffhefte20270101.pdf) | 24,69 | 16,69 | 358,00 |
 | [Vang Energiverk](https://vangenergi.no/uploads/Tariffbrev-Kunder-2027.pdf) | 16,00 | 16,00 | 625,00 |
 | [Vestall](https://vestall.no/nettleiepriser-fra-01-01-2027/) | 7,00 | 3,50 | 355,00 |
@@ -50,6 +59,24 @@ Fra 1. januar gjelder prisene under. Energileddet er i øre/kWh uten mva og offe
 - Sør Aurdal Energi bruker sommersatsen fra april til september. For over 8 til og med 15 kW følger fastleddet tabellen på side 2 i prislisten, 1 087,50 kr i måneden. Regneeksempelet på samme side oppgir et annet beløp.
 - Føre bruker det høyere trinnet ved nøyaktig 2 og 5 kW. Uvdal Kraftforsyning og Vevig inkluderer øvre grense i hvert trinn.
 - Haringnett oppgir privatpriser til og med 25 kW. Vang Energiverk oppgir satser under 2 000 kW. Vevig viser til [tabellen for større anlegg](https://vevig.no/nettleie-og-vilkar/nettleie-nering/) over 30 kW, med priser til og med 1 000 kW. Over de dokumenterte grensene er fastleddet ukjent.
+
+### Tinfos fra nyttår
+
+Tinfos publiserer ikke prisene sine. Tallene er derfor hentet fra [NVEs data](https://nettleietariffer.dataplattform.nve.no/v1/NettleiePerOmradePrTimeHusholdningFritidEffekttariffer?ValgtDato=2027-01-01&Tariffgruppe=Husholdning&FylkeNr=40&OrganisasjonsNr=916763476), som nettselskapene rapporterer selv og NVE ikke har kontrollert. Fastleddet er 562,50, 885, 1207,50, 1530, 1853,75, 2821,25 og 8057,50 kr per måned med mva, for trinnene opp til 5, 10, 15, 20, 25 og 50 kW, og for over 50 kW.
+
+NVE oppgir energileddet til 20 øre/kWh uten mva. Beregningen regner det som 19 øre pluss 1 øre til Enova, fordi NVEs egen pris med avgifter bare legger til forbruksavgift og mva. Tinfos har ikke bekreftet dette. Metoden for å velge trinn er fortsatt ukjent.
+
+### Uendrede priser fra nyttår
+
+Disse nettselskapene har publisert de samme husholdningsprisene for 2027 som ved utgangen av 2026. Bare forbruksavgiften endres.
+
+- [Breheim Nett](https://www.breheimnett.no/nettleige2027)
+- [DE Nett](https://denett.no/uploads/Nettleietariffer-fra-01.01.2027.pdf)
+- [Indre Hordaland Kraftnett](https://ihk.no/prisar/nettleige)
+- [Kystnett](https://kystnett.no/Nettleie/?Article=68)
+- Noranett for [Andøy](https://www.noranett.no/nettleiepriser/nettleiepriser-andoy-fra-1-1-2027-article4240-2415.html) og [Harstad/Narvik](https://www.noranett.no/nettleiepriser/nettleiepriser-harstad-narvik-fra-1-1-2027-article4241-2415.html)
+- [Romsdalsnett](https://www.romsdalsnettas.no/s/Tariff-01012027.pdf)
+- [Stram](https://www.stram.no/nettleiepris)
 
 ### Haringnett fra august 2026
 

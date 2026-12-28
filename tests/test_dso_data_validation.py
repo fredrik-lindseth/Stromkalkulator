@@ -700,6 +700,13 @@ def feil_i_tariffversjoner(
     return feil
 
 
+# Kilder utenfor nettselskapets domene, godkjent for én versjon om gangen.
+# Tinfos publiserer ikke prisene sine. NVE er myndigheten de rapporteres til.
+GODKJENT_EKSTERN_KILDE: dict[tuple[str, str], str] = {
+    ("tinfos", "2027-01-01"): "nettleietariffer.dataplattform.nve.no",
+}
+
+
 def _egen_prisside(url: str, kilde: str) -> bool:
     """Godta nettselskapets eget domene og underdomener for prisfiler."""
     domene = (urlsplit(url).hostname or "").rstrip(".").removeprefix("www.")
@@ -714,6 +721,9 @@ class TestTariffversjoner:
         dso_id, data = dso_entry
         assert feil_i_tariffversjoner(dso_id, dict(data)) == []
         for versjon in data.get("tariffversjoner", []):
+            godkjent = GODKJENT_EKSTERN_KILDE.get((dso_id, versjon["gyldig_fra"]))
+            if godkjent and urlsplit(versjon["kilde"]).hostname == godkjent:
+                continue
             assert _egen_prisside(data["url"], versjon["kilde"]), (
                 f"{dso_id}: kilden {versjon['kilde']} ligger utenfor nettselskapets domene. "
                 "Kontroller eieren før en ekstern prisliste eventuelt får et begrunnet unntak."

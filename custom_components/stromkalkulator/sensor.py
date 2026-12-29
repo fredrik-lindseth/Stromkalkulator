@@ -19,7 +19,6 @@ from .const import (
     AVGIFTSSONE_STANDARD,
     CONF_AVGIFTSSONE,
     CONF_ENERGY_SENSOR,
-    STROMSTOTTE_LEVEL,
     STROMSTOTTE_RATE,
     get_enova_avgift_ved,
     get_forbruksavgift_ved,
@@ -730,7 +729,7 @@ class StromstotteSensor(NettleieBaseSensor):
         if self.coordinator.data:
             return {
                 "spotpris": self.coordinator.data.get("spot_price"),
-                "terskel": self.coordinator.data.get("stromstotte_terskel", STROMSTOTTE_LEVEL),
+                "terskel": self.coordinator.data.get("stromstotte_terskel"),
                 "dekningsgrad": f"{int(STROMSTOTTE_RATE * 100)}%",
                 "tak_naadd": self.coordinator.data.get("stromstotte_tak_naadd", False),
                 "boligtype": self.coordinator.data.get("boligtype", "bolig"),

@@ -31,7 +31,6 @@ from custom_components.stromkalkulator.const import (
     CONF_TARIFFMODUS,
     DOMAIN,
     TARIFF_ISSUE_PREFIX,
-    compute_energiledd_inkl_mva,
     compute_energiledd_inkl_mva_ved,
 )
 from custom_components.stromkalkulator.dso import DSO_LIST, TARIFFELT
@@ -133,7 +132,9 @@ async def test_satsvarselet_sammenligner_med_dagens_versjon(hass, freezer, bkk_m
     issue = issues.async_get_issue(DOMAIN, f"{TARIFF_ISSUE_PREFIX}{entry.entry_id}")
     assert issue is not None
     assert issue.translation_placeholders["katalog_dag"] == _ore(
-        compute_energiledd_inkl_mva(bkk_med_versjon["energiledd_dag_eks_mva"], "standard")
+        compute_energiledd_inkl_mva_ved(
+            bkk_med_versjon["energiledd_dag_eks_mva"], "standard", date(2027, 2, 26)
+        )
     )
 
     freezer.move_to(ETTER)
@@ -153,11 +154,19 @@ async def test_innstillingene_viser_katalogtallet_for_dagens_dato(hass, freezer,
         return plassholdere["katalog_dag"], plassholdere["katalog_natt"]
 
     assert await katalogtall() == (
-        _ore(compute_energiledd_inkl_mva(bkk_med_versjon["energiledd_dag_eks_mva"], "standard")),
-        _ore(compute_energiledd_inkl_mva(bkk_med_versjon["energiledd_natt_eks_mva"], "standard")),
+        _ore(
+            compute_energiledd_inkl_mva_ved(
+                bkk_med_versjon["energiledd_dag_eks_mva"], "standard", date(2027, 2, 26)
+            )
+        ),
+        _ore(
+            compute_energiledd_inkl_mva_ved(
+                bkk_med_versjon["energiledd_natt_eks_mva"], "standard", date(2027, 2, 26)
+            )
+        ),
     )
     freezer.move_to(ETTER)
     assert await katalogtall() == (
-        _ore(compute_energiledd_inkl_mva(NY_DAG, "standard")),
-        _ore(compute_energiledd_inkl_mva(NY_NATT, "standard")),
+        _ore(compute_energiledd_inkl_mva_ved(NY_DAG, "standard", date(2027, 3, 1))),
+        _ore(compute_energiledd_inkl_mva_ved(NY_NATT, "standard", date(2027, 3, 1))),
     )

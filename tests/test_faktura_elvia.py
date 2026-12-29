@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 
 from custom_components.stromkalkulator.avregning import Tariff, Tariffregel
-from custom_components.stromkalkulator.const import compute_energiledd_inkl_mva
 from custom_components.stromkalkulator.dso import DSO_LIST
+from tests.satser_2026 import compute_energiledd_inkl_mva
 
 FIXTURE = Path(__file__).parent / "fixtures" / "elvia_august_2026.json"
 

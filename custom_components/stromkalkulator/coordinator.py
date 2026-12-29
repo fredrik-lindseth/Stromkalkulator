@@ -2558,7 +2558,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             spot_price_valid = False
 
         # Normaliser til inkl. mva. Resten av kjeden behandler spot_price som inkl. mva,
-        # samme enhet som STROMSTOTTE_LEVEL og NORGESPRIS_INKL_MVA. Se incident 004.
+        # samme enhet som strømstøttens terskel og Norgespris. Se incident 004.
         if self.spotpris_inkl_mva:
             spot_price = spot_price_raw
         else:

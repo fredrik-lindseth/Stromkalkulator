@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -33,15 +33,15 @@ from .const import (
     DOMAIN,
     DSO_EGENDEFINERT,
     EGENDEFINERT_ISSUE_PREFIX,
-    ENOVA_AVGIFT,
     TARIFF_ISSUE_PREFIX,
     TARIFFMODUS_CATALOG,
     TARIFFMODUS_LEGACY,
     TARIFFMODUS_MANUAL,
-    compute_energiledd_inkl_mva,
+    compute_energiledd_inkl_mva_ved,
     energiledd_avviker,
-    get_forbruksavgift,
-    get_mva_sats,
+    get_enova_avgift_ved,
+    get_forbruksavgift_ved,
+    get_mva_sats_ved,
     get_norgespris_eks_mva_ved,
     har_lagret_energiledd,
     les_tariffmodus,
@@ -210,15 +210,18 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         sone = entry.data.get(CONF_AVGIFTSSONE) or resolve_avgiftssone(
             DSO_LIST.get(entry.data.get(CONF_DSO, DEFAULT_DSO), {})
         )
-        forbruksavgift = get_forbruksavgift(sone)
-        mva_sats = get_mva_sats(sone)
+        # Satsene på en v1-entry ble lagret i 2026, med avgiftene det året.
+        lagret = date(2026, 1, 1)
+        forbruksavgift = get_forbruksavgift_ved(sone, lagret)
+        mva_sats = get_mva_sats_ved(sone, lagret)
+        enova = get_enova_avgift_ved(lagret)
 
         def inkl_to_eks(value: object) -> float | None:
             try:
                 v = float(value)  # type: ignore[arg-type]
             except (TypeError, ValueError):
                 return None
-            return v / (1 + mva_sats) - forbruksavgift - ENOVA_AVGIFT
+            return v / (1 + mva_sats) - forbruksavgift - enova
 
         for key in (CONF_ENERGILEDD_DAG, CONF_ENERGILEDD_NATT):
             raw = entry.data.get(key)
@@ -342,7 +345,7 @@ def _avled_tariffmodus(data: dict[str, object]) -> str:
         return TARIFFMODUS_CATALOG
 
     sone = data.get(CONF_AVGIFTSSONE) or resolve_avgiftssone(dso)
-    if energiledd_avviker(data, dso, str(sone)):
+    if energiledd_avviker(data, dso, str(sone), norsk_tid(dt_util.now()).date()):
         return TARIFFMODUS_LEGACY
     return TARIFFMODUS_CATALOG
 
@@ -552,6 +555,7 @@ def _check_egendefinerte_satser(hass: HomeAssistant, entry: StromkalkulatorConfi
         return
 
     sone = entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
+    idag = norsk_tid(dt_util.now()).date()
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -560,7 +564,7 @@ def _check_egendefinerte_satser(hass: HomeAssistant, entry: StromkalkulatorConfi
         severity=ir.IssueSeverity.WARNING,
         translation_key="egendefinert_energiledd",
         translation_placeholders={
-            "avgifter": _ore(get_forbruksavgift(sone) + ENOVA_AVGIFT),
+            "avgifter": _ore(get_forbruksavgift_ved(sone, idag) + get_enova_avgift_ved(idag)),
             "dag": _ore(entry.data.get(CONF_ENERGILEDD_DAG)),
             "natt": _ore(entry.data.get(CONF_ENERGILEDD_NATT)),
         },
@@ -653,7 +657,8 @@ def _check_tariffmodus(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | 
 
     # Katalogen sammenlignes slik den gjelder i dag. En tariffversjon som
     # først gjelder fra neste måned, er ikke det anlegget regner med nå.
-    tariff = tariff_ved(dso, norsk_tid(naa or dt_util.now()).date()) if dso is not None else None
+    dato = norsk_tid(naa or dt_util.now()).date()
+    tariff = tariff_ved(dso, dato) if dso is not None else None
     uavklart = (
         les_tariffmodus(entry.data) == TARIFFMODUS_LEGACY
         and tariff is not None
@@ -665,6 +670,7 @@ def _check_tariffmodus(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | 
                 "energiledd_natt_eks_mva": tariff.energiledd_natt_eks_mva,
             },
             sone,
+            dato,
         )
     )
     if not uavklart or dso is None or tariff is None:
@@ -673,7 +679,7 @@ def _check_tariffmodus(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | 
 
     def inkl(verdi: object) -> str:
         try:
-            return _ore(compute_energiledd_inkl_mva(float(verdi), sone))  # type: ignore[arg-type]
+            return _ore(compute_energiledd_inkl_mva_ved(float(verdi), sone, dato))  # type: ignore[arg-type]
         except (TypeError, ValueError):
             return "?"
 

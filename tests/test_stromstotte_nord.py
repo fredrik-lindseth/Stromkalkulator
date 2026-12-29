@@ -15,16 +15,13 @@ import asyncio
 from unittest.mock import MagicMock
 
 import pytest
-from stromkalkulator.const import (
-    STROMSTOTTE_LEVEL,
-    STROMSTOTTE_RATE,
-    get_stromstotte_terskel,
-)
+from stromkalkulator.const import STROMSTOTTE_RATE
 from stromkalkulator.sensor import StromstotteSensor
 
 from tests.conftest import _make_entry as _base_make_entry
 from tests.conftest import _make_hass as _base_make_hass
 from tests.conftest import _run_update
+from tests.satser_2026 import STROMSTOTTE_LEVEL, get_stromstotte_terskel
 
 # Terskler per sone (NOK/kWh, samme enhet som normalisert spotpris)
 TERSKEL = {

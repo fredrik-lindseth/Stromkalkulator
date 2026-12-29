@@ -14,13 +14,8 @@ derfor ikke dekket av disse testene (fixturen har heller ikke spotpris-data).
 
 import pytest
 
-from custom_components.stromkalkulator.const import (
-    ENOVA_AVGIFT,
-    FORBRUKSAVGIFT_ALMINNELIG,
-    MVA_SATS,
-    NORGESPRIS_INKL_MVA_STANDARD,
-    compute_energiledd_inkl_mva,
-)
+from custom_components.stromkalkulator.const import ENOVA_AVGIFT, FORBRUKSAVGIFT_ALMINNELIG, MVA_SATS
+from tests.satser_2026 import compute_energiledd_inkl_mva, get_norgespris_inkl_mva
 
 # BKK 2026-priser fra fakturaene (inkl. mva, eks. offentlige avgifter).
 # Disse er måneds-uavhengige for hele 2026.
@@ -505,7 +500,7 @@ def test_norgespris_kompensasjon(faktura):
 
 def test_norgespris_fastpris_matcher_const():
     """Vår Norgespris-konstant: 50 øre/kWh inkl. mva for Sør-Norge."""
-    assert NORGESPRIS_INKL_MVA_STANDARD == 0.50
+    assert get_norgespris_inkl_mva("standard") == 0.50
 
 
 # --- Nettleie total ---

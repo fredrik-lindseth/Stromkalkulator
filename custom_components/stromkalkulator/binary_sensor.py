@@ -10,7 +10,6 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.const import EntityCategory
 
-from .const import STROMSTOTTE_LEVEL
 from .entity import DEVICE_NORGESPRIS, DEVICE_STROMSTOTTE, StromkalkulatorEntity
 
 if TYPE_CHECKING:
@@ -165,7 +164,7 @@ class StromstotteAktivBinarySensor(StromkalkulatorBinarySensor):
         """Return attributes."""
         if self.coordinator.data:
             spot_price = self.coordinator.data.get("spot_price", 0)
-            terskel = self.coordinator.data.get("stromstotte_terskel", STROMSTOTTE_LEVEL)
+            terskel = self.coordinator.data["stromstotte_terskel"]
             stromstotte = self.coordinator.data.get("stromstotte", 0)
             boligtype = self.coordinator.data.get("boligtype", "bolig")
             return {

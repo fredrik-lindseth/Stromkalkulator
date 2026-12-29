@@ -322,7 +322,7 @@ def sample_spot_prices():
 
     Terskel 2026: 77 øre eks. mva * 1.25 = 96.25 øre inkl. mva = 0.9625 NOK/kWh
     """
-    from custom_components.stromkalkulator.const import STROMSTOTTE_LEVEL
+    from tests.satser_2026 import STROMSTOTTE_LEVEL
 
     return {
         "low": 0.50,

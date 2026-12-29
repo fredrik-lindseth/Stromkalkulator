@@ -58,7 +58,9 @@ class TestBasicAccumulation:
         energy_kwh = 5.0 * (60 / 3600)
 
         # Strompris: spotpris - stromstotte
-        from stromkalkulator.const import STROMSTOTTE_LEVEL, STROMSTOTTE_RATE
+        from stromkalkulator.const import STROMSTOTTE_RATE
+
+        from tests.satser_2026 import STROMSTOTTE_LEVEL
 
         stromstotte = (1.20 - STROMSTOTTE_LEVEL) * STROMSTOTTE_RATE
         strom_pris = 1.20 - stromstotte
@@ -188,7 +190,7 @@ class TestNorgespricing:
         t1 = t0 + timedelta(minutes=1)
         _run_update(coord_module, c, t1)
 
-        from stromkalkulator.const import get_norgespris_inkl_mva
+        from tests.satser_2026 import get_norgespris_inkl_mva
 
         norgespris = get_norgespris_inkl_mva("standard")
         energy_kwh = 5.0 * (60 / 3600)
@@ -207,7 +209,9 @@ class TestNorgespricing:
         t1 = t0 + timedelta(minutes=1)
         _run_update(coord_module, c, t1)
 
-        from stromkalkulator.const import STROMSTOTTE_LEVEL, STROMSTOTTE_RATE
+        from stromkalkulator.const import STROMSTOTTE_RATE
+
+        from tests.satser_2026 import STROMSTOTTE_LEVEL
 
         stromstotte = (1.20 - STROMSTOTTE_LEVEL) * STROMSTOTTE_RATE
         strom_pris = 1.20 - stromstotte

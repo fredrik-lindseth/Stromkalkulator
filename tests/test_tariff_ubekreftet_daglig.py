@@ -126,7 +126,7 @@ def test_vakten_reiser_varselet_naar_en_ubekreftet_versjon_tar_over(init_module)
     )
     # Katalogtallet i varselet er den nye versjonens, ikke grunnversjonens.
     plassholdere = kall.kwargs["translation_placeholders"]
-    forventet = init_module.compute_energiledd_inkl_mva(NY_DAG, "standard")
+    forventet = init_module.compute_energiledd_inkl_mva_ved(NY_DAG, "standard", ETTER.date())
     assert plassholdere["katalog_dag"] == init_module._ore(forventet)
     assert kall.kwargs["data"] == {"entry_id": ENTRY_ID}
 

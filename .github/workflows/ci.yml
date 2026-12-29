@@ -101,7 +101,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -140,7 +140,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -155,7 +155,7 @@ jobs:
 
       - name: Archive this part's evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: domain-evidence-part-${{ matrix.shard }}-${{ github.sha }}
           path: dist/domain-evidence-parts/${{ matrix.shard }}/
@@ -163,7 +163,7 @@ jobs:
           overwrite: true
 
       - name: Archive this part's coverage
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-part-${{ matrix.shard }}-${{ github.sha }}
           path: dist/coverage-parts/
@@ -189,7 +189,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -200,7 +200,7 @@ jobs:
           just-version: ${{ env.JUST_VERSION }}
 
       - name: Hent delbevisene fra denne kjøringen
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: domain-evidence-part-*-${{ github.sha }}
           path: dist/domain-evidence-parts
@@ -209,7 +209,7 @@ jobs:
         run: just test-evidence-merge dist/domain-evidence-parts
 
       - name: Archive domain evidence for this commit
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: domain-evidence-${{ github.sha }}
           path: dist/domain-evidence/
@@ -219,7 +219,7 @@ jobs:
       # Minstegrensen måles lokalt i CI. Ekstern publisering til Codecov
       # er valgfri og kan feile uten å blokkere en utgivelse.
       - name: Hent dekningen fra delene
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-part-*-${{ github.sha }}
           path: dist/coverage-parts
@@ -239,7 +239,7 @@ jobs:
       - name: Upload coverage to Codecov
         if: steps.dekning.outcome == 'success'
         continue-on-error: true
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: ./coverage.xml
           fail_ci_if_error: false
@@ -257,7 +257,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
@@ -332,7 +332,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
@@ -345,7 +345,7 @@ jobs:
         run: just test-ha ${{ matrix.target }} --cov=custom_components/stromkalkulator --cov-report=
 
       - name: Arkiver dekning fra ekte HA
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-part-ha-${{ matrix.target }}-${{ github.sha }}
           path: ${{ env.COVERAGE_FILE }}

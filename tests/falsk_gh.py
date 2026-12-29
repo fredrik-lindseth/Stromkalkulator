@@ -11,6 +11,7 @@ Feil sprøytes inn med `GH_FEIL`, en kommaliste:
 
     upload_etter_lagring   filen tas imot, så ryker svaret (den klassiske)
     upload_korrupt         filen tas imot, men det lagres noe annet
+    bunt_korrupt           som over, men bare for attestasjonsfilen
     publish                PATCH til draft=false feiler
     attest                 attestasjonsverifisering feiler
 
@@ -103,7 +104,7 @@ def api(argv: list[str]) -> None:
         release = finn_release_id(tilstand, biter[biter.index("releases") + 1])
         navn = sti.split("name=")[1]
         innhold = Path(inn).read_bytes() if inn else b""
-        if feil_aktiv("upload_korrupt"):
+        if feil_aktiv("upload_korrupt") or (feil_aktiv("bunt_korrupt") and navn.endswith(".intoto.jsonl")):
             innhold = b"noe helt annet"
         asset_id = str(tilstand["neste_id"])
         tilstand["neste_id"] += 1
@@ -228,6 +229,18 @@ def finn_release_id(tilstand: dict, release_id: str) -> dict:
     http_feil(404, "Not Found")
 
 
+def les_bunt(sti: Path) -> list[dict]:
+    """Som `gh`: bare .json og .jsonl leses, og ulesbart innhold er en feil."""
+    if sti.suffix not in {".json", ".jsonl"}:
+        print("Error: bundle file extension not supported, must be json or jsonl", file=sys.stderr)
+        sys.exit(1)
+    try:
+        return [json.loads(linje) for linje in sti.read_text().splitlines()]
+    except json.JSONDecodeError:
+        print("Error: failed to parse bundle", file=sys.stderr)
+        sys.exit(1)
+
+
 def attestation(argv: list[str]) -> None:
     tilstand = les()
     tilstand["kall"].append("attestation verify")
@@ -240,9 +253,10 @@ def attestation(argv: list[str]) -> None:
     flagg = {argv[i]: argv[i + 1] for i in range(len(argv)) if argv[i].startswith("--") and i + 1 < len(argv)}
     digest = hashlib.sha256(fil.read_bytes()).hexdigest()
 
-    treff = [
-        a for a in tilstand["attestasjoner"] if a["digest"] == digest and a["repo"] == flagg.get("--repo")
-    ]
+    kandidater = tilstand["attestasjoner"]
+    if "--bundle" in flagg:
+        kandidater = les_bunt(Path(flagg["--bundle"]))
+    treff = [a for a in kandidater if a["digest"] == digest and a["repo"] == flagg.get("--repo")]
     if not treff:
         print(f"Error: no attestations found for {digest}", file=sys.stderr)
         sys.exit(1)

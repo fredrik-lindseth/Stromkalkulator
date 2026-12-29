@@ -45,6 +45,12 @@ Last ned `stromkalkulator.zip` fra [utgivelsen på GitHub](https://github.com/fr
 gh attestation verify stromkalkulator.zip --repo fredrik-lindseth/Stromkalkulator
 ```
 
+Kommandoen krever at du er logget inn på GitHub. Ligger `stromkalkulator.zip.intoto.jsonl` ved utgivelsen, kan du laste den ned også og kontrollere uten innlogging. Filen er den samme attestasjonen.
+
+```bash
+gh attestation verify stromkalkulator.zip --bundle stromkalkulator.zip.intoto.jsonl --repo fredrik-lindseth/Stromkalkulator
+```
+
 Fra klonen kan du bygge ZIP-filen på nytt. Bruk taggen du lastet ned, og oppgi stien til den nedlastede filen. De to summene skal være like. Dette gjelder utgivelser etter v1.16.0. Scriptet krever Python 3.12 eller nyere. Mangler `shasum` på Linux, bruk `sha256sum`.
 
 ```bash

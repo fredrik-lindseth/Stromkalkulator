@@ -195,6 +195,36 @@ def kjor(repo: Path, *argv: str) -> int:
     return release_publish.main(["--repo-root", str(repo), *argv])
 
 
+def lag_bunt(
+    sti: Path,
+    digest: str,
+    sha: str,
+    *,
+    workflow: str | None = None,
+    reponavn: str = REPONAVN,
+    kjoring: str = "1",
+) -> Path:
+    """Attestasjonen som fil, i formen falsk_gh.py leser."""
+    sti.write_text(
+        json.dumps(
+            {
+                "digest": digest,
+                "sha": sha,
+                "repo": reponavn,
+                "workflow": workflow or f"{REPONAVN}/{release_publish.SIGNER_WORKFLOW}",
+                "kjoring": kjoring,
+            }
+        )
+        + "\n"
+    )
+    return sti
+
+
+def standard_bunt(repo: Path, sha: str) -> Path:
+    digest = bygg(repo, sha, repo.parent / "bunt-grunnlag.zip")
+    return lag_bunt(repo.parent / "standard-attestation.json", digest, sha)
+
+
 def publiser(repo: Path, sha: str, *ekstra: str) -> int:
     directory = repo.parent / "evidence"
     report = {
@@ -231,7 +261,8 @@ def publiser(repo: Path, sha: str, *ekstra: str) -> int:
         ],
     }
     write_reports(directory, report)
-    return kjor(repo, "publish", "--sha", sha, "--repo", REPONAVN, "--evidence-dir", str(directory), *ekstra)
+    faste = ("--evidence-dir", str(directory), "--bunt", str(standard_bunt(repo, sha)))
+    return kjor(repo, "publish", "--sha", sha, "--repo", REPONAVN, *faste, *ekstra)
 
 
 def bygg(repo: Path, sha: str, mal: Path) -> str:
@@ -371,7 +402,7 @@ def test_gjenopptak_etter_avbrutt_opplasting_bytter_ikke_riktig_asset(
     assert ferdig is not None
     assert ferdig["draft"] is False
     assert next(a for a in ferdig["assets"] if a["name"] == "stromkalkulator.zip")["id"] == asset["id"]
-    assert len(ferdig["assets"]) == 2
+    assert len(ferdig["assets"]) == 3
     assert len(github.kall("uploads.github.com")) == opplastinger_for, "lastet opp på nytt unødig"
     assert hashlib.sha256(github.asset_innhold()).hexdigest() == attestert
 
@@ -716,6 +747,165 @@ def test_handskrevet_draft_gjenbrukes_fortsatt(
 
 
 # --------------------------------------------------------------------------
+# Attestasjonen som fil
+# --------------------------------------------------------------------------
+
+
+def _bunt_asset(github: FalskGitHub) -> dict:
+    release = github.release()
+    assert release is not None
+    (asset,) = [a for a in release["assets"] if a["name"] == release_publish.BUNT_NAVN]
+    return asset
+
+
+def test_attestasjonsfilen_leses_tilbake_for_publisering(
+    repo: Path, sha: str, github: FalskGitHub, attestert: str, tmp_path: Path
+) -> None:
+    bunt = lag_bunt(tmp_path / "attestation.json", attestert, sha)
+    assert publiser(repo, sha, "--bunt", str(bunt)) == release_publish.EXIT_OK
+
+    asset = _bunt_asset(github)
+    assert bytes.fromhex(github.les()["assets"][asset["id"]]) == bunt.read_bytes()
+    kall = github.les()["kall"]
+    lastet_opp = next(i for i, k in enumerate(kall) if k.endswith(f"name={release_publish.BUNT_NAVN}"))
+    lest = next(i for i, k in enumerate(kall) if k.endswith(f"/releases/assets/{asset['id']}"))
+    publisert = next(i for i, k in enumerate(kall) if k.startswith("PATCH "))
+    assert lastet_opp < lest < publisert
+
+
+@pytest.mark.parametrize("feil", ["zip", "commit", "workflow", "repo", "ikke json"])
+@pytest.mark.parametrize("ekstra", [(), ("--dry-run",)])
+def test_bunt_som_ikke_gjelder_zipen_stopper_for_noe_skrives(
+    repo: Path,
+    sha: str,
+    github: FalskGitHub,
+    attestert: str,
+    tmp_path: Path,
+    feil: str,
+    ekstra: tuple[str, ...],
+) -> None:
+    """GitHub har en gyldig attestasjon. Det er filen som er feil, og den går ut til brukerne."""
+    bunt = tmp_path / "attestation.json"
+    if feil == "ikke json":
+        bunt.write_text("<html>\n")
+    else:
+        lag_bunt(
+            bunt,
+            "f" * 64 if feil == "zip" else attestert,
+            "0" * 40 if feil == "commit" else sha,
+            workflow=f"{REPONAVN}/.github/workflows/noe-annet.yml" if feil == "workflow" else None,
+            reponavn="noen/andre" if feil == "repo" else REPONAVN,
+        )
+    assert publiser(repo, sha, "--bunt", str(bunt), *ekstra) == release_publish.EXIT_STOPP
+    assert github.releaser == []
+    assert github.tagg() is None
+
+
+def test_uten_bunt_blir_ingenting_publisert(
+    repo: Path, sha: str, github: FalskGitHub, attestert: str, tmp_path: Path
+) -> None:
+    assert publiser(repo, sha, "--bunt", str(tmp_path / "finnes-ikke.json")) == release_publish.EXIT_STOPP
+    assert kjor(repo, "publish", "--sha", sha, "--repo", REPONAVN) == release_publish.EXIT_STOPP
+    assert github.releaser == []
+    assert github.tagg() is None
+
+
+def test_gjenopptak_beholder_gyldig_bunt_fra_forrige_forsok(
+    repo: Path, sha: str, github: FalskGitHub, attestert: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """En ny kjøring attesterer på nytt. Filen på draften er en annen, men like gyldig."""
+    forste = lag_bunt(tmp_path / "forste.json", attestert, sha, kjoring="1")
+    andre = lag_bunt(tmp_path / "andre.json", attestert, sha, kjoring="2")
+    monkeypatch.setenv("GH_FEIL", "publish")
+    assert publiser(repo, sha, "--bunt", str(forste)) == release_publish.EXIT_FEIL
+    asset = _bunt_asset(github)
+
+    monkeypatch.delenv("GH_FEIL")
+    assert publiser(repo, sha, "--bunt", str(andre)) == release_publish.EXIT_OK
+    assert _bunt_asset(github)["id"] == asset["id"]
+    assert bytes.fromhex(github.les()["assets"][asset["id"]]) == forste.read_bytes()
+
+
+def test_ugyldig_bunt_pa_draften_byttes_ikke_automatisk(
+    repo: Path, sha: str, github: FalskGitHub, attestert: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GH_FEIL", "publish")
+    publiser(repo, sha)
+    tilstand = github.les()
+    asset = _bunt_asset(github)
+    tilstand["assets"][asset["id"]] = b"noe annet".hex()
+    github.skriv(tilstand)
+
+    monkeypatch.delenv("GH_FEIL")
+    assert publiser(repo, sha) == release_publish.EXIT_STOPP
+    assert github.release()["draft"] is True
+    assert bytes.fromhex(github.les()["assets"][asset["id"]]) == b"noe annet"
+
+
+def test_bunt_som_endres_under_opplasting_stopper(
+    repo: Path, sha: str, github: FalskGitHub, attestert: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GH_FEIL", "bunt_korrupt")
+    assert publiser(repo, sha) == release_publish.EXIT_STOPP
+    assert github.release()["draft"] is True
+
+
+@pytest.mark.parametrize("feil", ["mangler", "ugyldig"])
+def test_verify_feller_publisert_release_uten_gyldig_bunt(
+    repo: Path, github: FalskGitHub, tmp_path: Path, feil: str
+) -> None:
+    """En låst release kan ikke rettes, så main går ikke rød. `verify` sier fra."""
+    (repo / "scripts").mkdir()
+    (repo / "scripts" / "release_publish.py").write_text("BUNT_NAVN = 'x'\n")
+    _git(repo, "add", "scripts")
+    _git(repo, "commit", "-qm", "flyten legger ved bunten")
+    sha = _git(repo, "rev-parse", "HEAD")
+    github.attester(bygg(repo, sha, tmp_path / "attest.zip"), sha)
+    assert publiser(repo, sha) == release_publish.EXIT_OK
+    assert kjor(repo, "verify", "--sha", sha, "--repo", REPONAVN) == release_publish.EXIT_OK
+
+    tilstand = github.les()
+    asset = _bunt_asset(github)
+    if feil == "mangler":
+        release = tilstand["releaser"][0]
+        release["assets"] = [a for a in release["assets"] if a["id"] != asset["id"]]
+    else:
+        tilstand["assets"][asset["id"]] = b"noe annet".hex()
+    github.skriv(tilstand)
+    assert kjor(repo, "plan", "--sha", sha, "--repo", REPONAVN) == release_publish.EXIT_OK
+    assert kjor(repo, "verify", "--sha", sha, "--repo", REPONAVN) == release_publish.EXIT_STOPP
+
+
+def test_verify_krever_ikke_bunt_av_eldre_releaser(
+    repo: Path, sha: str, github: FalskGitHub, attestert: str
+) -> None:
+    publiser(repo, sha)
+    tilstand = github.les()
+    release = tilstand["releaser"][0]
+    release["assets"] = [a for a in release["assets"] if a["name"] != release_publish.BUNT_NAVN]
+    github.skriv(tilstand)
+    assert kjor(repo, "verify", "--sha", sha, "--repo", REPONAVN) == release_publish.EXIT_OK
+
+
+def test_workflowen_gir_bunten_fra_attesteringen_videre() -> None:
+    steg = yaml.safe_load((REPO / ".github" / "workflows" / "release.yml").read_text())["jobs"]["release"][
+        "steps"
+    ]
+    attester = next(s for s in steg if "attest-build-provenance@" in s.get("uses", ""))
+    publiseringen = next(s for s in steg if s.get("name") == "Verifiser og publiser")
+    assert publiseringen["env"]["BUNT"] == f"${{{{ steps.{attester['id']}.outputs.bundle-path }}}}"
+    assert '--bunt "$BUNT"' in publiseringen["run"]
+
+
+def test_hacs_velger_zipen_og_ikke_attestasjonsfilen() -> None:
+    """HACS laster ned filen med nøyaktig dette navnet, uansett hva annet som ligger der."""
+    hacs = json.loads((REPO / "hacs.json").read_text())
+    assert hacs["filename"] == release_publish.ASSET_NAVN
+    assert hacs["filename"] != release_publish.BUNT_NAVN
+    assert not release_publish.BUNT_NAVN.endswith(".zip")
+
+
+# --------------------------------------------------------------------------
 # Workflow og justfile
 # --------------------------------------------------------------------------
 
@@ -802,6 +992,20 @@ def test_releaseporten_stopper_alt_annet_enn_success(job: str, result: str) -> N
     assert completed.returncode == (0 if result == "success" else 1), completed.stderr
     assert f"{job}: {result}" in completed.stdout
     assert ("::error::Release stoppet:" in completed.stdout) is (result != "success")
+
+
+def test_portsjekken_som_regelsettet_krever_kommer_pa_hver_pr() -> None:
+    """Regelsettet for main på GitHub krever en sjekk som heter akkurat dette.
+
+    Bytter jobben navn, eller filtreres workflowen bort på en PR, blir sjekken
+    aldri rapportert, og da kan ingen PR merges. Endre regelsettet først.
+    """
+    ci = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())
+    assert [jobb for jobb, felt in ci["jobs"].items() if felt.get("name") == "Releaseport"] == [
+        "release-gate"
+    ]
+    # PyYAML leser den nakne nøkkelen `on` som True.
+    assert ci[True]["pull_request"] == {"branches": ["main"]}, "ingen path-filtre eller andre begrensninger"
 
 
 def test_release_jobben_har_en_ref_vakt() -> None:

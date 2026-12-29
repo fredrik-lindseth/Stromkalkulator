@@ -67,6 +67,7 @@ TEST_RECIPES = {
     "test-evidence-merge",
     "test-coverage-merge",
     "check",
+    "check-ha-typer",
     "test-ha",
     "test-e2e",
 }
@@ -391,6 +392,15 @@ def test_ha_testene_henter_hjelpere_bare_via_testpakke_modulene() -> None:
         if re.search(r"^\s*(?:from|import) pytest_homeassistant", _les(sti), re.MULTILINE)
     }
     assert direkte == {"_testpakke.py", "_testpakke_recorder.py"}
+
+
+def test_typesjekken_bruker_samme_ha_som_current(recipes: dict[str, list[str]]) -> None:
+    """Uten HA i miljøet blir alt derfra Any, og sjekken går grønt uten å se noe."""
+    kropp = " ".join(recipes["check-ha-typer"])
+    assert "--group ha-current" in kropp
+    assert "mypy --strict" in kropp
+    assert "--ignore-missing-imports" not in kropp
+    assert "just check-ha-typer" in _les(CI)
 
 
 def test_docker_e2e_kjorer_samme_ha_som_current(recipes: dict[str, list[str]]) -> None:

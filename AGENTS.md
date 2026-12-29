@@ -42,6 +42,7 @@ Rører du noe Home Assistant faktisk kaller, altså setup, config-flow, entitete
 ```bash
 just test-ha target=minimum
 just test-ha target=current
+just check-ha-typer
 ```
 
 `minimum` er versjonen `hacs.json` lover brukerne, og `current` er nyeste versjon som er prøvd. Begge må være grønne. Feiler `minimum`, skal kompatibiliteten rettes eller minimum heves med en begrunnet beslutning i CHANGELOG og `hacs.json`. Ikke hev det stille.

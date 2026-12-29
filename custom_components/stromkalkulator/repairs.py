@@ -28,7 +28,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
 from homeassistant.components.repairs import ConfirmRepairFlow, RepairsFlow
 from homeassistant.helpers import issue_registry as ir
 
@@ -46,7 +45,11 @@ from .const import (
 )
 
 if TYPE_CHECKING:
+    # Se samme import i config_flow.py.
+    import probatio as vol
     from homeassistant.core import HomeAssistant
+else:
+    import voluptuous as vol
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 

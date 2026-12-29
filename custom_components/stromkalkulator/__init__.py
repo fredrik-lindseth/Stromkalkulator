@@ -485,7 +485,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
     _check_egendefinert_fastledd(hass, entry)
     _check_tariffmodus(hass, entry)
     issue_id = f"tibber_periodeteller_{entry.entry_id}"
-    if periodeteller:
+    if sensor and periodeteller:
         ir.async_create_issue(
             hass,
             DOMAIN,

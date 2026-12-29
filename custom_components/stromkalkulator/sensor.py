@@ -52,11 +52,6 @@ if TYPE_CHECKING:
 # plattformer (ubegrenset parallellitet, coordinateren styrer henting).
 PARALLEL_UPDATES = 0
 
-# SensorDeviceClass.ENUM som modulkonstant. getattr med streng-fallback gjør
-# importen robust der SensorDeviceClass er en redusert stub uten ENUM-medlemmet;
-# i Home Assistant er ENUM uansett StrEnum-verdien "enum".
-_ENUM_DEVICE_CLASS = getattr(SensorDeviceClass, "ENUM", "enum")
-
 # Periodene TOTAL-sensorer akkumulerer over, som (coordinator-nøkkel, format).
 # Nøkkelen peker på merkelappen coordinatoren nullstiller sammen med verdien.
 PERIODE_MAANED = ("current_month", "%Y-%m")
@@ -76,7 +71,8 @@ def _periodestart(merkelapp: Any, format_: str) -> datetime | None:
         parsed = datetime.strptime(merkelapp, format_)
     except ValueError:
         return None
-    return cast("datetime", dt_util.start_of_local_day(parsed))
+    start: datetime = dt_util.start_of_local_day(parsed)
+    return start
 
 
 def _mva_merknad(data: dict[str, Any] | None, felt: str = "spotpris_mva_endret") -> dict[str, Any]:
@@ -1160,12 +1156,12 @@ def _oppramsing(ledd: list[str]) -> str:
 class TariffSensor(NettleieBaseSensor):
     """Sensor for current tariff period (dag/natt) - for use with utility_meter."""
 
-    _attr_device_class: SensorDeviceClass = _ENUM_DEVICE_CLASS
-    _attr_options: ClassVar[list[str]] = ["dag", "natt"]
+    _attr_device_class = SensorDeviceClass.ENUM
 
     def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "tariff", "tariff")
+        self._attr_options = ["dag", "natt"]
 
     @property
     def native_value(self) -> str | None:

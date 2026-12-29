@@ -11,7 +11,7 @@ Kjør `just test-fast` ved vanlige endringer. Rører du beregninger eller satser
 | `just test-ha target=minimum` | Ekte HA, minimum fra `hacs.json` | 3.13 | 2025.1.0 |
 | `just test-ha target=current` | Ekte HA, nyeste prøvde versjon | 3.14 | 2026.12.4 |
 
-HA-målene gjelder endringer i setup, config-flow, entiteter, migrering og repairs. Docker-E2E kjører samme HA-versjon som current.
+HA-målene gjelder endringer i setup, config-flow, entiteter, migrering og repairs. Kjør da også `just check-ha-typer`, som sjekker typene strengt mot samme HA-versjon som current. Docker-E2E kjører samme HA-versjon som current.
 
 `just test-fast` er `just test-unit-fast` og `just check`. `just test` er hele `just test-unit` og de samme kvalitetssjekkene. Hurtigtesten utelater bare hele månedsavspillinger merket `full_replay`. Ved feilsøking kan du avgrense, for eksempel med `just test-unit -k energiledd`. Pre-push kjører hurtigtesten med `just test-push`, i en ren utsjekk av det du pusher, så filer du ikke har committet, blir ikke med.
 

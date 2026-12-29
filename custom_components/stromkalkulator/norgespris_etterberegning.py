@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from math import isfinite
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .avregning import (
     AVREGNINGSINTERVALL,
@@ -390,7 +390,7 @@ class Avtalegrunnlag:
         self._rettelser = rettelser
         return True
 
-    def bekreft_arkiv(self, rader: list) -> None:
+    def bekreft_arkiv(self, rader: list[Any]) -> None:
         """Ta vare på observasjoner som kom mens arkivbyttet ventet på disk."""
         self._arkiverte = len(rader)
         self._rettelser = {nr for nr, rad in enumerate(rader) if self._timer[nr] != rad}

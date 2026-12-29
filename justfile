@@ -100,6 +100,12 @@ check:
     UV_PROJECT_ENVIRONMENT=.venv-kvalitet uv run --frozen --python 3.13 --group kvalitet mypy custom_components/stromkalkulator/ --ignore-missing-imports
     UV_PROJECT_ENVIRONMENT=.venv-kvalitet uv run --frozen --python 3.13 --group kvalitet vulture custom_components/stromkalkulator vulture_whitelist.py --min-confidence 80 --exclude "*test*"
 
+# `just check` kjører uten Home Assistant og ser alt derfra som Any, så et feil
+# kall mot HA går grønt der.
+# Streng typesjekk mot ekte Home Assistant, samme versjon som test-ha current.
+check-ha-typer:
+    UV_PROJECT_ENVIRONMENT=.venv-ha-typer uv run --frozen --managed-python --python 3.14 --group ha-current --group kvalitet mypy --strict --python-version 3.14 custom_components/stromkalkulator/
+
 # Sikkerhetssjekk av workflowene og Dependabot-oppsettet. Feller funn på middels
 # og høy; unntakene står med begrunnelse i .github/zizmor.yml. Offline, så en ny
 # sårbarhetsmelding hos andre ikke stopper en release uten at noe er endret her.

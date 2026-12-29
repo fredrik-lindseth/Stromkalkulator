@@ -7,6 +7,7 @@ from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.stromkalkulator.const import DOMAIN
+from custom_components.stromkalkulator.varselanlegg import varselanlegg
 from tests_ha._testpakke import MockConfigEntry
 
 STOTTET = "config_entry_id" in signature(ir.async_create_issue).parameters
@@ -63,3 +64,8 @@ async def test_fjernet_anlegg_fjerner_varselet(hass, anlegg):
     await hass.config_entries.async_remove(anlegg.entry_id)
     await hass.async_block_till_done()
     assert _varsel(hass, anlegg) is None
+
+
+async def test_ukjent_anlegg_stopper_ikke_varselet(hass):
+    """HA kaster når anlegget er ukjent, og da ville hele oppdateringen stoppet."""
+    assert varselanlegg(hass, MockConfigEntry(domain=DOMAIN)) == {}

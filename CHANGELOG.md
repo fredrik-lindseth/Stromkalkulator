@@ -28,6 +28,11 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ## [1.22.0]
 
+### Dette må du gjøre selv
+
+- Hadde du Norgespris i 2026? Den slås av i Strømkalkulator 1. januar. Vil du ha den i 2027, bestiller du på nytt på Elhub Min side fra 5. januar og registrerer avtalen under **Configure**. [Slik gjør du det](docs/beregninger.md#norgespris-fra-2027).
+- Bestiller du 5.–20. januar, velger du **Gjelder fra 1. januar**. Fram til du har registrert avtalen, regner Strømkalkulator med strømstøtte hvis du har rett på den. Etterpå regnes januar om.
+
 ### Lagt til
 
 - Fra 1. januar 2027 bruker Strømkalkulator 45 øre/kWh for Norgespris og 79 øre/kWh som terskel for strømstøtte. Begge beløpene er før mva. <!--kort-->

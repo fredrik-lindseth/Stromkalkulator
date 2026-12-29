@@ -1,12 +1,17 @@
 # Sikkerhet og verifisering
 
+## Kort fortalt
+
+- Strømkalkulator leser sensorene du velger, og regner lokalt. Den bruker ikke nettet, installerer ingen Python-pakker og styrer ingen enheter.
+- Home Assistant har ingen sandkasse. Alle egendefinerte integrasjoner får full tilgang, så du må stole på den som har laget dem.
+- Du kan [sjekke koden](#sjekk-selv) og [kontrollere ZIP-filen](#verifiser-en-utgivelse) selv.
+- Har du funnet en sårbarhet, [meld den privat](https://github.com/fredrik-lindseth/Stromkalkulator/security/advisories/new).
+
 ## Hva du stoler på når du installerer
 
-Home Assistant kjører egendefinerte integrasjoner uten sandkasse. Koden her har samme tilgang som Home Assistant selv, både til hjemmet ditt og til dataene dine. [Dokumentasjonen for Marketplace](https://www.home-assistant.io/integrations/marketplace/) sier at Home Assistant-prosjektet ikke tester, reviderer eller støtter det som ligger der, og at du installerer på egen risiko.
+Home Assistant-prosjektet [tester eller støtter ikke](https://www.home-assistant.io/integrations/marketplace/) det som ligger i Marketplace. Du må stole på vedlikeholderen, som er én person, og på GitHub-kontoen bak repoet. Attestasjonen viser hvilken commit ZIP-filen er bygget fra, ikke at koden er trygg. Commits på `main` etter v1.21.0 er signert, eldre er i hovedsak usignert.
 
-Strømkalkulator leser sensorene du velger, og regner lokalt. Integrasjonen gjør ingen nettverkskall, installerer ingen Python-pakker og kaller ingen tjenester i Home Assistant, så den styrer ikke andre enheter. Målinger og beregninger lagres i Home Assistants egen lagringsmappe. Strøm-panelet laster ingenting fra andre nettsteder og henter data med én lesende kommando, som krever administrator eller lesetilgang til alle entiteter. Diagnostikkfilen bygges fra en liste over tillatte felt. Den inneholder forbrukstall og nettselskap, så les den før du deler den.
-
-Du må uansett stole på vedlikeholderen og GitHub-kontoen bak repoet. Det er én vedlikeholder, og en push til `main` med nytt versjonsnummer blir en utgivelse når de automatiske testene er grønne. Attestasjonen viser hvilken commit ZIP-filen er bygget fra, ikke at innholdet i commiten er trygt. Commits på `main` etter v1.21.0 er signert. Eldre historikk er i hovedsak usignert.
+Målinger og beregninger lagres i Home Assistant. Strøm-panelet laster ingenting fra andre nettsteder, og krever administrator eller lesetilgang til alle entiteter. Diagnostikkfilen inneholder forbrukstall og nettselskap, så les den før du deler den.
 
 ### Sjekk selv
 

@@ -1,12 +1,14 @@
 # Vedlikehold av satser
 
-For deg som vedlikeholder Strømkalkulator. Vil du melde en ny eller feil nettleiepris, står det i [bidragsveiledningen](contributing.md#nettleiepriser).
+For deg som vedlikeholder Strømkalkulator. Vil du bare melde en feil nettleiepris, [gjør du det i fri-nettleie](contributing.md#nettleiepriser).
+
+En ny pris føres inn i `DSO_LIST` i [`dso.py`](../custom_components/stromkalkulator/dso.py) med kilde og dato, som [tariffversjon](#tariff-som-gjelder-fra-en-dato) når den gjelder fra en bestemt dag. Som regel lager [den ukentlige jobben](#sats-pr-fra-den-ukentlige-jobben) en PR, og du kontrollerer tallene mot prislisten.
 
 ## Oppdatere priser
 
-Oppdater `DSO_LIST` i [`dso.py`](../custom_components/stromkalkulator/dso.py). Bruk nettselskapets egen prisliste, eller [fri-nettleie](https://github.com/kraftsystemet/fri-nettleie) hvis satsene kan dokumenteres der. Oppgi URL og virkningsdato ved hvert tariffelt. Mangler fastleddet kilde, lar du oppføringen stå med `supported: False` og tomme trinn. [Krav til tariffkilder.](domain-rules.md#endre-satser)
+Bruk nettselskapets egen prisliste, eller [fri-nettleie](https://github.com/kraftsystemet/fri-nettleie) hvis satsene kan dokumenteres der. Oppgi URL og virkningsdato ved hvert tariffelt. Mangler fastleddet kilde, lar du oppføringen stå med `supported: False` og tomme trinn. [Krav til tariffkilder.](domain-rules.md#endre-satser)
 
-Energiledd oppgis i NOK/kWh uten mva og avgifter. Kapasitetstrinn oppgis i kr/mnd inkl. eventuell mva og gjengis fra prislisten. Bruk samme sats i begge energiledd-feltene ved flat tariff.
+Energiledd oppgis i NOK/kWh uten mva og avgifter. Kapasitetstrinn oppgis i kr/mnd inkl. eventuell mva, slik de står i prislisten. Ved flat tariff har begge energiledd-feltene samme sats.
 
 ```python
 "ditt_nettselskap": {
@@ -28,11 +30,7 @@ Energiledd oppgis i NOK/kWh uten mva og avgifter. Kapasitetstrinn oppgis i kr/mn
 
 ### Tariff som gjelder fra en dato
 
-Toppnivået er nettselskapets grunntariff. En tariff som gjelder fra en bestemt dato, kan legges til i den valgfrie listen `tariffversjoner`, med nye versjoner nederst og eldre linjer urørt. En versjon er en hel tariff med de samme tariffeltene som toppnivået, pluss `gyldig_fra` (lokal dato, fra og med), `kilde` (https-adressen til nettselskapets egen prisliste) og `kontrollert` (datoen du kontrollerte satsene mot kilden). Versjoner fra den ukentlige satsjobben har i tillegg `forslag_fra`, jobbens referanse `fri-nettleie:<slug>@<sha>`, som viser hvor tallene kom fra. Felt du utelater, får standardverdien og arves ikke fra versjonen før. Navn, prisområde, URL og avgiftssone dateres ikke. Testene stiller de samme kravene til innholdet i hver versjon som til toppnivået.
-
-Energileddet og dag/natt-regelen (tidsvinduet `dag_start_time` til `dag_slutt_time`, helgeregelen og ekstra helligdager) slås opp på timens lokale dato, så en versjon gjelder fra midnatt den datoen. Fastleddet (trinnene, fastleddmetoden og dataene til den) følger versjonen for fakturamåneden. En versjon fra den 1. gjelder hele måneden. Starter den midt i måneden, deles månedens fastledd etter antall dager med hver versjon. En måned som alt er lukket, regnes ikke om når katalogen endres.
-
-`kontrollert` kan ikke være fram i tid. `kilde` må være en https-adresse og kan ikke peke på fri-nettleie, som er en avskrift av prislistene og ikke kan bekrefte seg selv. Id-ene i `fastledd_sikringstrinn` er lagret hos brukerne, så en id skal bety samme rad i alle versjoner og kan ikke forsvinne fra en senere versjon som fakturerer etter sikring.
+Toppnivået er grunntariffen. Senere tariffer legges nederst i den valgfrie listen `tariffversjoner`, og eldre linjer røres ikke. En versjon er en hel tariff: felt du utelater, får standardverdien og arves ikke fra versjonen før. Navn, prisområde, URL og avgiftssone står bare på toppnivået.
 
 ```python
     "tariffversjoner": [
@@ -47,19 +45,30 @@ Energileddet og dag/natt-regelen (tidsvinduet `dag_start_time` til `dag_slutt_ti
     ],
 ```
 
+| Felt | Krav |
+| --- | --- |
+| `gyldig_fra` | Lokal dato, fra og med |
+| `kilde` | https-adressen til nettselskapets egen prisliste. Fri-nettleie godtas ikke, siden den er en avskrift og ikke kan bekrefte seg selv. |
+| `kontrollert` | Datoen du kontrollerte satsene mot kilden. Kan ikke være fram i tid. |
+| `forslag_fra` | Settes av den ukentlige jobben som `fri-nettleie:<slug>@<sha>` og viser hvor tallene kom fra |
+
+Energileddet og dag/natt-regelen gjelder fra midnatt den datoen. Fastleddet følger fakturamåneden: en versjon fra den 1. gjelder hele måneden, og starter den midt i måneden, deles fastleddet etter antall dager. En lukket måned regnes ikke om når katalogen endres.
+
+Id-ene i `fastledd_sikringstrinn` er lagret hos brukerne. En id må bety samme rad i alle versjoner og kan ikke forsvinne fra en senere versjon som fakturerer etter sikring.
+
 ## Sesongpriser
 
-Bruk `energiledd_perioder` med `fra` og `til` som `MM-DD` (inklusive) og satsene `dag_eks_mva` og `natt_eks_mva`. Periodene skal følge prislisten og dekke året uten hull og overlapp, også 29. februar. Testene sjekker det for toppnivået og for hver versjon. En periode fra `11-01` til `04-30` krysser nyttår.
+Bruk `energiledd_perioder` med `fra` og `til` som `MM-DD` (inklusive) og satsene `dag_eks_mva` og `natt_eks_mva`. Periodene skal dekke året uten hull og overlapp, også 29. februar. En periode kan krysse nyttår, som `11-01` til `04-30`. Testene sjekker hver versjon.
 
 ## Drift-vakten mot fri-nettleie
 
-Kjør denne før du endrer satser. CI kjører også sjekken ukentlig.
+Kjør denne før du endrer satser. CI kjører den også hver uke.
 
 ```bash
 uv run --with pyyaml python scripts/sjekk_mot_fri_nettleie.py --bare-avvik
 ```
 
-Har du klonet fri-nettleie, kan du legge til `--mappe fri-nettleie/tariffer` for å sjekke filene uten nettverk. I CI leser vakten og satsforslagene fra samme klone, så de bruker samme versjon av tariffene.
+Har du klonet fri-nettleie, kan du legge til `--mappe fri-nettleie/tariffer` og sjekke uten nettverk.
 
 | Exit | Utfall |
 | --- | --- |
@@ -67,68 +76,70 @@ Har du klonet fri-nettleie, kan du legge til `--mappe fri-nettleie/tariffer` for
 | 1 | Pris, fastleddmetode eller dagvindu avviker, også i en kommende tariff. |
 | 2 | Minst én kontroll er ufullstendig, for eksempel ved manglende tariff eller nettverksfeil. Eventuelle avvik listes også. |
 
-Vakten sammenligner også kommende tariffer, altså perioder fri-nettleie har lagt inn med en dato fram i tid, og hver tariffversjon i dso.py fra og med forrige måned. En kommende tariff som mangler i dso.py, gir avvik med en gang. Før den inn som tariffversjon fra datoen når prislisten er kontrollert.
+En kommende tariff i fri-nettleie som mangler i dso.py, gir avvik med en gang. Kontroller prislisten og før den inn som tariffversjon. Vakten ser på versjonene i dso.py fra og med forrige måned.
 
-For Area Nett sammenlignes boligpriser i 2026 med områdefilene og fastleddet for hytter med `area-alle.yml`. Fra 1. januar 2027 gjelder `area-alle.yml` for alle områdene. Januarkontrollen trenger fortsatt områdefilene for å sjekke desemberfakturaen.
+For Area Nett brukes områdefilene for boligpriser i 2026 og `area-alle.yml` for hyttenes fastledd. Fra 1. januar 2027 gjelder `area-alle.yml` for alt, men januarkontrollen trenger fortsatt områdefilene for å sjekke desemberfakturaen.
 
 ### Kjente avvik har utløpsdato
 
-`KJENTE_AVVIK` krever felt, signatur, begrunnelse og utløpsdato. Et avvik som endrer seg, meldes på nytt. Sjekk om datasettets filnavn har endret seg før du unntar manglende treff med `FELT_MATCH`. Fjern utløpte unntak når grunnlaget er avklart.
+`KJENTE_AVVIK` krever felt, signatur, begrunnelse og utløpsdato. Et unntak demper både sak og PR, og et avvik som endrer seg, meldes på nytt. Mangler vakten et treff, sjekker du om filen i fri-nettleie har fått nytt navn før du bruker `FELT_MATCH`. Fjern utløpte unntak når grunnlaget er avklart.
 
 ### Når vakten er rød
 
-CI samler gjentatte funn i saken merket `pris-drift`. En fullstendig kjøring der ingenting står igjen til saken, lukker den: alle funn er verifisert, eller hvert avvik har en åpen sats-PR.
+Funn samles i saken merket `pris-drift`. Saken lukkes av en fullstendig kjøring der alle funn er verifisert eller har en åpen sats-PR. Det en PR ikke kan uttrykke, blir stående i saken med grunnen: ufullstendige kontroller, metodebytte, utløpte unntak, endret antall kapasitetstrinn og forslag skriveren avviser.
 
 ### Sats-PR fra den ukentlige jobben
 
-Avvik som kan uttrykkes som nye tall i dso.py, blir en pull request per nettselskap og gyldighetsdato, på grenen `satser/<dso_id>/<gyldig_fra>` med etiketten `satser`. `scripts/satsforslag.py` lager forslagene, `scripts/dso_skriver.py` fører dem inn i dso.py, og `scripts/sats_pr.py` legger endringen på grenen og åpner PR-en. Jobbens commit rører bare dso.py.
-
-En ny tariff legges inn som tariffversjon med `forslag_fra` satt til `fri-nettleie:<slug>@<sha>`, tom `kilde` og uten `kontrollert`. Valideringen krever `kontrollert` og en https-adresse til nettselskapets egen prisliste i `kilde` på hver versjon, så PR-en er rød til satsene er kontrollert. Retter jobben tall i en versjon som alt er kontrollert, fjerner skriveren `kontrollert`, fordi datoen gjaldt de gamle tallene, og PR-en er rød på samme måte. `forslag_fra` settes da til commiten rettingen kom fra, og `kilde` står urørt. En retting i toppnivået har ingen kontrolldato og dermed ingen port, og åpnes derfor som utkast.
+Jobben lager en PR per nettselskap og gyldighetsdato, på grenen `satser/<dso_id>/<gyldig_fra>` med etiketten `satser`. Den endrer bare dso.py. PR-en er rød til du har ført inn `kilde` og `kontrollert`. Retter jobben tall i en versjon som alt er kontrollert, fjernes `kontrollert`, og PR-en blir rød igjen. En retting i toppnivået har ingen slik port og åpnes derfor som utkast.
 
 Kontrollen gjøres i PR-grenen:
 
-1. Les nettselskapets prisliste, som PR-en lenker til, og sammenlign hvert tall i tabellen. Har prislisten en månedskolonne med mva, er det den som gjelder, også når den runder annerledes enn forslaget.
+1. Sammenlign hvert tall i tabellen med nettselskapets prisliste, som PR-en lenker til. Har prislisten en månedskolonne med mva, er det den som gjelder, også når den runder annerledes enn forslaget.
 2. Sjekk gyldighetsdatoen, dagvinduet og helgeregelen. Står `helligdager_ekstra` som videreført, må dagene bekreftes for den nye perioden eller fjernes.
-3. Før inn https-adressen til nettselskapets egen prisliste i `kilde`, og sett `kontrollert` til datoen du kontrollerte. En adresse til fri-nettleie godtas ikke som kilde. La `forslag_fra` stå, så det går an å se hvilken commit i fri-nettleie tallene kom fra. Ved en retting i toppnivået retter du kommentarene ved de endrede tallene og markerer PR-en klar for review.
-4. Godta aldri kapasitetstrinn uten kilde ([incident 006](incidents/006-kapasitetstrinn-uten-kilde.md)). Et forslag som endrer antall trinn, avvises av skriveren og går til saken.
+3. Før inn `kilde` og `kontrollert`, og la `forslag_fra` stå. Ved en retting i toppnivået retter du kommentarene ved tallene og markerer PR-en klar for review.
+4. Godta aldri kapasitetstrinn uten kilde ([incident 006](incidents/006-kapasitetstrinn-uten-kilde.md)).
 
-En merget sats-PR publiserer ingenting av seg selv. Releaseflyten slipper bare når manifestversjonen heves ([publisering](release-notes.md#publisering)), så satsen når brukerne med neste release.
+Satsen når brukerne med neste release. En merget sats-PR [publiserer ingenting selv](release-notes.md#publisering).
 
-Ved neste kjøring sammenlignes grenen med det jobben ville skrevet. Commits du har lagt i grenen, blir med når main flytter seg, så lenge tallene i forslaget er de samme, og det samme gjør kryssene i sjekklisten. PR-teksten skrives bare på nytt når den er endret. Endrer tallene seg, lages grenen på nytt fra main, og kryssene tas bort. Det som sto i grenen, tas vare på i grenen `satser-forrige/<dso_id>/<gyldig_fra>`, og en kommentar på PR-en sier hvordan det hentes tilbake med `git fetch` og `git cherry-pick`. De grenene ryddes for hånd. En PR uten forslag lukkes, men ikke når grenen er endret for hånd. En PR som lukkes uten merge, åpnes ikke igjen for de samme tallene. Avviket går da til saken, og er det villet, er et unntak i `KJENTE_AVVIK` veien videre. Unntak demper både sak og PR. En sats-PR som har stått åpen i 21 dager, får etiketten `pris-drift-eskalert` og en kommentar, og fra da ender den ukentlige jobben rød og nevner PR-en hver uke til den er merget eller lukket.
+Dette skjer med en PR som blir liggende:
 
-Saken merket `pris-drift` får det en PR ikke kan uttrykke, med grunnen: ufullstendige kontroller, metodebytte, utløpte unntak, endret antall kapasitetstrinn og forslag skriveren avviser.
+- Dine commits og kryss i sjekklisten beholdes så lenge tallene i forslaget er de samme.
+- Endrer tallene seg, lages grenen på nytt fra main. Det som sto der, ligger i `satser-forrige/<dso_id>/<gyldig_fra>`, og en kommentar på PR-en viser hvordan du henter det tilbake. De grenene ryddes for hånd.
+- Faller forslaget bort, lukkes PR-en, men ikke hvis du har endret grenen.
+- Lukker du PR-en uten merge, åpnes den ikke igjen for de samme tallene, og avviket går til saken. Er avviket villet, legger du det i `KJENTE_AVVIK`.
+- Etter 21 dager får PR-en etiketten `pris-drift-eskalert`, og den ukentlige jobben ender rød til PR-en er merget eller lukket.
 
-Start workflowen for hånd med `torrkjoring` for å se planen, PR-teksten og diffen i kjøringens sammendrag uten at noe pushes, opprettes eller lukkes. Lokalt, mot en klone av fri-nettleie:
+Start workflowen for hånd med `torrkjoring` for å se planen, PR-teksten og diffen uten at noe endres på GitHub. Lokalt, mot en klone av fri-nettleie:
 
 ```bash
 uv run --with pyyaml python scripts/satsforslag.py --mappe <klone>/tariffer --sha <sha> --json-ut forslag.json
 uv run --with pyyaml python scripts/sats_pr.py --dry-run --forslag forslag.json
 ```
 
-I workflowen er jobben delt i to steg. Forberedelsen (`--forbered`) leser fri-nettleie, skriver dso.py og lager PR-tekstene uten noe token, og nekter å kjøre med et token i miljøet. Publiseringen (`--publiser`) har tokenet, leser bare planen og tilstanden på GitHub, og kjører verken skriveren eller satsforslag.
+`scripts/satsforslag.py` lager forslagene, `scripts/dso_skriver.py` fører dem inn, og `scripts/sats_pr.py` åpner PR-ene. I workflowen leser `--forbered` fri-nettleie og skriver dso.py uten token, og nekter å kjøre hvis det finnes et i miljøet. `--publiser` har tokenet, men leser bare den ferdige planen og tilstanden på GitHub.
 
 ### Appen til sats-PR-ene
 
-En PR som lages med workflowens `GITHUB_TOKEN`, starter ikke CI. Jobben bruker derfor en GitHub App med et kortlevd installasjonstoken, hentet i workflowen og trukket tilbake når jobben er ferdig. Uten appen står PR-delen stille med en melding i loggen, og saksflyten går som før. En app er en egen aktør, så regelsett kan stenge den ute fra main og tagger uten å ramme eieren. Et personlig token ville handlet med eierens rettigheter.
+En PR laget med workflowens `GITHUB_TOKEN` starter ikke CI. Jobben bruker derfor en GitHub App med et kortlevd token, som trekkes tilbake når jobben er ferdig. En app kan dessuten stenges ute fra main og tagger med regelsett, mens et personlig token ville hatt eierens rettigheter. Uten appen lages ingen PR-er, men saken oppdateres som før.
 
 1. Opprett appen under Settings, Developer settings, GitHub Apps, New GitHub App. Gi den et navn og repoets adresse som Homepage URL, og slå av Webhook (Active).
-2. Under Repository permissions settes Contents til Read and write og Pull requests til Read and write. Metadata med Read følger med av seg selv. Ingen andre, heller ikke Workflows, så appen kan ikke endre workflowene, og ingen Organization eller Account permissions.
+2. Under Repository permissions settes Contents til Read and write og Pull requests til Read and write. Metadata med Read følger med av seg selv. Gi ingen andre, verken Workflows, Organization eller Account permissions.
 3. Under Where can this GitHub App be installed velges Only on this account. Opprett appen.
 4. Noter Client ID på appens side, og lag en privatnøkkel under Private keys (Generate a private key). Nøkkelfilen lastes ned én gang.
 5. Installer appen under Install App, og velg Only select repositories med bare dette repoet.
 6. Lagre to repository secrets under repoets Settings, Secrets and variables, Actions: `SATS_PR_APP_CLIENT_ID` med Client ID og `SATS_PR_APP_PRIVATE_KEY` med hele innholdet i nøkkelfilen. Slett nøkkelfilen lokalt etterpå.
 7. Lag et regelsett for main under repoets Settings, Rules, Rulesets, New branch ruleset: Target branches er Include default branch, Enforcement status er Active, og reglene er Restrict updates, Restrict deletions og Block force pushes. Bypass list er Repository admin, så eieren slipper gjennom og appen ikke gjør det.
-8. Lag et regelsett for tagger under New tag ruleset: Target tags er Include all tags, og reglene er Restrict updates og Restrict deletions. Bypass list er Repository admin. Restrict creations kan ikke brukes på et repo eid av en personlig konto, fordi release-workflowen lager taggen som GitHub Actions, og GitHub tillater bare den aktøren i unntakslisten for repoer i en organisasjon. Appen kan derfor opprette en ny tagg, men ikke flytte eller slette en som finnes.
+8. Lag et regelsett for tagger under New tag ruleset: Target tags er Include all tags, og reglene er Restrict updates og Restrict deletions. Bypass list er Repository admin. Restrict creations kan ikke brukes her, fordi release-workflowen lager taggen som GitHub Actions, og den aktøren kan bare unntas i repoer eid av en organisasjon. Appen kan derfor opprette en ny tagg, men ikke flytte eller slette en som finnes.
 9. Kjør workflowen for hånd fra main med `torrkjoring` og les planen i sammendraget før første ekte kjøring.
 
-Innstillingen «Allow GitHub Actions to create and approve pull requests» trengs ikke, fordi PR-ene ikke lages med `GITHUB_TOKEN`. PR-ene får appen som forfatter.
+Innstillingen «Allow GitHub Actions to create and approve pull requests» trengs ikke.
 
 Dette er fortsatt risiko etter oppsettet:
 
-- Appen kan pushe, force-pushe og slette alle grener som ikke er dekket av et regelsett, ikke bare grenene under `satser/`, og den kan opprette, endre og lukke alle pull requests i repoet. Jobben gjør bare det første for sine egne grener, men tokenet kan mer enn jobben.
-- Privatnøkkelen ligger som secret. Den som kan endre workflowene eller kjøre en workflow med secrets, kan hente den ut og lage tokens selv, med appens rettigheter, til nøkkelen er slettet under appens Private keys.
-- Tokenet lever i jobben til den er ferdig. Kode som kjører i publiseringssteget, kan bruke det. Det steget kjører bare repoets eget script fra main med runnerens python3, gh og git. Actions er pinnet på commit-SHA, men en feil i dem eller i runneren rammer også dette.
-- En PR fra appen får CI som andre PR-er, og en sats-PR som eieren merger, går til main som vanlig. Kontrollen av tallene er fortsatt eierens.
+- Appen kan pushe, force-pushe og slette alle grener uten regelsett, og opprette, endre og lukke alle pull requests i repoet. Jobben holder seg til sine egne, men tokenet kan mer enn jobben.
+- Den som kan endre workflowene eller kjøre en workflow med secrets, kan hente ut privatnøkkelen og lage tokens til nøkkelen slettes under appens Private keys.
+- Kode i publiseringssteget kan bruke tokenet mens jobben kjører. Steget kjører bare repoets eget script fra main med runnerens python3, gh og git. Actions er pinnet på commit-SHA, men en feil i dem eller i runneren rammer også dette.
+- En sats-PR som merges, går til main som andre PR-er. Eieren må fortsatt kontrollere tallene.
 
 ## Fusjon av nettselskaper
 

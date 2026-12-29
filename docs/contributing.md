@@ -2,7 +2,7 @@
 
 ## Nettleiepriser
 
-Nettleieprisene samles i [fri-nettleie](https://github.com/kraftsystemet/fri-nettleie), som flere prosjekter bruker. Er en pris feil eller mangler, [meld fra der](https://github.com/kraftsystemet/fri-nettleie/issues) eller send en PR, med lenke til prislisten fra nettselskapet. Strømkalkulator sjekker fri-nettleie hver uke.
+Nettleieprisene samles i [fri-nettleie](https://github.com/kraftsystemet/fri-nettleie), som flere prosjekter bruker og Strømkalkulator sjekker hver uke. Er en pris feil eller mangler, [meld fra der](https://github.com/kraftsystemet/fri-nettleie/issues) eller send en PR, med lenke til prislisten fra nettselskapet.
 
 Er prisen riktig i fri-nettleie, men feil i Strømkalkulator, [meld fra her](https://github.com/fredrik-lindseth/Stromkalkulator/issues).
 

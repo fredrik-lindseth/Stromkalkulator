@@ -18,7 +18,7 @@
 
 **What does one kWh cost right now, including grid charges and taxes?**
 
-A spot price sensor such as Nord Pool supplies the market price. Strømkalkulator uses your local grid tariff to show the cost per kWh including grid charges, taxes and any applicable electricity subsidy or Norgespris adjustment. The fixed monthly charge is shown separately. Personal supply contracts, markups and subscription fees are outside these calculations. For exported energy, the spot value excludes grid feed-in tariffs and supplier buyback terms.
+Strømkalkulator takes the spot price from a source such as Nord Pool and adds your grid company’s charges, taxes and any electricity subsidy or Norgespris adjustment. The fixed monthly charge is shown separately. Markups and subscription fees from your electricity supplier are not included. [What the calculations cover (Norwegian).](docs/contributing.md#hvilke-bidrag-passer-her)
 
 After setup, open **Strøm** in the Home Assistant sidebar. See your estimated monthly grid charges, which hours determine your capacity charge and how the figures compare with your grid invoice.
 
@@ -41,28 +41,26 @@ For manual installation, copy `custom_components/stromkalkulator` to `/config/cu
 
 ## Setup
 
-1. Go to **Settings > Devices & Services > Add Integration > Strømkalkulator**. Select your grid company and property type. For the electricity subsidy, select **Off** under **Norgespris**. For Norgespris, choose when your agreement started. [See the Norgespris options (Norwegian).](docs/beregninger.md#norgespris-fra-2027)
+1. Go to **Settings > Devices & Services > Add Integration > Strømkalkulator**. Select your grid company and property type. If you have Norgespris, choose when your agreement started. Otherwise leave **Norgespris** set to **Off**. [See the Norgespris options (Norwegian).](docs/beregninger.md#norgespris-fra-2027)
 2. Select a **power meter** (W) from your electricity meter and a **spot price sensor** (NOK/kWh), such as **Current price** from [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Add an **energy meter** (kWh) for a better invoice comparison. [How to choose sensors (Norwegian).](docs/input-sensorer.md)
-3. Open **Strøm** in the sidebar. If you have several properties, select one at the top of the page.
+3. Open **Strøm** in the sidebar. Switch between properties at the top of the page.
 
 [See all settings (Norwegian).](docs/innstillinger.md) [See what the integration can access and how to check it yourself (Norwegian).](SECURITY.md)
 
-With **Tibber Pulse**, choose **Last meter consumption** as the energy meter. **Accumulated consumption** resets at midnight. If the meter reading is unavailable, leave the field blank to estimate usage from power. If you see “The energy meter reading dropped” or the older “A jump in the energy meter was discarded”, check your selection under **Settings > Devices & Services > Strømkalkulator > Configure**. [Tibber Pulse troubleshooting (Norwegian).](docs/input-sensorer.md#tibber-pulse)
+With **Tibber Pulse**, choose **Last meter consumption** as the energy meter, not **Accumulated consumption**, which resets at midnight. [More about Tibber Pulse and meter jump warnings (Norwegian).](docs/input-sensorer.md#tibber-pulse)
 
 With the built-in Nord Pool integration, leave **Spot price sensor delivers prices incl. VAT** off. [Check VAT settings for other price sources (Norwegian).](docs/input-sensorer.md#spotpris-og-mva)
 
 ## Using the integration
 
-Select **Vis prisledd** under **Pris nå med nettleie** to see the electricity price, variable grid charge, electricity tax and Enova levy per kWh.
+**Vis prisledd** under **Pris nå med nettleie** splits the price per kWh into electricity, variable grid charge, electricity tax and Enova levy. **Vis poster** under **I dag** (today) and **Hittil i måneden** (month to date) does the same for the amounts in NOK. There the electricity subsidy is deducted from the energy price, while the invoice deducts it from the grid charges.
 
-Select **Vis poster** under **I dag** (today) or **Hittil i måneden** (month to date) for an itemised total. Any electricity subsidy is deducted from the energy price here. On the invoice it appears as a credit against grid charges.
-
-Expand a section to see the corresponding tab. The panel is in Norwegian.
+Each tab in the panel answers a question:
 
 <details>
 <summary>Nettleie · What would the next capacity tier cost?</summary>
 
-See which hours determine your capacity charge and how much more the next tier would cost. The margin applies to the monthly calculation. It does not tell you how much power you can switch on right now.
+See which hours determine your capacity charge and how much more the next tier would cost. The margin applies to the monthly calculation, not to how much power you can switch on right now.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/nettleie-dark.png">
@@ -74,7 +72,7 @@ See which hours determine your capacity charge and how much more the next tier w
 <details>
 <summary>Fakturakontroll · Does your grid invoice match?</summary>
 
-After the first month ends, [check your grid invoice line by line](docs/fakturaer/verifiser-din-faktura.md) (Norwegian guide). Start with the kWh total. Amounts remain provisional until the readings cover the full month.
+After the first month ends, [check your grid invoice line by line](docs/fakturaer/verifiser-din-faktura.md) (Norwegian guide). Start with the kWh total. Amounts are provisional until the readings cover the full month.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/faktura-dark.png">
@@ -98,7 +96,7 @@ The overview shows your estimated electricity subsidy or how much you saved or p
 <details>
 <summary>Datakvalitet · Do the readings and prices cover the full month?</summary>
 
-Check which sensors supply consumption and prices. Partially measured hours count as hours with data. After each hour, the panel shows how much consumption lacks full spot price coverage. Gaps affecting at most 0.5% of monthly consumption and at most 5 kWh appear in Datakvalitet and alongside affected amounts. A missing current spot price still triggers a warning.
+See which sensors supply consumption and prices, how many hours have data, and how much consumption lacks a price. [How gaps are handled (Norwegian).](docs/input-sensorer.md#når-en-input-dør)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/datakvalitet-dark.png">
@@ -110,14 +108,14 @@ Check which sensors supply consumption and prices. Partially measured hours coun
 <details>
 <summary>When are amounts provisional or unknown?</summary>
 
-- Starting mid-month or missing data can prevent the panel from showing a monthly estimate.
-- If spot prices are missing, the panel shows a provisional Norgespris adjustment or “Ukjent” (unknown) when there is no basis for a calculation.
-- Switching to Norgespris mid-month hides the adjustment for that month. If you [enter the agreement later](docs/beregninger.md), the integration recalculates costs for the current and previous months when hourly records are available.
-- If the hourly archive is missing after a restore, affected amounts appear as “Ukjent” (unknown). Check **Settings > Repairs** and the [restore instructions (Norwegian)](docs/development.md#sikkerhetskopi-og-gjenoppretting-av-ett-anlegg).
+- The monthly estimate can be hidden if you start mid-month or data is missing.
+- Without spot prices, the panel shows a provisional partial Norgespris adjustment, or “Ukjent” (unknown) when there is nothing to calculate from.
+- Switching to Norgespris mid-month hides the adjustment for that month. If you [enter the agreement later](docs/beregninger.md#norgespris-fra-2027) (Norwegian), the current and previous months are recalculated when hourly records exist.
+- If the hourly archive is missing after a restore, affected amounts become “Ukjent”. Check **Settings > Repairs** and the [restore instructions (Norwegian)](docs/development.md#sikkerhetskopi-og-gjenoppretting-av-ett-anlegg).
 
 </details>
 
-Strømkalkulator is designed for households with their own electricity meter. The panel includes figures from disabled sensors and requires read access to all Home Assistant entities. Users with restricted access see an access message without any site data. The panel uses Norwegian Bokmål, Norwegian kroner and local time in Norway.
+Strømkalkulator is designed for households with their own electricity meter. The panel is in Norwegian and requires read access to all Home Assistant entities, because it also shows figures from disabled sensors.
 
 ## Prefer your own dashboard?
 

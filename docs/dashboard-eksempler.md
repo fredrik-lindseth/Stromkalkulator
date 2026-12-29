@@ -2,15 +2,13 @@
 
 [Sensoroversikt](sensorer.md) · [Energy Dashboard](sensorer.md#energy-dashboard)
 
-Legg til et manuelt kort på dashbordet og lim inn YAML-en. Bytt entitets-ID-ene
-med ID-ene fra ditt eget oppsett. Kortene bruker bare innebygde funksjoner.
+Legg til et manuelt kort på dashbordet, lim inn YAML-en og bytt entitets-ID-ene med dine egne. Kortene bruker bare innebygde funksjoner.
 
 ## Strøm i hverdagen
 
-Aktiver **Strømpris per kWh (etter støtte)** under **Strømstøtte**. De andre
-sensorene er på som standard. Prisen nå inkluderer energiledd og tar hensyn til
-valgt ordning. Dagens kostnad inkluderer også en andel av fastleddet.
-Leverandørens påslag og abonnement kommer i tillegg.
+Aktiver **Strømpris per kWh (etter støtte)** under **Strømstøtte** først. De andre
+sensorene er på som standard. Prisen nå er med energiledd, og dagens kostnad har
+også med en andel av fastleddet. Leverandørens påslag og abonnement kommer i tillegg.
 
 ```yaml
 type: vertical-stack
@@ -54,11 +52,10 @@ cards:
       {% endif %}
 ```
 
-Sammenligningen bruker ordningen som gjaldt da du brukte strømmen.
-Har du byttet i løpet av måneden, sammenlignes hver periode med den andre
-ordningen. [Nettleieanslaget](beregninger.md#månedlige-kostnadssensorer)
-er mest usikkert tidlig i måneden. Norgespris-kompensasjon vises separat
-på fakturaen og inngår ikke i de to nettleiebeløpene.
+Har du byttet ordning i løpet av måneden, sammenlignes hver periode med den andre
+ordningen. [Nettleieanslaget](beregninger.md#månedlige-kostnadssensorer) er mest
+usikkert tidlig i måneden. Norgespris-kompensasjonen er ikke med i de to
+nettleiebeløpene.
 
 ## Pris nå
 
@@ -70,19 +67,18 @@ entity: sensor.nettleie_bkk_electricity_price_per_kwh
 name: Pris nå
 ```
 
-Med Norgespris under forbrukstaket viser kortet Norgespris pluss gjeldende
-energiledd. Med 50 øre/kWh i Norgespris og 46,13 øre/kWh i energiledd blir det
-96,13 øre/kWh, vist som 0,96 NOK/kWh med to desimaler.
+Kortet viser kraftprisen pluss energiledd. Med Norgespris på 50 øre/kWh og
+energiledd på 46,13 øre/kWh blir det 96,13 øre/kWh, vist som 0,96 NOK/kWh.
 
-Med spotpris viser samme sensor spotpris pluss energiledd før strømstøtte.
-Vil du ha strømstøtten trukket fra, aktiver og velg **Strømpris per kWh (etter støtte)**.
-Begge sensorene utelater kapasitetsleddet og eventuelle påslag fra strømleverandøren.
+Har du spotpris, er strømstøtten ikke trukket fra. Vil du ha den med, aktiverer og
+velger du **Strømpris per kWh (etter støtte)**. Fastledd og påslag fra
+strømleverandøren er ikke med i noen av dem.
 
 ## Hva består nettleien av?
 
-Aktiver **Månedlig nettleie** under **Månedlig forbruk**. Kortet viser
-bokførte beløp i kroner, med den delen av fastleddet som har påløpt.
-Bruk [fakturarapporten](fakturaer/verifiser-din-faktura.md) for avsluttede måneder.
+Aktiver **Månedlig nettleie** under **Månedlig forbruk**. Kortet viser kroner
+hittil i måneden, også for fastleddet. For avsluttede måneder bruker du
+[fakturarapporten](fakturaer/verifiser-din-faktura.md).
 
 ```yaml
 type: markdown
@@ -109,8 +105,8 @@ content: |
 
 ## Topp-3 effektdager
 
-For nettselskap som bruker snittet av tre døgnmaks, kan du se hvilke timer
-som bestemmer trinnet. Før tre dager er målt, vises bare tilgjengelige topper.
+Viser hvilke timer som bestemmer trinnet hos nettselskap som bruker snittet av
+tre døgnmaks.
 
 ```yaml
 type: markdown
@@ -135,7 +131,9 @@ content: |
 
 ## Kapasitetsvarsel og opphør
 
-Lim inn YAML-en i én automasjon. **Kapasitetsvarsel** bruker terskelen i **Configure** (standard 2,0 kW).
+Automasjonen varsler når marginen til neste trinn er under terskelen i **Configure**
+(standard 2,0 kW), og bytter ut varselet når det er over. Bruk ulik `notification_id`
+for hvert anlegg.
 
 ```yaml
 alias: Kapasitetsvarsel
@@ -191,12 +189,10 @@ actions:
 mode: queued
 ```
 
-Varselet viser marginen da det slo inn. Marginen gjelder trinngrensen for
-måneden og sier ingenting om hvor mye effekt du kan slå på nå.
-Ved [tariffbytte midt i måneden](begrensninger.md#ny-tariff-midt-i-måneden)
-kan forskjellen på fakturaen avvike fra forskjellen i dagens prisliste.
-
-Varselet oppdateres ved `on` → `off`. Bruk ulik `notification_id` for hvert anlegg. I nyere editorer kan du også velge triggeren under **Triggered by**. [Juli-notene](https://www.home-assistant.io/blog/2026/07/01/release-20267/) · [Oktober-notene](https://www.home-assistant.io/blog/2026/10/07/release-202610/)
+Marginen er den som gjaldt da varselet slo inn. Den gjelder månedens trinngrense og
+sier ingenting om hvor mye effekt du kan slå på nå. Ved
+[tariffbytte midt i måneden](begrensninger.md#ny-tariff-midt-i-måneden) kan
+forskjellen på fakturaen bli en annen.
 
 ## Margin som gauge
 
@@ -213,12 +209,12 @@ severity:
   green: 2
 ```
 
-Tilpass fargegrensene til oppsettet ditt. Ved høyeste trinn kan marginen være 0 selv om det ikke finnes et dyrere trinn. [Om målerkortet.](https://www.home-assistant.io/blog/2026/04/01/release-20264/#gauge-card-redesign)
+På høyeste trinn kan marginen være 0 selv om det ikke finnes et dyrere trinn.
 
 ## Måleproblemer på dashboardet
 
-Vis dette kortet mens **Måledata-problem** er på. Trykk på entiteten for å
-se attributtet `problemer`; reparasjoner finnes også under Innstillinger.
+Kortet vises bare mens **Måledata-problem** er på. Trykk på entiteten for å se
+hva som er galt i attributtet `problemer`.
 
 ```yaml
 type: conditional
@@ -232,5 +228,3 @@ card:
     - entity: binary_sensor.nettleie_bkk_measurement_data_problem
     - entity: binary_sensor.nettleie_bkk_capacity_warning
 ```
-
-[Om synlighetsvilkår i korteditoren.](https://www.home-assistant.io/blog/2026/10/07/release-202610/#show-a-card-only-when-it-matters)

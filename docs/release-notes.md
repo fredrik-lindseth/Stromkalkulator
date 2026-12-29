@@ -2,16 +2,16 @@
 
 ## En sluppet seksjon er historikk
 
-Kjør `gh release list` før du skriver. Er øverste CHANGELOG-seksjon publisert, opprett `## [Ikke sluppet]`. Hent siste brukertekst med `gh release view <tagg> --json body -q .body` for å se formatet. Manifestversjonen alene avgjør ikke hvor en ny endring hører hjemme.
+Kjør `gh release list` før du skriver. Er øverste CHANGELOG-seksjon publisert, oppretter du `## [Ikke sluppet]`. Versjonen i manifestet er ikke nok til å avgjøre det. Formatet ser du med `gh release view <tagg> --json body -q .body`.
 
 ## Skriv for Marketplace i Home Assistant
 
-`CHANGELOG.md` er kilden til både full endringslogg og Marketplace-noten. Bruk vanlig språk og ett punkt per konkret endring. Ta med det brukeren merker, og krediter feilrapporter med `@brukernavn` og sak. Legg tekniske detaljer i full logg eller lenk til dokumentasjonen.
+`CHANGELOG.md` er kilden til både full endringslogg og Marketplace-noten. Skriv det brukeren merker, på vanlig språk og med ett punkt per endring. Krediter feilrapporter med `@brukernavn` og sak.
 
-- Merk brukerrettede punkter med `<!--kort-->` på slutten. En ny seksjon må ha minst ett merket punkt, og høyst åtte. De merkede punktene er det brukeren leser i oppdateringsvarselet i Home Assistant, så hvert av dem er én eller to setninger på høyst 200 tegn om hva som blir annerledes. Detaljer, grenseverdier og attributtnavn står i et eget, umerket punkt.
-- Bruk `### Dette må du gjøre selv` når oppgraderingen krever en handling. Punktene her blir med først i Marketplace uten merke. Utelat overskriften hvis ingen handling kreves.
+- Merk brukerrettede punkter med `<!--kort-->` på slutten. De vises i oppdateringsvarselet i Home Assistant. En ny seksjon har ett til åtte slike punkter, hvert på én eller to setninger og høyst 200 tegn om hva som blir annerledes. Detaljer, grenseverdier og attributtnavn står i et eget, umerket punkt.
+- Bruk `### Dette må du gjøre selv` bare når oppgraderingen krever en handling. Punktene her kommer først i Marketplace og trenger ikke merke.
 - Bruk kategoriene **Fikset**, **Lagt til**, **Endret**, **Verifisert** og **Dokumentert** etter behov. Skriv avsnitt og punkter på én linje.
-- Legg relative lenker til filer som finnes. Generatoren binder dem til releasetaggen. En lenke som bare har et anker, peker på endringsloggen for taggen.
+- Bruk relative lenker til filer som finnes. Generatoren binder dem til releasetaggen.
 
 Les teksten slik brukeren får den før publisering.
 
@@ -20,7 +20,7 @@ python3 scripts/release_notes.py "Ikke sluppet" --kort
 python3 scripts/release_notes.py X.Y.Z
 ```
 
-Uten `--kort` vises hele seksjonen. Marketplace får de merkede punktene, oppgraderingshandlinger og lenke til full logg. Manglende eller tom seksjon, ugyldig relativ lenke eller tom handlingskategori stopper genereringen.
+Med `--kort` ser du Marketplace-noten, uten ser du hele seksjonen. Tomme seksjoner og ugyldige lenker stopper genereringen.
 
 ## Publisering
 
@@ -31,15 +31,15 @@ Uten `--kort` vises hele seksjonen. Marketplace får de merkede punktene, oppgra
 
 ### Releaseporten
 
-Full unit-suite, kvalitetssjekker, begge HA-målene, current-E2E, HACS-validering og Hassfest må lykkes for samme kandidat-SHA. Docker-labens [oppgradering og vakthold](../tests_e2e/README.md#hva-som-sjekkes) kjøres separat. CI kjører unit-suiten i deler og setter delbevisene sammen til ett [testbevis](testing.md#testbevis-fra-fakturaavstemmingen) med samme innhold som `just test-evidence` gir. Mangler en del, skrives det ikke noe bevis, og porten stopper. Beviset valideres og legges ved som `domain-evidence.zip`.
+Full unit-suite, kvalitetssjekker, begge HA-målene, current-E2E, HACS-validering og Hassfest må lykkes for samme kandidat-SHA. [Testbeviset](testing.md#testbevis-fra-fakturaavstemmingen) fra unit-suiten valideres og legges ved som `domain-evidence.zip`. Docker-labens [oppgradering og vakthold](../tests_e2e/README.md#hva-som-sjekkes) kjøres separat.
 
-`release.yml` tillater publisering fra `main` eller en `v*`-tagg. `release_publish.py` kontrollerer at commiten ligger på hovedgrenen. Dispatch med `proveslipp` er for versjon `0.0.0`, som publiseres som prerelease uten `latest`.
+`release.yml` publiserer fra `main` eller en `v*`-tagg, og `scripts/release_publish.py` kontrollerer at commiten ligger på hovedgrenen. Scriptet bygger ZIP fra git-objektene, verifiserer attestasjonen mot repo, SHA, workflow og ZIP-hash og binder taggen til samme SHA. ZIP og testbevis lastes opp til et utkast og leses tilbake før utgivelsen publiseres.
 
-`scripts/release_publish.py` bygger ZIP fra git-objektene for kandidaten og verifiserer attestasjon mot repo, SHA, workflow og ZIP-hash. Taggen bindes til samme SHA. ZIP og testbevis lastes opp til et utkast og kontrolleres ved å lese dem tilbake. Publisering er siste steg.
+Dispatch med `proveslipp` er for versjon `0.0.0`, som publiseres som prerelease uten `latest`.
 
 ### Når noe feiler halvveis
 
-Kjør **Re-run failed jobs** på samme SHA, eller start workflowen på taggen. Flyten gjenbruker riktig tagg, utkast og gyldige vedlegg. En tagg eller et utkast for en annen SHA stopper jobben. Det gjør også en ZIP eller et testbevis som ikke kan valideres. Undersøk forskjellen før du eventuelt fjerner et feilaktig utkast eller vedlegg. Publiserte tagger skal ligge fast.
+Kjør **Re-run failed jobs** på samme SHA, eller start workflowen på taggen. Riktig tagg, utkast og gyldige vedlegg gjenbrukes. Jobben stopper hvis taggen eller utkastet gjelder en annen SHA, eller hvis ZIP eller testbevis ikke kan valideres. Finn ut hvorfor før du fjerner et feilaktig utkast eller vedlegg. Publiserte tagger skal ligge fast.
 
 ### Se hva som ville skjedd
 
@@ -55,4 +55,4 @@ ZIP-er til og med v1.16.0 er ikke bygget reproduserbart og må sammenlignes fil 
 
 ## Retting etter publisering
 
-Bevar publisert historikk. Hvis en publisert note må korrigeres, rett kilden i CHANGELOG og speil endringen i release-bodyen. `gh release edit --notes` erstatter hele teksten. Hent den eksisterende teksten først og behold eldre verifiserings- og commit-deler.
+Må en publisert note korrigeres, retter du CHANGELOG og gjør samme endring i release-teksten. `gh release edit --notes` erstatter hele teksten, så hent den først og behold eldre verifiserings- og commit-deler.

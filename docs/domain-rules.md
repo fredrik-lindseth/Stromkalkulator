@@ -1,6 +1,12 @@
 # Domene-regler
 
-[Beregninger](beregninger.md) beskriver støtte, avgiftssatser og tariffmodeller. Her står reglene for å vedlikeholde katalogen og entitetene.
+Regler for deg som endrer tariffkatalogen eller entitetene. Det viktigste:
+
+- Hver sats trenger offisiell kilde og dato. Uten kilde står nettselskapet med `supported: False`.
+- Fastledd-metoden er også en sats og gjettes aldri.
+- Satser og pengebeløp har ulik `device_class`, og et enhetsbytte er brytende.
+
+Formlene og avgiftssatsene står i [Beregninger](beregninger.md).
 
 ## Dag/natt-tariff
 
@@ -11,7 +17,7 @@ Default-listen (`HELLIGDAGER_FASTE` i `const.py`) er offisielle norske helligdag
 - 01-01 Nyttårsdag, 05-01 Arbeidernes dag, 05-17 Grunnlovsdag, 12-25 1. juledag, 12-26 2. juledag
 - Bevegelige (skjærtorsdag, langfredag, 1./2. påskedag, Kristi himmelfartsdag, 1./2. pinsedag) beregnes fra påskeformelen.
 
-Julaften (24.12) og nyttårsaften (31.12) er ikke offisielle helligdager etter loven, men flere nettselskaper behandler dem som lavtariff hele døgnet. Dette håndteres per DSO via `helligdager_ekstra` i `dso.py`:
+Julaften og nyttårsaften er ikke helligdager etter loven, men kan ha lavtariff hele døgnet. Det føres per nettselskap med `helligdager_ekstra` i `dso.py`:
 
 ```python
 "bkk": {
@@ -21,13 +27,13 @@ Julaften (24.12) og nyttårsaften (31.12) er ikke offisielle helligdager etter l
 },
 ```
 
-BKK er verifisert mot ekte fakturaer. Andre DSO-er starter uten `helligdager_ekstra` (alle desember-hverdager teller som dag) inntil faktura-data bekrefter at lavtariff er riktig. Se [bidra med faktura](fakturaer/bidra-med-faktura.md) hvis du har en faktura fra et annet prisområde og kan dokumentere hva som gjelder.
+BKK er verifisert mot ekte fakturaer. Andre får feltet først når [en faktura](fakturaer/bidra-med-faktura.md) bekrefter det.
 
-Glitre Nett, Tensio TN/TS, Nettselskapet og Stannum bruker `helg_som_natt: false`, der kun klokkeslett styrer dag/natt. Helger og helligdager teller som vanlige hverdager.
+Med `helg_som_natt: false` styrer bare klokkeslettet dag og natt, og helger og helligdager teller som vanlige hverdager.
 
 ## Avgiftssoner
 
-Mva-fritak følger geografi (mval. § 6-6). Prisområdet brukes som standard i oppsettet, med egne overstyringer som `avgiftssone: "nord_norge"` for Bindal Kraftnett i NO3. Tiltakssonen har fritak for mva og forbruksavgift. Se [satser per sone](beregninger.md#offentlige-avgifter) og [hendelse 003](incidents/003-no3-mva-feilklassifisering.md).
+Mva-fritak følger fylke, ikke prisområde (mval. § 6-6). Oppsettet foreslår sone ut fra prisområdet, med overstyringer som `avgiftssone: "nord_norge"` for Bindal Kraftnett i NO3. Tiltakssonen har fritak for mva og forbruksavgift. Se [satser per sone](beregninger.md#offentlige-avgifter) og [hendelse 003](incidents/003-no3-mva-feilklassifisering.md).
 
 ## Endre satser
 
@@ -35,25 +41,23 @@ Bruk offisiell kilde og dokumenter URL og virkningsdato ved satsen. Kjør [tarif
 
 ### Kapasitetstrinn krever kilde per nettselskap
 
-Aldri fyll ut kapasitetstrinn med en mal, en gjetning eller trinnene fra et annet nettselskap. Har du ikke en kilde, la `supported` stå på `False`. Fjorten nettselskap fikk en kopiert mal i april 2026 og leverte oppdiktede beløp til brukerne i fire måneder før noen fanget det, se [incident 006](incidents/006-kapasitetstrinn-uten-kilde.md).
+Aldri fyll ut kapasitetstrinn med en mal, en gjetning eller trinnene fra et annet nettselskap. Har du ikke en kilde, lar du `supported` stå på `False`. En kopiert mal ga fjorten nettselskap oppdiktede beløp i fire måneder i 2026, se [incident 006](incidents/006-kapasitetstrinn-uten-kilde.md).
 
 Rekkefølge på kilder: nettselskapets egen prisliste, så fri-nettleie. Fri-nettleie oppgir kr/år eks. mva, integrasjonen lagrer kr/mnd inkl. mva, så konverteringen er `pris / 12 * mva-faktor` med halve kroner rundet opp. Skriv kilden i en kommentar over `"kapasitetstrinn"` med tariffdato.
 
-`scripts/sjekk_mot_fri_nettleie.py` sammenligner både energiledd og fastledd, og avvik i begge feller exit-koden. Kjør den før du committer satsendringer.
+Les tallet framfor å regne det ut når prislisten har kolonnen du trenger, enten det er pris uten mva eller pris per måned. Arva har 1019 kr/år og 85 kr/mnd i laveste trinn, og 1019/12 er 84,92. Så små avvik fanger ikke drift-vakten.
 
-Har prislisten en egen kolonne uten mva, les den framfor å regne bakover fra prisen inkl. mva. Fire nettselskap hadde avvik på under én krone fordi tallet var regnet ut i stedet for lest, og det er akkurat den klassen drift-vakten slipper gjennom på toleranse. Samme regel gjelder når selskapet trykker både måned og år: integrasjonen lagrer kr/mnd, så les månedskolonnen. Arva har 1019 kr/år og 85 kr/mnd i laveste trinn, og 1019/12 er 84,92.
-
-En prisside som ser tom ut uten nettleser, er ikke det samme som en side uten priser. Arva sto i to måneder som «lar seg ikke verifisere» fordi tabellen rendres med JavaScript. HTML-en har URL-en til API-et som henter innholdet, og der ligger hele prislisten som ren HTML. Se etter `Api`, `articleApiUrl` eller lignende i kildekoden til siden før du gir opp.
+Ser en prisside tom ut uten nettleser, hentes tabellen ofte med JavaScript. Se etter `Api`, `articleApiUrl` eller lignende i kildekoden. Der ligger gjerne hele prislisten som ren HTML.
 
 ### Fastledd-metoden krever kilde på lik linje med prisene
 
-`fastledd_metode` avgjør hvilken kW-verdi trinnene slås opp med. Er den feil, blir beløpet feil uansett hvor riktige trinnprisene er, og feilen er usynlig i en trinn-tabell som ser pen ut. Behandle metoden som en sats: kilde og tariffdato i kommentaren, aldri gjettet.
+`fastledd_metode` avgjør hvilken kW-verdi trinnene slås opp med. Er den feil, blir beløpet feil selv om alle trinnprisene er riktige. Skriv kilde og tariffdato i kommentaren.
 
-Verdiene er fri-nettleies egne navn (`fastledd.metode` i tariff-YAML-en), fordi drift-vakten sammenligner strengene direkte. Default er `TRE_DØGNMAX_MND`, så et nettselskap som følger NVE-modellen skal ikke ha feltet i det hele tatt. Metodene og hva de betyr: [beregninger.md](beregninger.md#nettselskap-med-en-annen-metode).
+Verdiene er navnene fri-nettleie bruker i `fastledd.metode`, fordi drift-vakten sammenligner dem direkte. Standard er `TRE_DØGNMAX_MND`, og da utelates feltet. [Hva metodene betyr.](beregninger.md#nettselskap-med-en-annen-metode)
 
-To regler er lette å bryte. Den første er at sikringsstørrelse er brukerdata. `OV_TREFASE` kan ikke utledes fra effektsensoren. Gjengi radene ordrett fra prislisten i `fastledd_sikringstrinn` og la brukeren velge. Ikke oversett dem til et selvstendig tolket amperetall, for satsen kan avhenge av systemspenning. Mangler valget, skal beløpet være Ukjent, ikke laveste trinn. `id` er lagret i brukerens config og kan ikke endres etter en release.
+`OV_TREFASE` krever at brukeren velger hovedsikring selv, siden den ikke kan leses av effektsensoren. Gjengi radene ordrett fra prislisten i `fastledd_sikringstrinn`, uten å tolke dem til ampere, for satsen kan avhenge av systemspenning. Uten valg skal beløpet være Ukjent, ikke laveste trinn. `id` er lagret hos brukeren og kan ikke endres etter en release.
 
-Den andre er at nettselskap uten trinn har tom `kapasitetstrinn`. `FEM_VEKTET_ÅR` er en lineær sats, ikke trinn. Å samle fri-nettleies punktvise tabell i en trinn-liste ville løyet om hva tersklene betyr. La listen stå tom og legg satsen i `fastledd_lineaer`.
+`FEM_VEKTET_ÅR` er en lineær sats. La `kapasitetstrinn` stå tom og legg satsen i `fastledd_lineaer`, selv om fri-nettleie viser den som en trinntabell.
 
 ### Katalogen gjelder, og entryet lagrer ingen sats
 
@@ -61,7 +65,7 @@ Kjente nettselskap følger katalogen. En eksplisitt overstyring gir manuell sats
 
 ## Sensor-enheter og device_class
 
-Skill mellom satser og pengebeløp. De behandles ulikt, og å blande dem koster brukerne statistikk.
+Satser og pengebeløp behandles ulikt. Blandes de, mister brukerne statistikk.
 
 | Type       | Eksempel                  | Enhet     | device_class | state_class   |
 | ---------- | ------------------------- | --------- | ------------ | ------------- |
@@ -73,7 +77,7 @@ Skill mellom satser og pengebeløp. De behandles ulikt, og å blande dem koster 
 
 ### Enhetsbytte er brytende
 
-Endring av enhet med `state_class` utløser et reparasjonsvarsel for statistikken. Ved uendret tallverdi kan brukeren oppdatere enhetsnavnet og beholde historikken. Beskriv den nødvendige handlingen i release-noten ved enhetsbytte.
+Bytter en sensor med `state_class` enhet, får hver bruker et reparasjonsvarsel. Er tallverdien den samme, kan de oppdatere enhetsnavnet og beholde historikken. Skriv i release-noten hva de må gjøre.
 
 ## Sjekklister
 
@@ -87,9 +91,9 @@ Endring av enhet med `state_class` utløser et reparasjonsvarsel for statistikke
 
 ### Oppdatere satser (årlig ved nyttår)
 
-Se [vedlikehold av satser](satsvedlikehold.md#oppdatere-priser) for tariffdata og [fakturakontrollen](fakturaer/utviklerkontroll.md) for beregningsendringer.
-
-Nasjonale satser legges inn som en ny linje per år i `const.py`: `_NASJONALE_AVGIFTER_PER_AAR` (forbruksavgift, Enova og mva), `_STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR` og `_NORGESPRIS_EKS_MVA_PER_AAR`. Oppslaget skjer på forbruksdatoen, så en release med neste års satser kan legges ut før nyttår. Legg inn et år først når satsene er vedtatt. Rutinen, kilden for hver sats og kalendervakten som sier fra om et glemt år, står i [årsskiftet for nasjonale satser](aarsskifte.md).
+- [Nasjonale satser](aarsskifte.md): forbruksavgift, Enova, mva, strømstøtteterskel og Norgespris
+- [Tariffene til nettselskapene](satsvedlikehold.md#oppdatere-priser)
+- [Fakturakontrollen](fakturaer/utviklerkontroll.md) når beregningen endres
 
 ## Offisielle kilder
 

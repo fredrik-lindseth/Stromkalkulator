@@ -851,7 +851,9 @@ def test_fakturabevis_leses_tilbake_for_publisering(
     assert publiser(repo, sha) == release_publish.EXIT_OK
     calls = github.les()["kall"]
     upload = next(
-        i for i, call in enumerate(calls) if "uploads.github.com" in call and "domain-evidence.zip" in call
+        i
+        for i, call in enumerate(calls)
+        if call.startswith("POST https://uploads.github.com/") and "domain-evidence.zip" in call
     )
     patch = next(i for i, call in enumerate(calls) if call.startswith("PATCH ") and "/releases/" in call)
     asset = next(a for a in github.release()["assets"] if a["name"] == "domain-evidence.zip")

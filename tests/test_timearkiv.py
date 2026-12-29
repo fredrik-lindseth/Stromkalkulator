@@ -178,3 +178,152 @@ async def test_januar_beholder_prisproever_rettelser_og_maalekvalitet_i_februar(
     skadet = Timearkiv("bolig", fil)
     await skadet.les(disk[""])
     assert skadet.skadet == {m}
+
+
+async def _delt_lagring(januar=False):
+    """Hovedfil og arkiv etter ett døgnskifte, med én time i arkivet og én i hovedfilen."""
+    from custom_components.stromkalkulator.timearkiv import JANUAR
+
+    disk = {}
+    m = "2027-01" if januar else "2026-06"
+    tid = datetime.fromisoformat(f"{m}-01T10:00:00+00:00")
+    g = Avtalegrunnlag(m, None)
+    poster = [_post(tid), _post(tid + timedelta(days=1))]
+    for post in poster:
+        g.registrer(post, 0.5)
+    data = {"current_date": f"{m}-02", "monthly_consumption": {"dag": 2.5, "natt": 0.0}}
+    if januar:
+        data[JANUAR] = [p.til_lagring() for p in poster]
+    arkiv = Timearkiv("bolig", lambda key: FalskStore(disk, key))
+    await arkiv.lagre(FalskStore(disk, ""), data, {m: g}, stopper=False)
+    return _json(disk), m
+
+
+def _sett(data, sti, verdi):
+    *foran, siste = sti
+    for ledd in foran:
+        data = data[ledd]
+    data[siste] = verdi
+
+
+@pytest.mark.parametrize(
+    ("sti", "verdi"),
+    [
+        (("avtalegrunnlag", "M", "dagstimer"), None),
+        (("avtalegrunnlag", "M", "rettelser"), []),
+        (("avtalegrunnlag", "M", "rettelser"), {"9999": [1]}),
+        (("avtalegrunnlag", "M", "rettelser"), {"-1": [1]}),
+        (("avtalegrunnlag", "M", "rettelser"), {"010": [1]}),
+        (("avtalegrunnlag", "M", "rettelser"), {"10": None}),
+        (("timearkiv", "antall", "M"), 1),
+        (("timearkiv", "versjon"), 2),
+        (("timearkiv", "plass"), "c"),
+        (("timearkiv", "januar"), 5),
+        (("norgespris_januargrunnlag",), {"dagstimer": [], "rettelser": {}}),
+    ],
+    ids=lambda v: ".".join(v) if isinstance(v, tuple) else repr(v)[:30],
+)
+@_kjor
+async def test_hovedfil_som_ikke_passer_med_arkivet_gir_ukjent_maaned(sti, verdi):
+    """Settes feil timer sammen, blir oppgjøret galt uten at noen ser det. Forbruket skal bli stående."""
+    disk, m = await _delt_lagring()
+    arkiv = Timearkiv("bolig", lambda key: FalskStore(disk, key))
+    assert (await arkiv.les(_json(disk[""])))["avtalegrunnlag"][m]["timer"]
+
+    _sett(disk[""], [m if ledd == "M" else ledd for ledd in sti], verdi)
+    arkiv = Timearkiv("bolig", lambda key: FalskStore(disk, key))
+    lest = await arkiv.les(disk[""])
+    assert arkiv.skadet == {m}
+    assert lest["avtalegrunnlag"][m] is None
+    assert lest["monthly_consumption"] == {"dag": 2.5, "natt": 0.0}
+
+
+@_kjor
+async def test_arkiv_uten_maaneden_hovedfilen_venter_gir_ukjent_maaned():
+    disk, m = await _delt_lagring()
+    disk[""]["avtalegrunnlag"]["2026-05"] = disk[""]["avtalegrunnlag"][m]
+    disk[""]["timearkiv"]["antall"]["2026-05"] = 11
+    arkiv = Timearkiv("bolig", lambda key: FalskStore(disk, key))
+    await arkiv.les(disk[""])
+    assert arkiv.skadet == {m, "2026-05"}
+
+
+@_kjor
+async def test_januargrunnlag_med_feil_antall_timer_gir_ukjent_januar():
+    disk, m = await _delt_lagring(januar=True)
+    disk[""]["timearkiv"]["januar"] += 1
+    arkiv = Timearkiv("bolig", lambda key: FalskStore(disk, key))
+    await arkiv.les(disk[""])
+    assert arkiv.skadet == {m}
+
+
+@_kjor
+async def test_maaned_som_ikke_lar_seg_validere_merkes_skadet():
+    disk, m = await _delt_lagring()
+    arkiv = Timearkiv("bolig", lambda key: FalskStore(disk, key))
+    await arkiv.les(disk[""])
+    arkiv.koble({}, disk[""])
+    assert arkiv.skadet == {m}
+
+
+@_kjor
+async def test_nytt_doegn_uten_nye_timer_skriver_ikke_arkivet_paa_nytt():
+    disk, m = await _delt_lagring()
+    skrevet = []
+
+    class Fil(FalskStore):
+        async def async_save(self, data):
+            skrevet.append(self._key)
+            await super().async_save(data)
+
+    def fil(key):
+        return Fil(disk, key)
+
+    arkiv = Timearkiv("bolig", fil)
+    lest = await arkiv.les(_json(disk[""]))
+    g = Avtalegrunnlag.fra_lagring(lest["avtalegrunnlag"][m], m)
+    arkiv.koble({m: g}, disk[""])
+    # Andre døgn flytter siste time. Tredje døgn har ikke noe nytt å flytte.
+    for dag, ventet in (("03", ["b", ""]), ("04", [""])):
+        skrevet.clear()
+        await arkiv.lagre(fil(""), {"current_date": f"{m}-{dag}"}, {m: g}, stopper=False)
+        assert skrevet == ventet
+    assert samle(_json(disk[""]), _json(disk["b"]), "bolig")["avtalegrunnlag"][m] == _json(g.til_lagring())
+
+
+@_kjor
+async def test_uten_bekreftet_hovedfil_beholdes_plassen_den_kan_peke_paa():
+    """Kan hovedfilen ikke leses etter lagring, vet vi ikke hvilket arkiv den bruker."""
+    disk, m = await _delt_lagring()
+    uleselig = False
+
+    class Fil(FalskStore):
+        async def async_load(self):
+            if uleselig and self._key == "":
+                raise OSError
+            return await super().async_load()
+
+        async def async_save(self, data):
+            nonlocal uleselig
+            await super().async_save(data)
+            uleselig = uleselig or self._key == ""
+
+    def fil(key):
+        return Fil(disk, key)
+
+    arkiv = Timearkiv("bolig", fil)
+    lest = await arkiv.les(_json(disk[""]))
+    g = Avtalegrunnlag.fra_lagring(lest["avtalegrunnlag"][m], m)
+    arkiv.koble({m: g}, disk[""])
+    foer = _json(disk["a"])
+    await arkiv.lagre(fil(""), {"current_date": f"{m}-03"}, {m: g}, stopper=False)
+    assert arkiv.skrivefeil
+    assert disk[""]["timearkiv"]["plass"] == "b"
+
+    # Hovedfilen på disk peker på b mens arkivet fortsatt regner med a. Da skal ingen av dem overskrives.
+    b = _json(disk["b"])
+    uleselig = False
+    await arkiv.lagre(fil(""), {"current_date": f"{m}-04"}, {m: g}, stopper=False)
+    assert (_json(disk["a"]), _json(disk["b"])) == (foer, b)
+    ny = Timearkiv("bolig", lambda key: FalskStore(disk, key))
+    assert (await ny.les(_json(disk[""])))["avtalegrunnlag"][m] == _json(g.til_lagring())

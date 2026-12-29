@@ -2,6 +2,18 @@
 
 Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Ikke sluppet]
+
+### Fikset
+
+- Varslene i **Reparasjoner** om egendefinert energiledd og prissensor uten enhet viser teksten før du bekrefter. Før ble de lukket for godt med en gang du åpnet dem. <!--kort-->
+- Har du egendefinert energiledd og alt har åpnet varselet, kommer det ikke tilbake for satsene du har nå. Sjekk satsene mot prislisten fra nettselskapet ditt.
+- Oppgraderer du fra en versjon før 0.55 med Skiakernett, følger målingene med over til Vevig.
+
+### Verifisert
+
+- `quality_scale.yaml` viser hvilke av kvalitetsreglene i Home Assistant integrasjonen oppfyller, og hva som mangler. Det er vår egen vurdering, ikke en godkjenning.
+
 ## [1.22.0]
 
 ### Lagt til

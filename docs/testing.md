@@ -50,11 +50,11 @@ CI kjører suiten i deler, så tiden ikke vokser med antall fakturamåneder, og 
 | `just test-shards` | Lister delene: én per referansemåned og `ovrige` for resten |
 | `just test-evidence-shard <del>` | Kjører én del og skriver et delbevis til `dist/domain-evidence-parts/<del>/` |
 | `just test-evidence-merge` | Setter delbevisene sammen til samme rapport som `just test-evidence` gir. Krever et rent, committet arbeidstre. |
-| `just test-coverage-merge` | Setter dekningsfilene fra unit-delene og begge HA-målene sammen til én `coverage.xml` |
+| `just test-coverage-merge` | Setter dekningsfilene fra unit-delene og begge HA-målene sammen til én `coverage.xml`, og feiler hvis en modul har for lite dekning |
 
 Sammenslåingen feiler hvis en del mangler, er rød eller har hoppet over en obligatorisk test, hvis delene gjelder ulik kilde, eller hvis de ikke til sammen er nøyaktig hele suiten. Et delbevis godtas aldri som releasebevis.
 
-CI krever 96 % linjedekning for Python-koden samlet over alle miljøene. Grensen ligger rett under målt dekning. Slik kjører du samme kontroll lokalt. Bruk en ny mappe hver gang, så eldre resultater holdes utenfor.
+CI krever 96 % linjedekning for Python-koden samlet over alle miljøene, og over 95 % i hver modul. `config_flow.py` har egen grense i `scripts/dekningskrav.py`. Slik kjører du samme kontroll lokalt. Bruk en ny mappe hver gang, så eldre resultater holdes utenfor.
 
 ```bash
 mkdir -p dist

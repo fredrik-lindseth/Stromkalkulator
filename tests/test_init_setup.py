@@ -165,7 +165,7 @@ class TestDSOMigrationInSetup:
         hass = _make_hass()
         entry = _make_entry(dso_id="skiakernett")
 
-        with patch.object(init_module, "_migrate_storage_file", new_callable=AsyncMock):
+        with patch.object(init_module, "flytt_dso_lagring", new_callable=AsyncMock):
             asyncio.run(init_module.async_setup_entry(hass, entry))
 
         # Config entry should be updated with new DSO key
@@ -195,7 +195,7 @@ class TestDSOMigrationInSetup:
 
         with (
             patch.object(init_module, "ir", mock_ir),
-            patch.object(init_module, "_migrate_storage_file", new_callable=AsyncMock),
+            patch.object(init_module, "flytt_dso_lagring", new_callable=AsyncMock),
         ):
             asyncio.run(init_module.async_setup_entry(hass, entry))
 

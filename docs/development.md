@@ -46,7 +46,7 @@ En eldre versjon kan avvise oppsett som en nyere utviklingsversjon har migrert. 
 
 Åpne **Settings > Devices & Services > Strømkalkulator** og velg **Last ned diagnostikk** i menyen. Rapporten viser aliaserte entiteter, siste avlesninger, aktive reparasjonsvarsler og nylige avregningsintervaller. Presis målerstand og tidsstempler beholdes, så gjennomgå rapporten før du deler den. Bruk [fakturakontrollen](fakturaer/utviklerkontroll.md) for en hel måned.
 
-- [Oppdater tariffer](contributing.md)
+- [Oppdater tariffer](satsvedlikehold.md)
 - [Legg til en sensor](domain-rules.md#legge-til-ny-sensor)
 - [Måledata og priser](research/README.md)
 - [Offisielle kilder](domain-rules.md#offisielle-kilder) · [Stromstotte.no](https://www.stromstotte.no/) · [Elhub om Norgespris](https://elhub.no/norgespris/)

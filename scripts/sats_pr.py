@@ -1794,7 +1794,7 @@ def main(argv: list[str] | None = None) -> int:
             torrkjoring=False,
             melding=(
                 "Tokenet til sats-PR-ene mangler (GitHub-appen er ikke satt opp), så sats-PR-er lages ikke. "
-                "Issue-flyten går som før. Oppsettet står i docs/contributing.md under «Appen til sats-PR-ene»."
+                "Issue-flyten går som før. Oppsettet står i docs/satsvedlikehold.md under «Appen til sats-PR-ene»."
             ),
         )
         print(f"::notice::{utfall.melding}")

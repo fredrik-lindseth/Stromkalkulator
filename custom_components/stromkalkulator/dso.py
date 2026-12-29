@@ -214,7 +214,7 @@ class DSOEntry(Tariffgrunnlag):
     delt_i: NotRequired[list[str]]
     # Daterte tariffer, stigende på `gyldig_fra`. Nye versjoner legges til
     # nederst, og eldre linjer blir stående, så historikken og fakturaene som
-    # er regnet med den kan etterprøves. Se docs/contributing.md.
+    # er regnet med den kan etterprøves. Se docs/satsvedlikehold.md.
     tariffversjoner: NotRequired[list[Tariffversjon]]
 
 

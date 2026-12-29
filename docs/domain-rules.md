@@ -31,7 +31,7 @@ Mva-fritak følger geografi (mval. § 6-6). Prisområdet brukes som standard i o
 
 ## Endre satser
 
-Bruk offisiell kilde og dokumenter URL og virkningsdato ved satsen. Kjør [tariffkontrollen](contributing.md#drift-vakten-mot-fri-nettleie) og `just test`. Se [satsendringer](satsendringer.md) for tidligere prislister.
+Bruk offisiell kilde og dokumenter URL og virkningsdato ved satsen. Kjør [tariffkontrollen](satsvedlikehold.md#drift-vakten-mot-fri-nettleie) og `just test`. Se [satsendringer](satsendringer.md) for tidligere prislister.
 
 ### Kapasitetstrinn krever kilde per nettselskap
 
@@ -87,7 +87,7 @@ Endring av enhet med `state_class` utløser et reparasjonsvarsel for statistikke
 
 ### Oppdatere satser (årlig ved nyttår)
 
-Se [bidragsveiledningen](contributing.md#oppdatere-priser-pr) for tariffdata og [fakturakontrollen](fakturaer/utviklerkontroll.md) for beregningsendringer.
+Se [vedlikehold av satser](satsvedlikehold.md#oppdatere-priser) for tariffdata og [fakturakontrollen](fakturaer/utviklerkontroll.md) for beregningsendringer.
 
 Nasjonale satser legges inn som en ny linje per år i `const.py`: `_NASJONALE_AVGIFTER_PER_AAR` (forbruksavgift, Enova og mva), `_STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR` og `_NORGESPRIS_EKS_MVA_PER_AAR`. Oppslaget skjer på forbruksdatoen, så en release med neste års satser kan legges ut før nyttår. Legg inn et år først når satsene er vedtatt. Rutinen, kilden for hver sats og kalendervakten som sier fra om et glemt år, står i [årsskiftet for nasjonale satser](aarsskifte.md).
 

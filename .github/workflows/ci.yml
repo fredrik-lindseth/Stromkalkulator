@@ -272,6 +272,9 @@ jobs:
       - name: Lint, format, typer og død kode
         run: just check
 
+      - name: Typer mot ekte Home Assistant
+        run: just check-ha-typer
+
       - name: Sikkerhetssjekk av workflowene
         run: just zizmor
 

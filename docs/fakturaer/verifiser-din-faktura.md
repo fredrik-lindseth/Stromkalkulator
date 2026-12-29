@@ -41,7 +41,7 @@ Fyll inn fakturaens beløp i **Faktura (kr)** og fakturaens sats i **Fakturaens 
 | Sum nettleie | Nettleien før strømstøtte eller Norgespris |
 | Strømstøtte eller Norgespris-kompensasjon | Strømstøtte eller Norgespris |
 
-Er avgiftene bakt inn i energileddet på fakturaen, sammenligner du de tre første linjene i rapporten til sammen med fakturaens energiledd dag og natt til sammen.
+Er avgiftene bakt inn i energileddet på fakturaen, bruker du beløpene med avgifter for dag og natt, som står rett under tabellen i rapporten. Rapporter for måneder fra før denne delingen fantes, sier fra at du må sammenligne summen av de tre første linjene.
 
 Kronene er bokført time for time, så kWh ganger sats trenger ikke gi akkurat samme beløp.
 

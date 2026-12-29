@@ -7,14 +7,17 @@ Fakturaen er den uavhengige fasiten for forbruk, tariffdeling og nettleie.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
 from custom_components.stromkalkulator.avregning import Tariff, Tariffregel
-from custom_components.stromkalkulator.const import compute_energiledd_inkl_mva
+from custom_components.stromkalkulator.const import get_avgifter_inkl_mva_ved
 from custom_components.stromkalkulator.dso import DSO_LIST
+from custom_components.stromkalkulator.kostnad import INGEN_KRONER, Satser, kroner_for_intervall
+from tests.satser_2026 import compute_energiledd_inkl_mva
+from tests.test_kostnad import _intervall
 
 FIXTURE = Path(__file__).parent / "fixtures" / "elvia_august_2026.json"
 
@@ -90,3 +93,26 @@ def test_elvia_kapasitetstrinn_og_nettleie_treffer_faktura() -> None:
     assert kapasitet == FAKTURA["kapasitet_kr"]
     brutto = FAKTURA["dag_kr"] + FAKTURA["natt_kr"] + kapasitet
     assert brutto + FAKTURA["stromstonad_kr"] == pytest.approx(FAKTURA["nettleie_kr"], abs=0.005)
+
+
+def test_elvia_dag_og_natt_med_avgifter_treffer_hver_sin_fakturalinje() -> None:
+    """Elvia fakturerer avgiftene inne i energileddet, så de må skilles på dag og natt."""
+    elvia = DSO_LIST["elvia"]
+    bokfort = INGEN_KRONER
+    for tariff, felt in ((Tariff.DAG, "dag"), (Tariff.NATT, "natt")):
+        satser = Satser(
+            energiledd_inkl_mva=compute_energiledd_inkl_mva(elvia[f"energiledd_{felt}_eks_mva"], "standard"),
+            avgifter_inkl_mva=get_avgifter_inkl_mva_ved("standard", date(2026, 8, 1)),
+            mva_sats=0.25,
+            norgespris_inkl_mva=None,
+            stromstotte_terskel=0.9625,
+            stromstotte_max_kwh=5000,
+            norgespris_max_kwh=5000,
+            har_norgespris=False,
+        )
+        bokfort += kroner_for_intervall(_intervall(FAKTURA[f"{felt}_kwh"], tariff=tariff), satser)
+
+    natt = bokfort.energiledd_natt_kr + bokfort.avgifter_natt_kr
+    dag = bokfort.energiledd_dag_kr + bokfort.avgifter_kr - bokfort.avgifter_natt_kr
+    assert dag == pytest.approx(FAKTURA["dag_kr"], abs=0.01)
+    assert natt == pytest.approx(FAKTURA["natt_kr"], abs=0.01)

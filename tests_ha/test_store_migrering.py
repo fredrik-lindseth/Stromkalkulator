@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.translation import async_get_translations
 
 from custom_components.stromkalkulator import const
 from custom_components.stromkalkulator.const import DOMAIN
@@ -369,8 +370,14 @@ async def test_migrering_beholder_dso_ved_taus_skrivefeil(hass, monkeypatch):
 
     with monkeypatch.context() as m:
         m.setattr(Store, "async_save", skrivefeil)
-        with pytest.raises(UpdateFailed, match="Could not verify"):
+        with pytest.raises(UpdateFailed) as feil:
             await coordinator._load_stored_data()
+    assert feil.value.translation_domain == DOMAIN
+    nokkel = f"component.{DOMAIN}.exceptions.{feil.value.translation_key}.message"
+    tekster = [
+        (await async_get_translations(hass, sprak, "exceptions", {DOMAIN}))[nokkel] for sprak in ("nb", "en")
+    ]
+    assert len(set(tekster)) == 2
     assert await gammel.async_load() == data
     assert await coordinator._store.async_load() is None
 

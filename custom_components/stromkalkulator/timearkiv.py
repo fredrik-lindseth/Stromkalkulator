@@ -42,7 +42,7 @@ def _antall(maaned: str, dato: str) -> int:
     return max(0, (_midnatt(dato) - _midnatt(maaned + "-01")) // timedelta(hours=1))
 
 
-def _sett_sammen(eldre: list, rad: dict[str, Any]) -> list:
+def _sett_sammen(eldre: list[Any], rad: dict[str, Any]) -> list[Any]:
     dagens = rad.pop("dagstimer")
     endret = rad.pop("rettelser")
     if not isinstance(dagens, list) or not isinstance(endret, dict):
@@ -56,7 +56,7 @@ def _sett_sammen(eldre: list, rad: dict[str, Any]) -> list:
     return komplett
 
 
-def _del_januar(data: dict[str, Any], eldre: list) -> None:
+def _del_januar(data: dict[str, Any], eldre: list[Any]) -> None:
     """Januarpostene har egne prisprøver og målekvalitet. Behold rekkefølgen."""
     if eldre:
         alle = data[JANUAR]
@@ -117,7 +117,7 @@ class Timearkiv:
         self._fil = fil
         self._ref: dict[str, Any] | None = None
         self._dato: str | None = None
-        self._januar: list = []
+        self._januar: list[Any] = []
         self.skadet: set[str] = set()
         self.skrivefeil = False
 
@@ -164,7 +164,7 @@ class Timearkiv:
                 self.skadet.add(m)
 
     async def _skriv_arkiv(
-        self, dato: str, fulle: dict[str, Any], januar: list
+        self, dato: str, fulle: dict[str, Any], januar: list[Any]
     ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
         eldre = {}
         for m, g in fulle.items():
@@ -272,7 +272,7 @@ class Timearkiv:
         data: dict[str, Any],
         grunnlag: dict[str, Avtalegrunnlag],
         eldre: dict[str, Any],
-        januar: list | None = None,
+        januar: list[Any] | None = None,
     ) -> bool:
         """Frigi gammel plass først når en uavhengig leser ser den nye referansen."""
         try:

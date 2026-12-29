@@ -210,7 +210,9 @@ class TestStromstotte:
 
     def test_stromstotte_over_threshold(self, coord_module):
         """Spot price over threshold -> 90% of excess."""
-        from stromkalkulator.const import STROMSTOTTE_LEVEL, STROMSTOTTE_RATE
+        from stromkalkulator.const import STROMSTOTTE_RATE
+
+        from tests.satser_2026 import STROMSTOTTE_LEVEL
 
         spot = 2.00
         hass = _make_hass(spot_price=spot)
@@ -235,7 +237,9 @@ class TestStromstotte:
 
         This enables comparison between Norgespris and spot+støtte.
         """
-        from stromkalkulator.const import STROMSTOTTE_LEVEL, STROMSTOTTE_RATE
+        from stromkalkulator.const import STROMSTOTTE_RATE
+
+        from tests.satser_2026 import STROMSTOTTE_LEVEL
 
         hass = _make_hass(spot_price=2.00)
         entry = _make_entry(har_norgespris=True)
@@ -324,7 +328,9 @@ class TestNorgespris:
 
     def test_norgespris_kroner_spart_compares_to_spot(self, coord_module):
         """With Norgespris, kroner_spart compares to spot etter støtte."""
-        from stromkalkulator.const import STROMSTOTTE_LEVEL, STROMSTOTTE_RATE
+        from stromkalkulator.const import STROMSTOTTE_RATE
+
+        from tests.satser_2026 import STROMSTOTTE_LEVEL
 
         hass = _make_hass(spot_price=2.00)
         entry = _make_entry(har_norgespris=True)
@@ -359,7 +365,7 @@ class TestNorgespris:
         3. kroner_spart_per_kwh != 0 (actual comparison)
         4. total_price uses norgespris (not spot)
         """
-        from stromkalkulator.const import STROMSTOTTE_LEVEL
+        from tests.satser_2026 import STROMSTOTTE_LEVEL
 
         hass = _make_hass(spot_price=2.00)  # Well above strømstøtte threshold
         entry = _make_entry(har_norgespris=True)
@@ -435,7 +441,8 @@ class TestStromprisPerKwh:
         # NB: result["stromstotte"] er rundet til 4 desimaler. Coordinator bruker
         # uavrundet verdi internt, så vi reproduserer den nøyaktige beregningen
         # for å unngå banker's-rounding-mismatch på 4. desimal.
-        from custom_components.stromkalkulator.const import STROMSTOTTE_LEVEL, STROMSTOTTE_RATE
+        from custom_components.stromkalkulator.const import STROMSTOTTE_RATE
+        from tests.satser_2026 import STROMSTOTTE_LEVEL
 
         unrounded_stotte = (2.00 - STROMSTOTTE_LEVEL) * STROMSTOTTE_RATE
         expected = round(2.00 - unrounded_stotte + coordinator.energiledd_dag, 4)

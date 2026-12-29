@@ -15,7 +15,10 @@ kommandoene er de samme.
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -56,6 +59,7 @@ TEST_RECIPES = {
     "test",
     "test-unit",
     "test-fast",
+    "test-push",
     "test-unit-fast",
     "test-evidence",
     "test-shards",
@@ -63,6 +67,7 @@ TEST_RECIPES = {
     "test-evidence-merge",
     "test-coverage-merge",
     "check",
+    "check-ha-typer",
     "test-ha",
     "test-e2e",
 }
@@ -389,6 +394,15 @@ def test_ha_testene_henter_hjelpere_bare_via_testpakke_modulene() -> None:
     assert direkte == {"_testpakke.py", "_testpakke_recorder.py"}
 
 
+def test_typesjekken_bruker_samme_ha_som_current(recipes: dict[str, list[str]]) -> None:
+    """Uten HA i miljøet blir alt derfra Any, og sjekken går grønt uten å se noe."""
+    kropp = " ".join(recipes["check-ha-typer"])
+    assert "--group ha-current" in kropp
+    assert "mypy --strict" in kropp
+    assert "--ignore-missing-imports" not in kropp
+    assert "just check-ha-typer" in _les(CI)
+
+
 def test_docker_e2e_kjorer_samme_ha_som_current(recipes: dict[str, list[str]]) -> None:
     current = _ha_versjon_per_mal(recipes)["current"]
     for navn in ("compose.yaml", "run.py", "README.md"):
@@ -406,11 +420,61 @@ def test_hooken_kjorer_samme_oppskrift_som_justfile(recipes: dict[str, list[str]
     )
     navn = entry.split()[1]
     assert navn in recipes, f"pre-commit-hooken kaller `just {navn}`, som ikke finnes"
-    assert entry == "just test-fast", "Push skal bruke den dokumenterte hurtigkontrollen"
+    assert entry == "just test-push", "Push skal bruke den dokumenterte hurtigkontrollen"
+    assert recipes["test-push"][-1].strip() == "just test-fast"
     assert pytest_hook["stages"] == ["pre-push"]
     for repo in config["repos"]:
         for hook in repo["hooks"]:
             assert "test-e2e" not in hook.get("entry", ""), "Docker skal ikke inngå i git-hookene"
+
+
+def _git(repo: Path, *args: str) -> str:
+    miljo = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    ferdig = subprocess.run(
+        [
+            "git",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            *args,
+        ],
+        cwd=repo,
+        env=miljo,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return ferdig.stdout.strip()
+
+
+@pytest.mark.parametrize("committet_feil", [False, True])
+def test_push_prover_committen_og_ikke_arbeidstreet(tmp_path: Path, committet_feil: bool) -> None:
+    """En halvferdig fil i arbeidstreet skal ikke stoppe push, en committet feil skal."""
+    if shutil.which("just") is None:
+        pytest.skip("just er ikke installert")
+    # Hurtigkontrollen byttes ut med et søk etter filen som skal felle den.
+    kilde, antall = re.subn(
+        r"^test-fast: .*$",
+        "test-fast:\n    test ! -e halvferdig.py",
+        _les(JUSTFILE),
+        flags=re.MULTILINE,
+    )
+    assert antall == 1
+    _git(tmp_path, "init", "--quiet")
+    (tmp_path / "justfile").write_text(kilde, encoding="utf-8")
+    (tmp_path / "halvferdig.py").write_text("raise SystemExit", encoding="utf-8")
+    _git(tmp_path, "add", "justfile", *(["halvferdig.py"] if committet_feil else []))
+    _git(tmp_path, "commit", "--quiet", "-m", "prøve")
+
+    miljo = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    miljo["PRE_COMMIT_TO_REF"] = _git(tmp_path, "rev-parse", "HEAD")
+    ferdig = subprocess.run(["just", "test-push"], cwd=tmp_path, env=miljo, capture_output=True, text=True)
+
+    assert (ferdig.returncode != 0) == committet_feil, ferdig.stderr
+    assert list((tmp_path / ".worktrees").iterdir()) == [], "Utsjekken skal ryddes også når testene feiler"
 
 
 def test_ci_kjorer_bare_just_oppskrifter(recipes: dict[str, list[str]]) -> None:

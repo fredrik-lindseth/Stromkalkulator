@@ -24,12 +24,12 @@ from hypothesis import strategies as st
 from custom_components.stromkalkulator.const import (
     HELLIGDAGER_BEVEGELIGE,
     HELLIGDAGER_FASTE,
-    STROMSTOTTE_LEVEL,
     STROMSTOTTE_RATE,
 )
 from custom_components.stromkalkulator.dso import DSO_LIST
 from custom_components.stromkalkulator.kostnad import stromstotte_per_kwh
 from tests.conftest import _make_entry, _make_hass
+from tests.satser_2026 import STROMSTOTTE_LEVEL
 from tests.test_katalogversjoner import katalogtariffer
 
 

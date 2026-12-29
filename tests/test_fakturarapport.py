@@ -485,6 +485,31 @@ def test_januargrunnlaget_vises_bare_for_januar():
     assert rad not in lag_fakturarapport(dict(data, current_month="2027-03"), {}, VERSJON)
 
 
+def test_avgifter_bakt_inn_deles_paa_dag_og_natt(coord_module):
+    """Beløpene for dag og natt med avgifter er de tre første linjene, fordelt."""
+    coord, data = _maaned(coord_module)
+    assert 0 < data["previous_month_avgifter_natt_kr"] < data["previous_month_avgifter_kr"]
+    rapport = _rapport(coord, data)
+    dag, natt = (
+        _kr(tall)
+        for tall in re.search(
+            r"dag med avgifter ([\d,]+) kr og .* med avgifter ([\d,]+) kr", rapport
+        ).groups()
+    )
+    linjer = _beregnet(rapport)
+    navn = [n for n in linjer if n.startswith(("Energiledd", "Forbruksavgift"))]
+    assert dag + natt == pytest.approx(sum(_kr(linjer[n]) for n in navn), abs=0.005)
+    ventet = data["previous_month_energiledd_natt_kr"] + data["previous_month_avgifter_natt_kr"]
+    assert natt == pytest.approx(ventet, abs=0.011)
+
+
+def test_maaned_uten_delte_avgifter_ber_om_summen(coord_module):
+    coord, data = _maaned(coord_module)
+    rapport = _rapport(coord, {**data, "previous_month_avgifter_natt_kr": None})
+    assert "sammenligner du summen av de tre første linjene" in rapport
+    assert "energiledd dag med avgifter" not in rapport
+
+
 @pytest.mark.parametrize("data", [None, {}])
 def test_ny_installasjon_sier_det_en_gang_uten_tabeller(data):
     """Uten lukket måned finnes det ingenting å kontrollere, og nuller ville sett ut som tall."""
@@ -787,7 +812,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
 
-Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du med disse: energiledd dag med avgifter 2,91 kr og energiledd natt/helg med avgifter 1,16 kr.
 
 Norgespris-kompensasjonen er (Norgespris - spotpris) ganger kWh, med samme fortegn som på BKKs faktura.
 
@@ -885,7 +910,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
 
-Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du med disse: energiledd dag med avgifter 2,91 kr og energiledd natt/helg med avgifter 1,16 kr.
 
 ## Datakvalitet
 
@@ -979,7 +1004,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
 
-Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du med disse: energiledd dag med avgifter 2,53 kr og energiledd natt/helg med avgifter 1,37 kr.
 
 ## Datakvalitet
 
@@ -1067,7 +1092,7 @@ Fastleddet følger sikringsstørrelsen, ikke målt effekt. Sikringsrad: ikke val
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
 
-Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du med disse: energiledd dag med avgifter 0,67 kr og energiledd natt/helg med avgifter 0,36 kr.
 
 ## Datakvalitet
 
@@ -1165,7 +1190,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
 
-Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du med disse: energiledd dag med avgifter 2,91 kr og energiledd natt/helg med avgifter 0,96 kr.
 
 ## Datakvalitet
 
@@ -1344,7 +1369,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
 
-Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du med disse: energiledd dag med avgifter 2,91 kr og energiledd natt/helg med avgifter 1,16 kr.
 
 ## Datakvalitet
 
@@ -1440,7 +1465,7 @@ Marker alt i feltet under, kopier, og lim inn i et nytt issue.
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
 
-Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du med disse: energiledd dag med avgifter 2,91 kr og energiledd natt/helg med avgifter 1,16 kr.
 
 Norgespris-kompensasjonen er (Norgespris - spotpris) ganger kWh, med samme fortegn som på BKKs faktura.
 
@@ -1518,7 +1543,7 @@ Ikke arkivert for denne måneden. Måneden ble lukket av en eldre versjon av int
 
 Alle beløp er inkl. mva. Sum nettleie er summen av linjene over den. Fyll inn fakturaens beløp og sats i de tomme kolonnene.
 
-Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene med fakturaens energiledd for dag og natt til sammen.
+Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. Er avgiftene bakt inn i energileddet, sammenligner du med disse: energiledd dag med avgifter 2,91 kr og energiledd natt/helg med avgifter 1,16 kr.
 
 ## Datakvalitet
 
@@ -1582,6 +1607,15 @@ def test_bytte_midt_i_maaneden_viser_hvert_segment_og_antakelsen(coord_module, m
     toppene = _seksjon(rapport, "Effekttopper")
     assert "- **Trinn ved månedens slutt:** 5-10 kW. Tariffen byttet i måneden" in toppene
     assert "None" not in rapport
+
+
+def test_bytte_mellom_to_effektregler_navngir_grunnlaget_paa_hver_rad(coord_module, monkeypatch):
+    _versjon_fra_20_juni(monkeypatch, fastledd_metode="MND_MAX")
+    beregnet = _seksjon(_rapport(*_maaned(coord_module)), "Beregnet og faktura")
+    assert "med de samme effekttoppene" not in beregnet
+    assert "Tariffene har ulikt grunnlag, som står på hver rad." in beregnet
+    assert "| 19/30 | 5,400 kW, snitt av de tre høyeste døgnmaksene i måneden |" in beregnet
+    assert " kW, månedens høyeste time |" in beregnet
 
 
 def test_ukjent_segment_gir_ukjent_fordeling(coord_module, monkeypatch):

@@ -104,6 +104,9 @@ class Kroner:
     kwh: float = 0.0
     kwh_uten_pris: float = 0.0
     kwh_uten_norgespris_sats: float = 0.0
+    #: Den delen av `avgifter_kr` som hører til natt og helg. Fakturaer med
+    #: avgiftene bakt inn i energileddet har dem delt slik.
+    avgifter_natt_kr: float = 0.0
 
     @property
     def energiledd_kr(self) -> float:
@@ -180,10 +183,12 @@ def kroner_for_intervall(
     nett_energiledd = satser.nett_energiledd_inkl_mva * kwh
     norgespris = satser.norgespris_inkl_mva
     kwh_med_norgespris = _under_tak(kwh, kwh_for, satser.norgespris_max_kwh)
+    avgifter = satser.avgifter_inkl_mva * kwh
     grunn = Kroner(
         energiledd_dag_kr=nett_energiledd if dag else 0.0,
         energiledd_natt_kr=0.0 if dag else nett_energiledd,
-        avgifter_kr=satser.avgifter_inkl_mva * kwh,
+        avgifter_kr=avgifter,
+        avgifter_natt_kr=0.0 if dag else avgifter,
         kwh=kwh,
         kwh_uten_norgespris_sats=kwh_med_norgespris if satser.har_norgespris and norgespris is None else 0.0,
     )
@@ -227,6 +232,7 @@ def kroner_for_intervall(
         energiledd_dag_kr=grunn.energiledd_dag_kr,
         energiledd_natt_kr=grunn.energiledd_natt_kr,
         avgifter_kr=grunn.avgifter_kr,
+        avgifter_natt_kr=grunn.avgifter_natt_kr,
         norgespris_kompensasjon_kr=(norgespris - spot) * kwh_med_norgespris,
         norgespris_differanse_kr=alternativ - strom_kr,
         kwh=kwh,

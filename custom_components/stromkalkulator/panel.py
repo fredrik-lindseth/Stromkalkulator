@@ -90,7 +90,7 @@ def _oversikt(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     """Panelet sammenstiller også verdier fra valgfrie, deaktiverte entiteter."""
     user = connection.user
     if not (user.is_admin or user.permissions.access_all_entities(POLICY_READ)):
-        connection.send_error(msg["id"], "unauthorized", "Panelet krever lesetilgang til alle entiteter")
+        connection.send_error(msg["id"], "unauthorized", "Read access to all entities is required")
         return
     anlegg = []
     for entry in hass.config_entries.async_entries(DOMAIN):

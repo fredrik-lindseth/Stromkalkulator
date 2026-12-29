@@ -100,6 +100,12 @@ check:
     UV_PROJECT_ENVIRONMENT=.venv-kvalitet uv run --frozen --python 3.13 --group kvalitet mypy custom_components/stromkalkulator/ --ignore-missing-imports
     UV_PROJECT_ENVIRONMENT=.venv-kvalitet uv run --frozen --python 3.13 --group kvalitet vulture custom_components/stromkalkulator vulture_whitelist.py --min-confidence 80 --exclude "*test*"
 
+# `just check` kjører uten Home Assistant og ser alt derfra som Any, så et feil
+# kall mot HA går grønt der.
+# Streng typesjekk mot ekte Home Assistant, samme versjon som test-ha current.
+check-ha-typer:
+    UV_PROJECT_ENVIRONMENT=.venv-ha-typer uv run --frozen --managed-python --python 3.14 --group ha-current --group kvalitet mypy --strict --python-version 3.14 custom_components/stromkalkulator/
+
 # Sikkerhetssjekk av workflowene og Dependabot-oppsettet. Feller funn på middels
 # og høy; unntakene står med begrunnelse i .github/zizmor.yml. Offline, så en ny
 # sårbarhetsmelding hos andre ikke stopper en release uten at noe er endret her.
@@ -111,6 +117,25 @@ test: (test-unit "--require-domain-inventory") check
 
 # Vanlig lokal kontroll før commit og push.
 test-fast: test-unit-fast check
+
+# Uten den rene utsjekken samler testene opp uversjonerte filer i arbeidstreet,
+# og en halvferdig testfil stopper push av commits den ikke har noe med å gjøre.
+# Uten pre-commit prøves HEAD.
+# Hurtigkontrollen på committen som pushes, i en ren utsjekk.
+test-push:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sha="$(git rev-parse --verify "${PRE_COMMIT_TO_REF:-HEAD}^{commit}")"
+    rot="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+    # Git setter disse for hooker i et worktree, og da ville testene som lager
+    # egne repoer, skrevet til dette.
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+    mkdir -p "$rot/.worktrees"
+    utsjekk="$(mktemp -d "$rot/.worktrees/push.XXXXXXXX")"
+    trap 'git -C "$rot" worktree remove --force "$utsjekk"' EXIT
+    git -C "$rot" worktree add --quiet --detach "$utsjekk" "$sha"
+    cd "$utsjekk"
+    just test-fast
 
 # Ekte Home Assistant. target=minimum er versjonen hacs.json lover,
 # target=current er nyeste vi har sett på. Begge skal være grønne.

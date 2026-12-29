@@ -24,7 +24,7 @@ HA_CACHE_NOK_PER_KWH_EKS_MVA: Final[float] = 1.2284
 
 # Faktura 012345683, BKK april 2026: Norgespris-snittpris -1.0333 kr/kWh.
 # Implisitt snittspot inkl. mva = 0.50 - (-1.0333) = 1.5333 kr/kWh.
-# (Norgespris-fastpris er 0.50 kr/kWh inkl. mva i NORGESPRIS_INKL_MVA_STANDARD.)
+# (Norgespris-fastpris er 0.50 kr/kWh inkl. mva, get_norgespris_inkl_mva_ved i const.py.)
 FAKTURA_SNITT_INKL_MVA: Final[float] = 1.5333
 
 # Norges Bank SDMX-JSON API. NB-middelkurs er mid-point i interbankmarkedet

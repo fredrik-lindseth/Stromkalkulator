@@ -1219,3 +1219,54 @@ class TestPrisenhetUbekreftet:
 
         reist = [i for i in _issue_ids(coord_module.ir) if i.startswith("prisenhet_ubekreftet")]
         assert len(reist) == 1
+
+
+class TestLoggen:
+    """Én linje når noe slutter å virke og én når det er i orden, ikke én per poll."""
+
+    @staticmethod
+    def _linjer(caplog) -> list[str]:
+        return [r.getMessage() for r in caplog.records if r.name.endswith("coordinator")]
+
+    def test_langt_utfall_gir_en_linje_inn_og_en_ut(self, coord_module, caplog):
+        caplog.set_level("INFO")
+        benk = Sensorbenk()
+        coord = _lag_coordinator(coord_module, benk)
+        start = datetime(2026, 6, 15, 12, 0)
+        _poll(coord_module, coord, start)
+        benk.sett("sensor.spot_price", "unavailable")
+        # Utfallet går over til utløpt pris underveis. Det er samme hendelse.
+        for time in range(1, 6):
+            _poll(coord_module, coord, start + timedelta(hours=time))
+        assert [linje for linje in self._linjer(caplog) if "sensor.spot_price" in linje] == [
+            "Mangler verdier fra spotpris-sensoren (sensor.spot_price)"
+        ]
+
+        caplog.clear()
+        benk.sett("sensor.spot_price", 1.2)
+        for minutt in range(3):
+            _poll(coord_module, coord, start + timedelta(hours=6, minutes=minutt))
+        assert [linje for linje in self._linjer(caplog) if "sensor.spot_price" in linje] == [
+            "Får verdier igjen fra spotpris-sensoren (sensor.spot_price)"
+        ]
+
+    def test_kort_glipp_logges_ikke(self, coord_module, caplog):
+        caplog.set_level("INFO")
+        benk = Sensorbenk()
+        coord = _lag_coordinator(coord_module, benk)
+        start = datetime(2026, 6, 15, 12, 0)
+        _poll(coord_module, coord, start)
+        benk.sett("sensor.power", "unavailable")
+        _poll(coord_module, coord, start + timedelta(minutes=10))
+        benk.sett("sensor.power", 5000)
+        _poll(coord_module, coord, start + timedelta(minutes=11))
+        assert not [linje for linje in self._linjer(caplog) if "verdier" in linje]
+
+    def test_for_hoy_effekt_logges_en_gang_per_hendelse(self, coord_module, caplog):
+        benk = Sensorbenk()
+        coord = _lag_coordinator(coord_module, benk)
+        start = datetime(2026, 6, 15, 12, 0)
+        for minutt, verdi in enumerate([9e6, 9e6, 9e6, 5000, 9e6, 9e6]):
+            benk.sett("sensor.power", verdi)
+            _poll(coord_module, coord, start + timedelta(minutes=minutt))
+        assert len([linje for linje in self._linjer(caplog) if "over grensen" in linje]) == 2

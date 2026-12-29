@@ -11,7 +11,6 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from stromkalkulator.const import STROMSTOTTE_LEVEL
 from stromkalkulator.sensor import (
     AkkumulertKostnadSensor,
     ElectricityCompanyTotalSensor,
@@ -292,9 +291,10 @@ class TestSensorAttributes:
         assert "neste_trinn_pris" in attrs
 
     def test_stromstotte_attributes(self, mock_coordinator, mock_entry):
+        mock_coordinator.data["stromstotte_terskel"] = 0.9875
         sensor = StromstotteSensor(mock_coordinator, mock_entry)
         attrs = sensor.extra_state_attributes
-        assert attrs["terskel"] == STROMSTOTTE_LEVEL
+        assert attrs["terskel"] == 0.9875
         assert attrs["dekningsgrad"] == "90%"
 
     def test_total_pris_inkl_avgifter_attributes(self, mock_coordinator, mock_entry):

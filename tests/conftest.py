@@ -28,6 +28,8 @@ sys.modules["homeassistant.helpers.issue_registry"] = MagicMock()
 sys.modules["homeassistant.helpers.storage"] = MagicMock()
 sys.modules["homeassistant.helpers.update_coordinator"] = MagicMock()
 sys.modules["homeassistant.helpers.entity"] = MagicMock()
+# DeviceInfo som ekte dict, så device_info kan inspiseres i testene.
+sys.modules["homeassistant.helpers.device_registry"] = MagicMock(DeviceInfo=dict)
 sys.modules["homeassistant.helpers.selector"] = MagicMock()
 sys.modules["homeassistant.components.sensor"] = MagicMock()
 _ha_util_mock = MagicMock()
@@ -54,6 +56,9 @@ sys.modules["homeassistant.util.dt"] = _dt_util_mock
 
 class FakeCoordinatorEntity:
     """Minimal CoordinatorEntity-stub: lagrer bare coordinator-referansen."""
+
+    def __class_getitem__(cls, _coordinatortype):
+        return cls
 
     def __init__(self, coordinator):
         self.coordinator = coordinator
@@ -317,7 +322,7 @@ def sample_spot_prices():
 
     Terskel 2026: 77 øre eks. mva * 1.25 = 96.25 øre inkl. mva = 0.9625 NOK/kWh
     """
-    from custom_components.stromkalkulator.const import STROMSTOTTE_LEVEL
+    from tests.satser_2026 import STROMSTOTTE_LEVEL
 
     return {
         "low": 0.50,

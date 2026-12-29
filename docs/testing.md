@@ -19,7 +19,7 @@ Kjør begge HA-målene ved endringer i setup, config-flow, entiteter, migrering 
 
 `just zizmor` sjekker GitHub-workflowene og Dependabot-oppsettet med en låst versjon av [zizmor](https://docs.zizmor.sh/). Funn på middels og høyt nivå feller sjekken, og unntak begrunnes i `.github/zizmor.yml`. Kjør den når du endrer noe under `.github/`. CI kjører den sammen med kvalitetssjekkene. `uvx` må kunne hente zizmor første gang, men selve sjekken bruker ikke nettet.
 
-Actions pinnes til full commit-SHA med versjonen som kommentar, og Dependabot foreslår nye versjoner ukentlig. Unntaket er de nattlige HACS- og Hassfest-kjøringene, som følger `main` og `master` for å fange nye krav.
+Actions pinnes til full commit-SHA med versjonen som kommentar, og Dependabot foreslår nye versjoner ukentlig. Unntaket er de nattlige HACS- og Hassfest-kjøringene, som følger `main` og `master` for å fange nye krav. CodeQL analyserer Python, JavaScript og workflowene ved push til main, i pull requests og ukentlig. Funnene vises under Security på GitHub og stopper ikke en utgivelse.
 
 ## Ekte Home Assistant
 

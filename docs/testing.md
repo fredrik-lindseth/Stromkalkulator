@@ -15,6 +15,12 @@ Kjør begge HA-målene ved endringer i setup, config-flow, entiteter, migrering 
 
 `just test-fast` kjører `just test-unit-fast` og `just check`. `just test` kjører hele `just test-unit` og de samme kvalitetssjekkene. Hurtigtesten utelater bare hele månedsavspillinger merket `full_replay`. Ved feilsøking kan du avgrense med for eksempel `just test-unit -k energiledd`.
 
+## Sikkerhetssjekk av workflowene
+
+`just zizmor` sjekker GitHub-workflowene og Dependabot-oppsettet med en låst versjon av [zizmor](https://docs.zizmor.sh/). Funn på middels og høyt nivå feller sjekken, og unntak begrunnes i `.github/zizmor.yml`. Kjør den når du endrer noe under `.github/`. CI kjører den sammen med kvalitetssjekkene. `uvx` må kunne hente zizmor første gang, men selve sjekken bruker ikke nettet.
+
+Actions pinnes til full commit-SHA med versjonen som kommentar, og Dependabot foreslår nye versjoner ukentlig. Unntaket er de nattlige HACS- og Hassfest-kjøringene, som følger `main` og `master` for å fange nye krav.
+
 ## Ekte Home Assistant
 
 `tests_ha/` dekker registrering og oppsett, config-flow, entiteter, migrering, reparasjoner og lagring med ekte HA. Stubmiljøet i `tests/` må holdes separat. Ved feil i minimumsmålet må kompatibiliteten rettes eller minimumsversjonen endres med begrunnelse i `hacs.json` og CHANGELOG.

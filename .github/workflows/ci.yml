@@ -25,7 +25,7 @@ on:
 # Alle actions er pinnet til full commit-SHA med versjonen som kommentar, fordi
 # en tagg kan flyttes og grafen her avgjør hva som slippes. Dependabot foreslår
 # nye versjoner ukentlig (.github/dependabot.yml). Ikke bytt en SHA tilbake til
-# en tagg.
+# en tagg; `just zizmor` feller det.
 
 permissions:
   contents: read
@@ -268,6 +268,9 @@ jobs:
 
       - name: Lint, format, typer og død kode
         run: just check
+
+      - name: Sikkerhetssjekk av workflowene
+        run: just zizmor
 
       - name: Validate manifest
         run: |

@@ -2,6 +2,18 @@
 
 Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Ikke sluppet]
+
+### Lagt til
+
+- Oppsettet foreslår spotpris fra Nord Pool og målere fra Energy eller Tibber Pulse når det er tydelig hvilke som er riktige. <!--kort-->
+- Sjekk at forslagene gjelder anlegget ditt. [Slik velges de.](docs/input-sensorer.md#felt-som-er-fylt-ut-på-forhånd)
+
+### Endret
+
+- Du må velge nettselskap når du legger til et anlegg. Før var BKK valgt på forhånd. <!--kort-->
+- Anlegg du alt har satt opp, beholder nettselskapet og sensorene sine.
+
 ## [1.22.0]
 
 ### Lagt til

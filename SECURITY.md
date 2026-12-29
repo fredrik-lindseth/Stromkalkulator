@@ -2,7 +2,7 @@
 
 ## Hva du stoler på når du installerer
 
-Home Assistant kjører egendefinerte integrasjoner uten sandkasse. Koden her har samme tilgang som Home Assistant selv, både til hjemmet ditt og til dataene dine. [Dokumentasjonen for Marketplace](https://www.home-assistant.io/integrations/marketplace/) sier at Home Assistant-prosjektet ikke tester, reviderer eller støtter det som ligger der, og at du installerer på egen risiko. Siden nevner ikke om byggattestasjoner kontrolleres.
+Home Assistant kjører egendefinerte integrasjoner uten sandkasse. Koden her har samme tilgang som Home Assistant selv, både til hjemmet ditt og til dataene dine. [Dokumentasjonen for Marketplace](https://www.home-assistant.io/integrations/marketplace/) sier at Home Assistant-prosjektet ikke tester, reviderer eller støtter det som ligger der, og at du installerer på egen risiko.
 
 Strømkalkulator leser sensorene du velger, og regner lokalt. Integrasjonen gjør ingen nettverkskall, installerer ingen Python-pakker og kaller ingen tjenester i Home Assistant, så den styrer ikke andre enheter. Målinger og beregninger lagres i Home Assistants egen lagringsmappe. Strøm-panelet laster ingenting fra andre nettsteder og henter data med én lesende kommando, som krever administrator eller lesetilgang til alle entiteter. Diagnostikkfilen bygges fra en liste over tillatte felt. Den inneholder forbrukstall og nettselskap, så les den før du deler den.
 
@@ -10,7 +10,7 @@ Du må uansett stole på vedlikeholderen og GitHub-kontoen bak repoet. Det er é
 
 ### Sjekk selv
 
-Klon repoet og velg versjonen du vil se på.
+Klon repoet og velg versjonen du vil se på. Bytt ut versjonsnumrene i eksemplene.
 
 ```bash
 git clone https://github.com/fredrik-lindseth/Stromkalkulator.git

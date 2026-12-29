@@ -34,6 +34,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ### Dokumentert
 
+- [Sikkerhetssiden](SECURITY.md) sier hva Strømkalkulator har tilgang til, hva du må stole på, og hvordan du sjekker koden selv. Sårbarheter kan nå meldes privat på GitHub.
 - [Alle innstillingene](docs/innstillinger.md) er samlet på én side, sammen med hvordan du fjerner Strømkalkulator.
 - [Energy Dashboard](docs/sensorer.md#energy-dashboard) forklarer hvordan du unngår å regne med fastleddet to ganger når Home Assistant får faste kostnader.
 

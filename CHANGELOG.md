@@ -8,6 +8,8 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 - Fra 1. januar 2027 bruker Strømkalkulator 45 øre/kWh for Norgespris og 79 øre/kWh som terskel for strømstøtte. Begge beløpene er før mva. <!--kort-->
 - Med 25 % mva. blir [Norgespris](docs/beregninger.md#norgespris) 56,25 øre/kWh og [terskelen for strømstøtte](docs/beregninger.md#strømstøtte) 98,75 øre/kWh. Desemberforbruk regnes med satsene for 2026, også når målingen kommer i januar.
+- Er avgiftene bakt inn i energileddet på fakturaen, viser fakturarapporten nå dag og natt med avgifter hver for seg. Det gjelder fra den første måneden som starter etter oppdateringen.
+- Loggen i Home Assistant sier fra én gang når en måler slutter å levere, og én gang når den er tilbake.
 
 ### Endret
 
@@ -19,6 +21,9 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - [Klive har varslet økt nettleie fra 1. januar](https://klive.no/aktuelt/nye-nettleiepriser-fra-1-januar-2027/). Sjekk [prislisten](https://klive.no/har-strom/nettleiepriser/) når du sammenligner med fakturaen.
 - Hvis en nasjonal sats mangler ved årsskiftet, viser **Reparasjoner** hvilken sats det gjelder og hvordan det påvirker beløpene dine. <!--kort-->
 - Du får bare varsel om manglende Norgespris hvis et aktivt anlegg har avtale for året. Varselet forsvinner når de relevante [satsene](docs/aarsskifte.md#hva-brukeren-ser) er på plass.
+- Slår du av et anlegg, skjules varslene for det i **Reparasjoner**. Det krever Home Assistant 2026.11 eller nyere.
+- Enhetene fra Strømkalkulator er merket som tjenester i Home Assistant. Navn og sensorer er som før.
+- **Strøm**-siden følger bakgrunnen i temaet ditt når temaet setter en egen bakgrunn for sidene.
 
 ### Fikset
 
@@ -31,6 +36,9 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - Får du fortsatt forslag om forbrukssensorene? Velg samlet målerstand både i Energy og som energimåler i Strømkalkulator. Med Tibber Pulse heter den **Forbruk siste måler**, og på Pow-U slutter den på `_tpi`. Vil du ikke bytte, velger du **Dismiss**. Legger du til forslagene, telles strømmen to ganger. [Se hvordan forslagene virker.](docs/sensorer.md#forslag-til-målere)
 - Feltene for nettselskap og mva. på spotprisen har fått hjelpetekst i alle steg av oppsettet. Hjelpetekstene for mva., energimåler og egne kapasitetstrinn er enklere å følge.
 - På telefoner med hakk eller hjemindikator får **Strøm**-siden riktig luft øverst og nederst. I Home Assistant 2026.8 og nyere ble luften lagt til to ganger, og i de eldste støttede versjonene kunne toppen havne under hakket.
+- Oppsettet og **Reparasjoner** viser energileddet med avgiftene for inneværende år. Før var de låst til satsene for 2026. Beregningene brukte riktige satser hele tiden.
+- Viser effektmåleren en umulig høy verdi, logges det én gang og ikke hvert minutt.
+- Får ikke **Strøm**-siden hentet data, eller feiler flyttingen av lagrede data, står feilen på språket ditt.
 - På mobil viser **Vis poster** igjen pilen som sier at du kan åpne den.
 - Etter en oppgradering henter nettleseren den nye utgaven av **Strøm**-siden. Før kunne den vise den gamle en stund.
 

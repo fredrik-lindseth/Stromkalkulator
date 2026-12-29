@@ -9,7 +9,7 @@ Sensors marked _(optional)_ are disabled by default.
 ## Energy Dashboard
 
 1. Enable **Accumulated electricity cost** (**Akkumulert strømkostnad**) on the **Månedlig forbruk** device.
-2. Go to **Settings > Dashboards > Energy** and select **Add grid connection**. Select your electricity meter’s kWh sensor under **Energy imported from grid**. Older versions of Home Assistant call these **Add consumption** and **Consumed energy**.
+2. Go to **Settings > Dashboards > Energy** and select **Add grid connection**. Select your electricity meter’s kWh sensor under **Energy imported from grid**, preferably the same cumulative meter reading you use as the energy meter in Strømkalkulator. Older versions of Home Assistant call these **Add consumption** and **Consumed energy**.
 3. Select **Use an entity tracking the total costs** and **Accumulated electricity cost**.
 
 If you use **Total price incl. fees** with **Use an entity with current price**, the fixed charge is spread per kWh and the monthly amount can be off. [See the example calculation (Norwegian).](beregninger.md#totalpris)
@@ -18,7 +18,11 @@ If you use **Total price incl. fees** with **Use an entity with current price**,
 
 From Home Assistant 2026.12, Energy suggests meters that are not set up yet. Only add your electricity meter. The consumption sensors from Strømkalkulator show the same electricity, so adding one of them as well counts it twice.
 
-If you have selected an energy meter in Strømkalkulator and use the same meter in Energy, the consumption sensors are not suggested. Otherwise, select **Dismiss** on the suggestions from Strømkalkulator. This also applies to the export sensors. The choice is stored per user and can be undone under **Show dismissed meters**.
+If you have selected an energy meter in Strømkalkulator and use the same meter in Energy, the consumption sensors are not suggested. If you still get the suggestions, select the cumulative meter reading in both places. With Tibber Pulse it is called **Last meter consumption**, and on Pow-U its name ends in `_tpi`. In Strømkalkulator, do not select a counter that restarts every hour or every day.
+
+If you change the meter in Energy, it shows the history of the new sensor, which may be shorter than what you have now.
+
+If you do not want to change, or have no such sensor, select **Dismiss** on the suggestions from Strømkalkulator. Do the same for suggested export sensors. The choice is stored per user and can be undone under **Show dismissed meters**.
 
 ### Fixed costs
 

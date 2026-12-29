@@ -7,7 +7,7 @@ Sensorer merket _(valgfri)_ er deaktivert som standard. Du kan slå dem på i en
 ## Energy Dashboard
 
 1. Aktiver **Akkumulert strømkostnad** på enheten **Månedlig forbruk**.
-2. Gå til **Settings > Dashboards > Energy** og velg **Add grid connection**. Velg strømmålerens kWh-sensor under **Energy imported from grid**. I eldre versjoner av Home Assistant heter valgene **Add consumption** og **Consumed energy**.
+2. Gå til **Settings > Dashboards > Energy** og velg **Add grid connection**. Velg strømmålerens kWh-sensor under **Energy imported from grid**, helst den samme samlede målerstanden som du bruker som [energimåler i Strømkalkulator](input-sensorer.md#energimåler). I eldre versjoner av Home Assistant heter valgene **Add consumption** og **Consumed energy**.
 3. Velg **Use an entity tracking the total costs** og **Akkumulert strømkostnad**.
 
 Med **Use an entity with current price** kan du bruke **Totalpris inkl. avgifter**. Da fordeles kapasitetsleddet per kWh, og månedsbeløpet kan bli feil. [Se regneeksempel.](beregninger.md#totalpris)
@@ -16,7 +16,11 @@ Med **Use an entity with current price** kan du bruke **Totalpris inkl. avgifter
 
 Fra Home Assistant 2026.12 foreslår Energy målere som ikke er satt opp. Legg bare til strømmåleren din. Forbrukssensorene fra Strømkalkulator viser den samme strømmen, så legger du til en av dem også, telles forbruket to ganger.
 
-Har du valgt energimåler i Strømkalkulator og bruker den samme måleren i Energy, foreslås ikke forbrukssensorene. Ellers velger du **Dismiss** på forslagene fra Strømkalkulator. Det gjelder også eksportsensorene. Valget lagres per bruker og kan angres under **Show dismissed meters**.
+Har du valgt energimåler i Strømkalkulator og bruker den samme måleren i Energy, foreslås ikke forbrukssensorene. Får du forslagene likevel, velger du samlet målerstand begge steder. Med Tibber Pulse heter den **Forbruk siste måler**, og på Pow-U slutter den på `_tpi`. Ikke velg en teller som starter på nytt hver time eller hvert døgn i Strømkalkulator.
+
+Bytter du måler i Energy, vises historikken til den nye sensoren. Den kan være kortere enn historikken du har nå.
+
+Vil du ikke bytte, eller mangler du en slik sensor, velger du **Dismiss** på forslagene fra Strømkalkulator. Gjør det samme med forslag om eksportsensorene. Valget lagres per bruker og kan angres under **Show dismissed meters**.
 
 ### Faste kostnader
 

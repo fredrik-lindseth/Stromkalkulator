@@ -29,8 +29,8 @@
         "data_description": {
           "power_sensor": "Sensor som viser nåværende strømforbruk i watt, f.eks. fra HAN-port, Tibber Pulse eller P1-måler.",
           "spot_price_sensor": "Sensor med gjeldende spotpris i NOK/kWh. Vanligvis «Current price» fra Nord Pool-integrasjonen.",
-          "spotpris_inkl_mva": "La stå av for HA-core nordpool-integrasjon (leverer eks. mva). Slå på hvis sensoren din allerede inkluderer mva (f.eks. eldre custom_components/nordpool med VAT=true, eller egendefinert template-sensor).",
-          "energy_sensor": "Velg samlet målerstand for strøm fra nettet (OBIS 1.8.0). Med Tibber Pulse velger du «Forbruk siste måler» («Last meter consumption»). La feltet stå tomt for å beregne forbruket fra effektmåleren.",
+          "spotpris_inkl_mva": "La stå av for den innebygde Nord Pool-integrasjonen. Slå på hvis prisen fra sensoren din allerede inkluderer mva.",
+          "energy_sensor": "Anbefales, fordi målt forbruk gir bedre fakturakontroll enn et anslag. Velg samlet målerstand for strøm fra nettet (OBIS 1.8.0). Med Tibber Pulse velger du «Forbruk siste måler» («Last meter consumption»). La feltet stå tomt for å beregne forbruket fra effektmåleren.",
           "electricity_provider_price_sensor": "Sensor med totalprisen fra din strømleverandør (f.eks. Tibber «Electricity price»). Kun for å vise «Total strømpris (strømavtale)»-sensoren som sammenligning mot din faktiske avtale. Påvirker ingen andre beregninger. Hopp over hvis du har spotpris direkte eller Norgespris.",
           "export_power_sensor": "Effektmåler for eksport til nettet (OBIS 2.7.0) i watt, kun for plusskunder med solceller. Brukes til å beregne salgsinntekt og netto månedskostnad. Hopp over hvis du ikke har solceller."
         }
@@ -56,11 +56,11 @@
           "egendefinert_kapasitetstrinn": "Kapasitetstrinn fra prislisten din (valgfritt)"
         },
         "data_description": {
-          "spotpris_inkl_mva": "La stå av for HA-core nordpool-integrasjon (leverer eks. mva). Slå på hvis sensoren din allerede inkluderer mva (f.eks. eldre custom_components/nordpool med VAT=true, eller egendefinert template-sensor).",
+          "spotpris_inkl_mva": "La stå av for den innebygde Nord Pool-integrasjonen. Slå på hvis prisen fra sensoren din allerede inkluderer mva.",
           "avgiftssone": "Bestemmer mva og forbruksavgift. Mva-fritaket følger fylke, ikke prisområde: «Nord-Norge» gjelder Nordland og Troms, «Tiltakssonen» gjelder Finnmark og Nord-Troms (mval. § 6-6). Alle andre, inkludert NO3 (Trøndelag og Møre og Romsdal), velger «Sør-Norge» og betaler 25 % mva.",
           "energiledd_dag": "Ren nettleie for dag. Finn beløpet «energiledd» eller «overføring» på prislisten din, før forbruksavgift, Enova og mva.",
           "energiledd_natt": "Ren nettleie for natt/helg. Hvis nettselskapet bruker flat sats, sett samme verdi som dag.",
-          "egendefinert_kapasitetstrinn": "Fastleddet slik nettselskapet ditt fører det: ett trinn per rad i prislisten, skrevet som kW-grense og kr/mnd inkl. mva skilt av kolon, og trinnene skilt av komma. Formen er «kW-grense:kr/mnd,kW-grense:kr/mnd», kW-grensene må stige, og øverste trinn gjelder alt over grensen under. Beløpene henter du fra prislisten eller nettleiefakturaen din. Vi viser ingen eksempeltall her, for vi har ingen prisliste for Egendefinert, og tall herfra ville vært et annet nettselskaps priser. Lar du feltet stå tomt, står kapasitetstrinn, månedlig nettleie, månedlig total, estimert månedskostnad og akkumulert kostnad som Ukjent. Det er med vilje: et gjettet fastledd ser ut som en pris uten å være det."
+          "egendefinert_kapasitetstrinn": "Skriv ett trinn per rad i prislisten på formen «kW-grense:kr/mnd,kW-grense:kr/mnd». Begynn med laveste kW-grense, og bruk beløp inkl. mva. Øverste trinn gjelder også alt over sin egen grense. Du finner beløpene i prislisten eller på nettleiefakturaen. Lar du feltet stå tomt, vises fastleddet og månedsbeløpene som Ukjent."
         }
       },
       "reconfigure": {
@@ -91,15 +91,15 @@
           "avgiftssone": "Settes automatisk fra nettselskap. Overstyr kun hvis du vet du tilhører en annen sone.",
           "power_sensor": "Sensor som viser nåværende strømforbruk i watt, f.eks. fra HAN-port, Tibber Pulse eller P1-måler.",
           "spot_price_sensor": "Sensor med gjeldende spotpris i NOK/kWh. Vanligvis «Current price» fra Nord Pool-integrasjonen.",
-          "spotpris_inkl_mva": "La stå av for HA-core nordpool-integrasjon (leverer eks. mva). Slå på hvis sensoren din allerede inkluderer mva.",
-          "energy_sensor": "Velg samlet målerstand for strøm fra nettet (OBIS 1.8.0). Med Tibber Pulse velger du «Forbruk siste måler» («Last meter consumption»). La feltet stå tomt for å beregne forbruket fra effektmåleren.",
+          "spotpris_inkl_mva": "La stå av for den innebygde Nord Pool-integrasjonen. Slå på hvis prisen fra sensoren din allerede inkluderer mva.",
+          "energy_sensor": "Anbefales, fordi målt forbruk gir bedre fakturakontroll enn et anslag. Velg samlet målerstand for strøm fra nettet (OBIS 1.8.0). Med Tibber Pulse velger du «Forbruk siste måler» («Last meter consumption»). La feltet stå tomt for å beregne forbruket fra effektmåleren.",
           "electricity_provider_price_sensor": "Sensor med totalprisen fra din strømleverandør (f.eks. Tibber «Electricity price»). Kun for å vise «Total strømpris (strømavtale)»-sensoren som sammenligning mot din faktiske avtale. Påvirker ingen andre beregninger. Hopp over hvis du har spotpris direkte eller Norgespris.",
           "export_power_sensor": "Effektmåler for eksport til nettet (OBIS 2.7.0) i watt, kun for plusskunder med solceller. Brukes til å beregne salgsinntekt og netto månedskostnad. Hopp over hvis du ikke har solceller.",
           "energiledd_dag": "Ren nettleie eks. mva og avgifter. La feltet stå tomt for å følge nettselskapets prisliste, så oppdateres satsen av seg selv når prislisten endres. Fyller du inn et tall, er det ditt som gjelder til du tømmer feltet igjen.",
           "energiledd_natt": "Ren nettleie eks. mva og avgifter. Samme regel som for dag: tomt felt følger prislisten, utfylt felt gjelder foran den. Sett samme verdi som dag for flat sats.",
           "kapasitet_varsel_terskel": "Varsle når margin til neste kapasitetstrinn er under denne verdien. Standard: 2.0 kW.",
           "energi_frossen_timer": "Meld fra når energimåleren ikke har økt på så mange timer. Standard: 3. Sett den høyere på en hytte eller et anlegg som står tomt i perioder, ellers varsler den hver gang hovedbryteren er av.",
-          "egendefinert_kapasitetstrinn": "Fastleddet slik nettselskapet ditt fører det: ett trinn per rad i prislisten, skrevet som kW-grense og kr/mnd inkl. mva skilt av kolon, og trinnene skilt av komma. Formen er «kW-grense:kr/mnd,kW-grense:kr/mnd», kW-grensene må stige, og øverste trinn gjelder alt over grensen under. Beløpene henter du fra prislisten eller nettleiefakturaen din. Vi viser ingen eksempeltall her, for vi har ingen prisliste for Egendefinert, og tall herfra ville vært et annet nettselskaps priser. Lar du feltet stå tomt, står kapasitetstrinn, månedlig nettleie, månedlig total, estimert månedskostnad og akkumulert kostnad som Ukjent. Det er med vilje: et gjettet fastledd ser ut som en pris uten å være det.",
+          "egendefinert_kapasitetstrinn": "Skriv ett trinn per rad i prislisten på formen «kW-grense:kr/mnd,kW-grense:kr/mnd». Begynn med laveste kW-grense, og bruk beløp inkl. mva. Øverste trinn gjelder også alt over sin egen grense. Du finner beløpene i prislisten eller på nettleiefakturaen. Lar du feltet stå tomt, vises fastleddet og månedsbeløpene som Ukjent.",
           "norgespris_startvalg": "Velg når Norgespris skal gjelde i beregningen. Velg Av hvis du ikke har Norgespris."
         }
       },
@@ -164,15 +164,15 @@
           "avgiftssone": "Settes automatisk fra nettselskap. Overstyr kun hvis du vet du tilhører en annen sone.",
           "power_sensor": "Sensor som viser nåværende strømforbruk i watt, f.eks. fra HAN-port, Tibber Pulse eller P1-måler.",
           "spot_price_sensor": "Sensor med gjeldende spotpris i NOK/kWh. Vanligvis «Current price» fra Nord Pool-integrasjonen.",
-          "spotpris_inkl_mva": "La stå av for HA-core nordpool-integrasjon (leverer eks. mva). Slå på hvis sensoren din allerede inkluderer mva.",
-          "energy_sensor": "Velg samlet målerstand for strøm fra nettet (OBIS 1.8.0). Med Tibber Pulse velger du «Forbruk siste måler» («Last meter consumption»). La feltet stå tomt for å beregne forbruket fra effektmåleren.",
+          "spotpris_inkl_mva": "La stå av for den innebygde Nord Pool-integrasjonen. Slå på hvis prisen fra sensoren din allerede inkluderer mva.",
+          "energy_sensor": "Anbefales, fordi målt forbruk gir bedre fakturakontroll enn et anslag. Velg samlet målerstand for strøm fra nettet (OBIS 1.8.0). Med Tibber Pulse velger du «Forbruk siste måler» («Last meter consumption»). La feltet stå tomt for å beregne forbruket fra effektmåleren.",
           "electricity_provider_price_sensor": "Sensor med totalprisen fra din strømleverandør (f.eks. Tibber «Electricity price»). Kun for å vise «Total strømpris (strømavtale)»-sensoren som sammenligning mot din faktiske avtale. Påvirker ingen andre beregninger. Hopp over hvis du har spotpris direkte eller Norgespris.",
           "export_power_sensor": "Effektmåler for eksport til nettet (OBIS 2.7.0) i watt, kun for plusskunder med solceller. Brukes til å beregne salgsinntekt og netto månedskostnad. Hopp over hvis du ikke har solceller.",
           "energiledd_dag": "Ren nettleie eks. mva og avgifter. La feltet stå tomt for å følge nettselskapets prisliste, så oppdateres satsen av seg selv når prislisten endres. Fyller du inn et tall, er det ditt som gjelder til du tømmer feltet igjen.",
           "energiledd_natt": "Ren nettleie eks. mva og avgifter. Samme regel som for dag: tomt felt følger prislisten, utfylt felt gjelder foran den. Sett samme verdi som dag for flat sats.",
           "kapasitet_varsel_terskel": "Varsle når margin til neste kapasitetstrinn er under denne verdien. Standard: 2.0 kW.",
           "energi_frossen_timer": "Meld fra når energimåleren ikke har økt på så mange timer. Standard: 3. Sett den høyere på en hytte eller et anlegg som står tomt i perioder, ellers varsler den hver gang hovedbryteren er av.",
-          "egendefinert_kapasitetstrinn": "Fastleddet slik nettselskapet ditt fører det: ett trinn per rad i prislisten, skrevet som kW-grense og kr/mnd inkl. mva skilt av kolon, og trinnene skilt av komma. Formen er «kW-grense:kr/mnd,kW-grense:kr/mnd», kW-grensene må stige, og øverste trinn gjelder alt over grensen under. Beløpene henter du fra prislisten eller nettleiefakturaen din. Vi viser ingen eksempeltall her, for vi har ingen prisliste for Egendefinert, og tall herfra ville vært et annet nettselskaps priser. Lar du feltet stå tomt, står kapasitetstrinn, månedlig nettleie, månedlig total, estimert månedskostnad og akkumulert kostnad som Ukjent. Det er med vilje: et gjettet fastledd ser ut som en pris uten å være det.",
+          "egendefinert_kapasitetstrinn": "Skriv ett trinn per rad i prislisten på formen «kW-grense:kr/mnd,kW-grense:kr/mnd». Begynn med laveste kW-grense, og bruk beløp inkl. mva. Øverste trinn gjelder også alt over sin egen grense. Du finner beløpene i prislisten eller på nettleiefakturaen. Lar du feltet stå tomt, vises fastleddet og månedsbeløpene som Ukjent.",
           "norgespris_startvalg": "Velg når Norgespris skal gjelde i beregningen. Velg Av hvis du ikke har Norgespris."
         }
       },

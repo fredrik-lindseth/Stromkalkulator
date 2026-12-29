@@ -27,8 +27,8 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - Når målerstanden går ned eller øker uvanlig mye, får du egne råd for hvert tilfelle og ser hvilken sensor du bør sjekke i **Historikk**. <!--kort-->
 - For Haringnett er energileddet rettet fra [1. august 2026](docs/satsendringer.md#haringnett-fra-august-2026). [Prislisten for 2027](https://www.haringnett.no/s/Nett_Tariffhefte_01_01_2027_Haringnett.pdf) dekker privatkunder til og med 25 kW. Over grensen vises fastleddet som ukjent.
 - Energy i Home Assistant 2026.12 foreslår ikke lenger forbrukssensorene som egne målere når du bruker samme energimåler i Energy og Strømkalkulator. <!--kort-->
-- Bruker du bare effektmåler, eller en annen måler i Energy, velger du **Dismiss** på forslagene fra Strømkalkulator. Ellers kan strømmen telles to ganger. [Se hvordan forslagene virker.](docs/sensorer.md#forslag-til-målere)
-- Feltene for nettselskap og mva. på spotprisen har fått hjelpetekst i alle steg av oppsettet.
+- Får du fortsatt forslag om forbrukssensorene? Velg samlet målerstand både i Energy og som energimåler i Strømkalkulator. Med Tibber Pulse heter den **Forbruk siste måler**, og på Pow-U slutter den på `_tpi`. Vil du ikke bytte, velger du **Dismiss**. Legger du til forslagene, telles strømmen to ganger. [Se hvordan forslagene virker.](docs/sensorer.md#forslag-til-målere)
+- Feltene for nettselskap og mva. på spotprisen har fått hjelpetekst i alle steg av oppsettet. Hjelpetekstene for mva., energimåler og egne kapasitetstrinn er enklere å følge.
 - På telefoner med hakk eller hjemindikator får **Strøm**-siden riktig luft øverst og nederst. I Home Assistant 2026.8 og nyere ble luften lagt til to ganger, og i de eldste støttede versjonene kunne toppen havne under hakket.
 - Etter en oppgradering henter nettleseren den nye utgaven av **Strøm**-siden. Før kunne den vise den gamle en stund.
 

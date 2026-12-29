@@ -244,6 +244,14 @@ async def test_energy_satt_opp_men_tomt(hass: HomeAssistant) -> None:
     assert await _forslag(hass) == {}
 
 
+async def test_energy_uten_kjent_api_stopper_ikke_oppsettet(hass: HomeAssistant, hass_storage) -> None:
+    _maalere(hass)
+    _energy(hass, hass_storage, _eldre_nett([IMPORT], [HAN_EFFEKT]))
+    # None i sys.modules gir ImportError, som om HA har flyttet modulen.
+    with patch.dict("sys.modules", {"homeassistant.components.energy.data": None}):
+        assert await _forslag(hass) == {}
+
+
 async def test_flere_maalere_i_energy_gir_ingen(hass: HomeAssistant, hass_storage) -> None:
     _maalere(hass)
     hass.states.async_set("sensor.hytte", "1", ENERGI)
@@ -261,6 +269,7 @@ async def test_flere_maalere_i_energy_gir_ingen(hass: HomeAssistant, hass_storag
         {**ENERGI, "state_class": "measurement"},
         {**ENERGI, "unit_of_measurement": "m³"},
         {"device_class": "energy", "state_class": "total"},
+        {**ENERGI, "device_class": "energy_storage"},
     ],
 )
 async def test_teller_som_ikke_er_maalerstand(hass: HomeAssistant, hass_storage, attributter) -> None:

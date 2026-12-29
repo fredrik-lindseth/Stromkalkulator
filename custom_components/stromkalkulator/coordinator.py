@@ -160,6 +160,7 @@ from .norgespris_etterberegning import (
 from .spotpris_mva import SpotprisMva
 from .tariff import Tariffoppslag
 from .timearkiv import Timearkiv
+from .varselanlegg import varselanlegg
 from .visningspris import Visningspris, beregn_visningspris
 
 if TYPE_CHECKING:
@@ -2122,6 +2123,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass,
             DOMAIN,
             f"energi_delta_forkastet_{self.entry.entry_id}",
+            **varselanlegg(self.entry),
             is_fixable=True,
             severity=ir.IssueSeverity.WARNING,
             translation_key="energi_tellerfall" if fall else "energi_delta_forkastet",
@@ -2353,6 +2355,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.hass,
                     DOMAIN,
                     issue_id,
+                    **varselanlegg(self.entry),
                     is_fixable=False,
                     severity=ir.IssueSeverity.WARNING,
                     translation_key=f"vakthold_{type_}",
@@ -3418,6 +3421,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass,
             DOMAIN,
             issue_id,
+            **varselanlegg(self.entry),
             is_fixable=True,
             severity=ir.IssueSeverity.WARNING,
             translation_key="prisenhet_ubekreftet",
@@ -4115,6 +4119,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.hass,
                 DOMAIN,
                 issue_id,
+                **varselanlegg(self.entry),
                 is_fixable=False,
                 severity=ir.IssueSeverity.ERROR,
                 translation_key=grunn,

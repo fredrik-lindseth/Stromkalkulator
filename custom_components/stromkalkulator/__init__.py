@@ -69,6 +69,7 @@ from .norgespris_avtale import (
 )
 from .sensorkilder import async_er_tibber_periodeteller
 from .tariff import Tariffoppslag, tariff_ved
+from .varselanlegg import varselanlegg
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -257,6 +258,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 hass,
                 DOMAIN,
                 f"spotpris_mva_check_{entry.entry_id}",
+                **varselanlegg(entry),
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key="spotpris_mva_check",
@@ -493,6 +495,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
             hass,
             DOMAIN,
             issue_id,
+            **varselanlegg(entry),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="tibber_periodeteller",
@@ -508,6 +511,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
             hass,
             DOMAIN,
             issue_id,
+            **varselanlegg(entry),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="nordpool_mva",
@@ -560,6 +564,7 @@ def _check_egendefinerte_satser(hass: HomeAssistant, entry: StromkalkulatorConfi
         hass,
         DOMAIN,
         issue_id,
+        **varselanlegg(entry),
         is_fixable=True,
         severity=ir.IssueSeverity.WARNING,
         translation_key="egendefinert_energiledd",
@@ -619,6 +624,7 @@ def _check_egendefinert_fastledd(hass: HomeAssistant, entry: StromkalkulatorConf
         hass,
         DOMAIN,
         issue_id,
+        **varselanlegg(entry),
         is_fixable=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key="egendefinert_fastledd_ulesbar" if ulesbar else "egendefinert_fastledd",
@@ -687,6 +693,7 @@ def _check_tariffmodus(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | 
         hass,
         DOMAIN,
         issue_id,
+        **varselanlegg(entry),
         is_fixable=True,
         severity=ir.IssueSeverity.WARNING,
         translation_key="tariff_ubekreftet",
@@ -719,6 +726,7 @@ def _check_delt_dso(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -> N
             hass,
             DOMAIN,
             issue_id,
+            **varselanlegg(entry),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="dso_delt",
@@ -765,6 +773,7 @@ def _check_sikringstrinn(hass: HomeAssistant, entry: ConfigEntry, naa: datetime 
             hass,
             DOMAIN,
             issue_id,
+            **varselanlegg(entry),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="sikringstrinn_mangler",
@@ -830,6 +839,7 @@ def _reis_med_aarsdemping(
     aar: int,
     translation_key: str,
     plassholdere: dict[str, str],
+    entry: ConfigEntry | None = None,
 ) -> None:
     """Reis et kalendervarsel, og la en demping gjelde bare året den ble gitt for.
 
@@ -869,6 +879,7 @@ def _reis_med_aarsdemping(
         hass,
         DOMAIN,
         issue_id,
+        **(varselanlegg(entry) if entry else {}),
         is_fixable=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key=translation_key,
@@ -895,6 +906,7 @@ def _sjekk_norgespris(hass: HomeAssistant, entry: ConfigEntry, aar: int) -> None
             aar=aar,
             translation_key="norgespris_utlopt",
             plassholdere={"aar": forrige_aar},
+            entry=entry,
         )
     else:
         ir.async_delete_issue(hass, DOMAIN, issue_id)

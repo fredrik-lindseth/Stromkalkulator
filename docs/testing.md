@@ -21,7 +21,9 @@ Current er låst via `pytest-homeassistant` 2026.12.4 og minimum via forgjengere
 
 Kjør `just zizmor` når du endrer noe under `.github/`. Den sjekker workflowene og Dependabot-oppsettet med en låst versjon av [zizmor](https://docs.zizmor.sh/), som `uvx` henter første gang. Funn på middels og høyt nivå feller sjekken, og unntak begrunnes i `.github/zizmor.yml`. CI kjører den også.
 
-Actions pinnes til full commit-SHA med versjonen som kommentar, og Dependabot foreslår nye versjoner ukentlig. Unntaket er de nattlige HACS- og Hassfest-kjøringene, som følger `main` og `master` for å fange nye krav. CodeQL analyserer Python, JavaScript og workflowene ved push til main, i pull requests og ukentlig. Funnene vises under Security på GitHub og stopper ikke en utgivelse.
+Actions pinnes til full commit-SHA med versjonen som kommentar, og Dependabot foreslår nye versjoner ukentlig. HACS- og Hassfest-kjøringene henter reglene i et containerbilde uten fast versjon, så de nattlige kjøringene fanger nye krav selv om actionen er pinnet. CodeQL analyserer Python, JavaScript og workflowene ved push til main, i pull requests og ukentlig. Funnene vises under Security på GitHub og stopper ikke en utgivelse.
+
+Kjente sårbarheter i `uv.lock` står i `osv-scanner.toml`, som OSV-Scanner og [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/fredrik-lindseth/Stromkalkulator) leser. Unntakene gjelder bare pakker en Home Assistant-versjon i testene krever i akkurat den versjonen, og de utløper. `tests/test_sarbarhetsunntak.py` feiler hvis en av dem havner i `manifest.json` eller ZIP-en. Kan en sårbar pakke oppdateres, gjør du det framfor å legge til et unntak.
 
 ## Ekte Home Assistant
 

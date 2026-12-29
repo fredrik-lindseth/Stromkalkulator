@@ -9,8 +9,8 @@
 [![GitHub release](https://img.shields.io/github/release/fredrik-lindseth/Stromkalkulator.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/releases)
 ![Installs](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=Installs&cacheSeconds=15600&url=https://analytics.home-assistant.io/custom_integrations.json&query=$.stromkalkulator.total)
 [![CI](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/ci.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/ci.yml)
-[![Package validation](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml)
-[![Hassfest](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml)
+[![CodeQL](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/codeql.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/fredrik-lindseth/Stromkalkulator/badge)](https://scorecard.dev/viewer/?uri=github.com/fredrik-lindseth/Stromkalkulator)
 [![codecov](https://codecov.io/gh/fredrik-lindseth/Stromkalkulator/graph/badge.svg)](https://codecov.io/gh/fredrik-lindseth/Stromkalkulator)
 [![Byggattestasjon](https://img.shields.io/badge/byggattestasjon-GitHub-41BDF5.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/attestations)
 

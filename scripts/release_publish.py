@@ -18,7 +18,8 @@ tre leddene bindes til den, og bindingen er etterprøvbar i ettertid:
 * Taggen opprettes eksplisitt på den SHA-en. Finnes den fra før, derefereres
   den (annotert eller lettvekts) og sammenlignes. Den flyttes aldri.
 * Attestasjonen verifiseres mot repo, kilde-SHA, signer-workflow og sha256-en
-  til ZIP-en *før* noe publiseres.
+  til ZIP-en *før* noe publiseres. Den samme attestasjonen legges ved
+  releasen som en fil, så den kan kontrolleres uten GitHub-innlogging.
 * Kandidaten må ligge på hovedgrenen. En kjøring fra en annen gren stopper, så
   det som går ut til brukerne ikke kan komme et sted fra som aldri har vært på
   main. Unntaket er prøveslipp av versjon 0.0.0, se krev_hovedgren.
@@ -64,6 +65,10 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 KOMPONENT = "custom_components/stromkalkulator"
 ASSET_NAVN = "stromkalkulator.zip"
+# Attestasjonen som fil ved siden av ZIP-en: én Sigstore-bunt per linje, slik
+# `gh attestation verify --bundle` leser den. Endelsen er in-toto sin for
+# signerte utsagn i JSON Lines, og `gh` krever .json eller .jsonl.
+BUNT_NAVN = f"{ASSET_NAVN}.intoto.jsonl"
 
 # Workflowen som har lov til å ha signert attestasjonen. Verifiseringen er
 # verdiløs uten dette leddet: uten det godtar vi en attestasjon laget av hvilken
@@ -231,6 +236,7 @@ class Gh:
         metode: str = "GET",
         data: dict[str, Any] | None = None,
         fil: Path | None = None,
+        filtype: str = "application/zip",
         aksept: str | None = None,
         paginate: bool = False,
         tillat_404: bool = False,
@@ -248,7 +254,7 @@ class Gh:
             argv += ["--input", "-"]
             stdin = json.dumps(data).encode()
         if fil is not None:
-            argv += ["--input", str(fil), "-H", "Content-Type: application/zip"]
+            argv += ["--input", str(fil), "-H", f"Content-Type: {filtype}"]
         argv.append(sti)
 
         res = self._kjor(argv, stdin=stdin)
@@ -387,14 +393,20 @@ def krev_hovedgren(gh: Gh, kandidat: Kandidat, *, proveslipp: bool) -> None:
 # --------------------------------------------------------------------------
 
 
-def verifiser_attestasjon(gh: Gh, kandidat: Kandidat, zipfil: Path, digest: str) -> None:
+def verifiser_attestasjon(
+    gh: Gh, kandidat: Kandidat, zipfil: Path, digest: str, *, bunt: Path | None = None
+) -> None:
     """Krev at attestasjonen gjelder denne filen, bygget fra denne SHA-en, her.
 
     `gh` gjør den kryptografiske jobben. Flaggene binder den til repo,
     kilde-SHA og signer-workflow, og vi leser i tillegg subject-digesten ut av
     svaret. Det siste er ikke overflødig: flaggene sier hvem som signerte, ikke
     at det var *denne* ZIP-en de signerte.
+
+    Uten `bunt` hentes attestasjonen fra GitHub. Med `bunt` leses den fra filen,
+    med de samme kravene, og da er det filen brukerne får som blir prøvd.
     """
+    kilde = ["--bundle", str(bunt)] if bunt is not None else []
     svar = gh.attestasjon(
         [
             "verify",
@@ -406,6 +418,7 @@ def verifiser_attestasjon(gh: Gh, kandidat: Kandidat, zipfil: Path, digest: str)
             "--signer-workflow",
             f"{kandidat.repo}/{SIGNER_WORKFLOW}",
             "--deny-self-hosted-runners",
+            *kilde,
             "--format",
             "json",
         ]
@@ -652,6 +665,52 @@ def sikre_asset(
     return "lastet opp og lest tilbake"
 
 
+def sikre_bunt(
+    gh: Gh,
+    kandidat: Kandidat,
+    release: dict[str, Any],
+    bunt: Path,
+    zipfil: Path,
+    digest: str,
+    arbeidsmappe: Path,
+) -> str:
+    """Attestasjonsfilen ligger på releasen og gjelder ZIP-en etterpå, eller vi stopper.
+
+    En ny kjøring på samme SHA attesterer på nytt og får en annen bunt for den
+    samme ZIP-en. En fil fra forrige forsøk kan derfor ikke sammenlignes byte
+    for byte. Den prøves mot ZIP-en i stedet, og står hvis den holder.
+    """
+    eksisterende = [a for a in release.get("assets", []) if a.get("name") == BUNT_NAVN]
+    if len(eksisterende) > 1:
+        raise Stopp(f"{kandidat.tag} har flere filer som heter {BUNT_NAVN}. Rydd for hånd.")
+    lest = arbeidsmappe / f"readback-{BUNT_NAVN}"
+    if eksisterende:
+        last_ned_asset(gh, kandidat, eksisterende[0], lest)
+        try:
+            verifiser_attestasjon(gh, kandidat, zipfil, digest, bunt=lest)
+        except Stopp as err:
+            raise Stopp(
+                f"{BUNT_NAVN} på {kandidat.tag} gjelder ikke ZIP-en. Filen byttes ikke automatisk. "
+                f"Slett den bevisst, og kjør på nytt.\n{err}"
+            ) from err
+        return "alt på plass, gjelder ZIP-en"
+
+    url = f"https://uploads.github.com/repos/{kandidat.repo}/releases/{release['id']}/assets?name={BUNT_NAVN}"
+    try:
+        gh.api(url, metode="POST", fil=bunt, filtype="application/jsonl")
+    except Feil as err:
+        print(f"! Opplastingen feilet ({err}). Leser tilbake for å se om den kom fram.", file=sys.stderr)
+
+    oppdatert = gh.api(f"repos/{kandidat.repo}/releases/{release['id']}")
+    etterpaa = [a for a in oppdatert.get("assets", []) if a.get("name") == BUNT_NAVN]
+    if len(etterpaa) != 1:
+        raise Feil(f"{BUNT_NAVN} ble ikke lastet opp til {kandidat.tag}")
+    # Bunten er verifisert mot ZIP-en før opplastingen, så lik sha256 er nok.
+    if last_ned_asset(gh, kandidat, etterpaa[0], lest) != sha256_av(bunt):
+        raise Stopp(f"{BUNT_NAVN} ble endret under opplastingen. Ikke publiser dette.")
+    return "lastet opp og lest tilbake"
+
+
 @dataclass(frozen=True)
 class Sjekk:
     """Ett ledd i beviset for at en publisert release henger sammen."""
@@ -774,6 +833,21 @@ def sjekk_publisert(
         sjekker.append(Sjekk("attestasjon", False, str(err).replace("\n", " ")))
     else:
         sjekker.append(Sjekk("attestasjon", True, f"dekker ZIP-en og kildecommit {sha[:12]}"))
+
+    bunter = [a for a in release.get("assets", []) if a.get("name") == BUNT_NAVN]
+    if bunter:
+        lest_bunt = arbeidsmappe / f"publisert-{BUNT_NAVN}"
+        last_ned_asset(gh, kandidat, bunter[0], lest_bunt)
+        try:
+            verifiser_attestasjon(gh, taggens, lest, faktisk_digest, bunt=lest_bunt)
+        except Stopp as err:
+            sjekker.append(Sjekk("attestasjonsfil", False, str(err).replace("\n", " ")))
+        else:
+            sjekker.append(Sjekk("attestasjonsfil", True, f"{BUNT_NAVN} gjelder ZIP-en"))
+    elif git.finnes("grep", "-q", "BUNT_NAVN", sha, "--", "scripts/release_publish.py"):
+        sjekker.append(Sjekk("attestasjonsfil", False, f"releasen mangler {BUNT_NAVN}"))
+    else:
+        print("- Releasen er laget før attestasjonen ble lagt ved som fil")
     return sjekker
 
 
@@ -828,6 +902,7 @@ def kjor(
     streng: bool = False,
     proveslipp: bool = False,
     evidence_dir: Path | None = None,
+    bunt: Path | None = None,
 ) -> int:
     """Selve tilstandsmaskinen. Publisering er siste kall, alltid."""
     print(f"Kandidat: {kandidat}")
@@ -885,6 +960,19 @@ def kjor(
     else:
         print("- Hopper over attestasjonssjekken: `plan` kjøres før ZIP-en er attestert.")
 
+    if bunt is not None:
+        # Kopien får navnet brukerne laster ned. `gh` velger leser etter
+        # endelsen, så det som verifiseres her, er det som legges ut.
+        if not bunt.is_file():
+            raise Stopp(f"Attestasjonsfilen {bunt} finnes ikke")
+        navngitt = arbeidsmappe / BUNT_NAVN
+        navngitt.write_bytes(bunt.read_bytes())
+        bunt = navngitt
+        verifiser_attestasjon(gh, kandidat, zipfil, digest, bunt=bunt)
+        print(f"✓ {BUNT_NAVN} gjelder denne ZIP-en")
+    elif not bare_plan:
+        raise Stopp("Attestasjonsfilen mangler: angi --bunt med bunten fra attesteringssteget")
+
     import release_evidence as evidence
 
     rapport = None
@@ -909,6 +997,7 @@ def kjor(
         print(f"Draft: {'gjenbrukes' if release else 'opprettes'}")
         assets = [a.get("name") for a in (release or {}).get("assets", [])]
         print(f"Asset: {'ligger alt der' if ASSET_NAVN in assets else 'lastes opp'}")
+        print(f"Attestasjonsfil: {'ligger alt der' if BUNT_NAVN in assets else 'lastes opp'}")
         print(f"make_latest: {str(latest).lower()}")
         print("Tørrkjøring: ingenting ble skrevet.")
         return EXIT_OK
@@ -918,6 +1007,8 @@ def kjor(
     print(f"Draft: {hva}")
     assert release is not None
     print(f"Asset: {sikre_asset(gh, kandidat, release, zipfil, digest, arbeidsmappe)}")
+    assert bunt is not None
+    print(f"Attestasjonsfil: {sikre_bunt(gh, kandidat, release, bunt, zipfil, digest, arbeidsmappe)}")
 
     assert rapport is not None
     print(f"Fakturabevis: {sikre_evidence(gh, kandidat, release, evidence_zip, rapport, arbeidsmappe)}")
@@ -985,6 +1076,9 @@ def lag_parser() -> argparse.ArgumentParser:
             )
         if navn == "publish":
             sub.add_argument("--dry-run", action="store_true", help="som plan: leser, skriver ikke")
+            sub.add_argument(
+                "--bunt", type=Path, default=None, help="attestasjonsbunten som skal ligge ved ZIP-en"
+            )
     return parser
 
 
@@ -1017,6 +1111,7 @@ def main(argv: list[str] | None = None) -> int:
             streng=args.kommando == "verify",
             proveslipp=getattr(args, "proveslipp", False),
             evidence_dir=args.evidence_dir,
+            bunt=getattr(args, "bunt", None),
         )
     except Stopp as err:
         print(f"STOPP: {err}", file=sys.stderr)

@@ -80,7 +80,7 @@ Neste års nasjonale satser føres inn etter [årsskifterutinen](docs/aarsskifte
 
 ### Endringslogg og release
 
-Før du skriver eller endrer CHANGELOG/release-noter, endrer versjon eller releaseflyt, eller pusher til main: les og følg [docs/release-notes.md](docs/release-notes.md). Der står skrivereglene, kontrollkommandoene og publiseringsporten. Slupne seksjoner er historikk; push til main kan publisere en release.
+Før du skriver eller endrer CHANGELOG/release-noter, endrer versjon eller releaseflyt, eller merger til main: les og følg [docs/release-notes.md](docs/release-notes.md). Der står skrivereglene, kontrollkommandoene og publiseringsporten. Slupne seksjoner er historikk. `main` tar bare imot pull requests med grønn `Releaseport`, og en merge kan publisere en release.
 
 ### Kapasitetstrinn
 

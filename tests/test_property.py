@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import importlib
 import sys
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from hypothesis import given, settings
@@ -122,6 +122,8 @@ def _referansenett():
 def klargjor_fuzz() -> None:
     """Det samme for fuzz/run.py, som ikke kjører fixturene til pytest."""
     DSO_LIST[REFERANSE_DSO] = REFERANSE_OPPFORING
+    # MagicMock husker hvert kall. Fuzzing gjør millioner av dem og går tom for minne.
+    _coord_module.dt_util.now = lambda: datetime(2026, 6, 15, 12, tzinfo=UTC)
 
 
 def _make_coordinator(dso_id: str = REFERANSE_DSO) -> NettleieCoordinator:

@@ -20,7 +20,7 @@ Effektmåler og spotpris er påkrevd. Energimåler, strømleverandør og eksport
 
 | Felt | Hva du fyller inn |
 | --- | --- |
-| Energiledd dag og Energiledd natt/helg | Pris i NOK/kWh uten mva og avgifter. La feltene stå tomme for å følge prislisten til nettselskapet. Fyller du inn et tall, må du oppdatere det selv når prisen endres. Med **Egendefinert** må begge fylles ut. |
+| Energiledd dag og Energiledd natt/helg | Pris i NOK/kWh uten mva og avgifter. Tomme felt følger prislisten til nettselskapet. Fyller du inn et tall, må du oppdatere det selv når prisen endres. Med **Egendefinert** må begge fylles ut. |
 | Kapasitetstrinn fra prislisten din (valgfritt) | Vises bare med **Egendefinert**. [Slik skriver du trinnene.](begrensninger.md#egendefinert-nettselskap) |
 
 ## Varsler
@@ -32,7 +32,7 @@ Effektmåler og spotpris er påkrevd. Energimåler, strømleverandør og eksport
 
 ## Hvor ofte tallene oppdateres
 
-Strømkalkulator leser sensorene dine hvert minutt og henter ikke noe fra nettet selv. Nye priser kommer derfor når prissensoren oppdateres. Nettleie og avgifter følger med integrasjonen, så hold den oppdatert, særlig rundt nyttår.
+Strømkalkulator leser sensorene hvert minutt og henter ikke noe fra nettet selv. Nettleie og avgifter følger med integrasjonen, så hold den oppdatert, særlig rundt nyttår.
 
 ## Fjern Strømkalkulator
 
@@ -41,6 +41,4 @@ Strømkalkulator leser sensorene dine hvert minutt og henter ikke noe fra nettet
 3. Åpne Strømkalkulator i **Settings > Marketplace** og velg **Uninstall**. Har du installert manuelt, sletter du mappen `/config/custom_components/stromkalkulator`.
 4. Start Home Assistant på nytt.
 
-Målehistorikken blir liggende i filer som begynner med `stromkalkulator_` i `/config/.storage`. Vil du slette dem også, tar du en sikkerhetskopi og stopper Home Assistant først. Skal du beholde et annet anlegg, må du bare slette [filene for det du har fjernet](development.md#sikkerhetskopi-og-gjenoppretting-av-ett-anlegg).
-
-Fjerner du et anlegg og legger det til igjen, starter månedstallene på nytt.
+Målehistorikken blir liggende i filer som begynner med `stromkalkulator_` i `/config/.storage`. Vil du slette dem også, tar du en sikkerhetskopi og stopper Home Assistant først. Har du flere anlegg, sletter du bare [filene for det du har fjernet](development.md#sikkerhetskopi-og-gjenoppretting-av-ett-anlegg). Legger du til anlegget igjen, starter månedstallene på nytt.

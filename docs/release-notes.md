@@ -49,7 +49,9 @@ just release-plan
 just release-verify vX.Y.Z
 ```
 
-Disse kommandoene skriver ingenting til GitHub. Dispatch med `dry_run` stanser før publisering, men workflowen kan fortsatt opprette en attestasjon. For historiske utgivelser gjelder [verifiseringsveiledningen](../SECURITY.md).
+Disse kommandoene skriver ingenting til GitHub. Dispatch med `dry_run` stanser før publisering, men workflowen kan fortsatt opprette en attestasjon. Brukere som vil kontrollere en utgivelse, følger [verifiseringsveiledningen](../SECURITY.md#verifiser-en-utgivelse).
+
+ZIP-er til og med v1.16.0 er ikke bygget reproduserbart og må sammenlignes fil for fil. I v1.16.0 stemmer filinnholdet med taggen, men taggen peker på `9dad0dd` og attestasjonen på `c7e7c70`, så `just release-verify v1.16.0` feiler.
 
 ## Retting etter publisering
 

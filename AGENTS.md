@@ -120,5 +120,6 @@ søndager, så den duger ikke som fasit. Bakgrunn:
 - [docs/input-sensorer.md](docs/input-sensorer.md): hva integrasjonen trenger som input (effekt, energi, spotpris)
 - [docs/development.md](docs/development.md): arkitektur
 - [docs/testing.md](docs/testing.md): test-guide
-- [docs/contributing.md](docs/contributing.md): oppdatere priser, rapportere feil
+- [docs/contributing.md](docs/contributing.md): slik bidrar brukere, nettleiepriser meldes til fri-nettleie
+- [docs/satsvedlikehold.md](docs/satsvedlikehold.md): tariffdata, drift-vakten og sats-PR-ene
 - [docs/galskapen.md](docs/galskapen.md): hvorfor nettselskapene tolker samme NVE-regel ulikt, og hva det betyr for koden

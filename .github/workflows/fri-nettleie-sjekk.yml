@@ -24,7 +24,7 @@ name: Sjekk fri-nettleie
 # PR-delen trenger en GitHub App (hemmelighetene SATS_PR_APP_CLIENT_ID og
 # SATS_PR_APP_PRIVATE_KEY), fordi en PR laget med GITHUB_TOKEN ikke starter
 # CI. Uten den står PR-delen stille, og issue-flyten går som før. Oppsettet
-# står i docs/contributing.md.
+# står i docs/satsvedlikehold.md.
 #
 # Jobben feiler når issue-flyten har noe å melde. Et rødt vakthold som bare
 # feiler i CI blir ikke sett (den sto rød i fire uker høsten 2026), så issuet

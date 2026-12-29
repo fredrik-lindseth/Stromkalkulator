@@ -76,6 +76,7 @@ def _tall(sti: str, monster: str) -> tuple[int, ...]:
         "README.md",
         "README.en.md",
         "docs/contributing.md",
+        "docs/satsvedlikehold.md",
         "docs/begrensninger.md",
         "docs/beregninger.md",
         "docs/sensorer.md",

@@ -1,6 +1,6 @@
 # Årsskiftet for nasjonale satser
 
-Forbruksavgift, Enova-påslag, mva, strømstøtteterskel og Norgespris gjelder ett kalenderår om gangen og står i `const.py` med én linje per år. Denne siden er rutinen for å få neste års satser inn før nyttår. Nettselskapenes tariffer følger [bidragsveiledningen](contributing.md#oppdatere-priser-pr) og drift-vakten mot fri-nettleie, ikke denne rutinen.
+Forbruksavgift, Enova-påslag, mva, strømstøtteterskel og Norgespris gjelder ett kalenderår om gangen og står i `const.py` med én linje per år. Denne siden er rutinen for å få neste års satser inn før nyttår. Nettselskapenes tariffer følger [vedlikehold av satser](satsvedlikehold.md#oppdatere-priser) og drift-vakten mot fri-nettleie, ikke denne rutinen.
 
 Satsene slås opp på datoen forbruket gjelder. En versjon med neste års satser kan derfor slippes i desember uten at desemberforbruket regnes med dem.
 
@@ -84,7 +84,7 @@ Oppføringen er et vitnemål om at kilden er lest og satsen ikke står der. Den 
 python3 scripts/sjekk_aarssatser.py --dato 2026-12-05
 ```
 
-Rapporten lister også unntak i `KJENTE_AVVIK` i drift-vakten mot fri-nettleie som løper ut innen 30 dager, se [kjente avvik har utløpsdato](contributing.md#kjente-avvik-har-utløpsdato). Det og merknaden om sluttåret endrer ikke exit-koden.
+Rapporten lister også unntak i `KJENTE_AVVIK` i drift-vakten mot fri-nettleie som løper ut innen 30 dager, se [kjente avvik har utløpsdato](satsvedlikehold.md#kjente-avvik-har-utløpsdato). Det og merknaden om sluttåret endrer ikke exit-koden.
 
 Workflowen `.github/workflows/aarssatser-sjekk.yml` kjører vakten hver mandag. Ved feil åpner eller oppdaterer den én sak med etiketten `aarssatser`, med det som mangler og lenker til kildene, og jobben feiler. Første kjøring der alt er ført, lukker saken. En manuell kjøring med egen dato rører ikke saken.
 

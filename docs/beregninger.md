@@ -52,7 +52,7 @@ Fjellnett bruker et grunnbeløp pluss en sats for snittet av de fem høyeste ses
 
 ### Energiledd
 
-Vanlig dagsats er 06–22 på hverdager. Mange nettselskap bruker nattsats også i helger og på helligdager. Glitre Nett, Tensio TN/TS, Nettselskapet og Stannum følger klokkeslett også disse dagene. Sesongpriser følger datoen, og **Energiledd** viser aktiv periode. Se [reglene for helligdager](domain-rules.md#hvilke-dager-er-helligdag) og [hvordan sesongsatser legges inn](contributing.md#sesongpriser).
+Vanlig dagsats er 06–22 på hverdager. Mange nettselskap bruker nattsats også i helger og på helligdager. Glitre Nett, Tensio TN/TS, Nettselskapet og Stannum følger klokkeslett også disse dagene. Sesongpriser følger datoen, og **Energiledd** viser aktiv periode. Se [reglene for helligdager](domain-rules.md#hvilke-dager-er-helligdag) og [hvordan sesongsatser legges inn](satsvedlikehold.md#sesongpriser).
 
 ## Offentlige avgifter
 

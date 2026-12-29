@@ -532,6 +532,21 @@ def test_delene_og_sammenslaaingen_bruker_samme_pinnede_verktoy() -> None:
         assert just["with"]["just-version"] == "${{ env.JUST_VERSION }}", jobb
 
 
+def test_e2e_har_samme_just_versjon_som_ci() -> None:
+    """e2e.yml arver ikke env fra ci.yml og må gjenta versjonen. Kopien skal følge kilden."""
+    ci = yaml.safe_load(_les(CI))
+    e2e = yaml.safe_load(_les(CI.with_name("e2e.yml")))
+    (just,) = [s for s in e2e["jobs"]["test-e2e"]["steps"] if "setup-just@" in s.get("uses", "")]
+    assert just["with"]["just-version"] == ci["env"]["JUST_VERSION"]
+
+
+def test_ci_kjorer_sikkerhetssjekken_av_workflowene() -> None:
+    """Pinningen av actions håndheves av `just zizmor`. Faller steget ut av CI, gjelder regelen ikke."""
+    steg = yaml.safe_load(_les(CI))["jobs"]["check"]["steps"]
+    assert any(s.get("run", "").strip() == "just zizmor" for s in steg)
+    assert "\nzizmor:\n" in _les(JUSTFILE)
+
+
 def test_codecov_faar_samlet_dekning_fra_unit_og_begge_ha_maal() -> None:
     jobber = yaml.safe_load(_les(CI))["jobs"]
     ha = jobber["test-ha"]

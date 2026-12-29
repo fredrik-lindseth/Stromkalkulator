@@ -30,6 +30,7 @@ from pathlib import Path
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import icon as ic
 
@@ -145,3 +146,25 @@ async def test_energisensorene_peker_paa_valgt_energimaaler(
     await hass.async_block_till_done()
 
     assert kilder() == [ny_maaler] * 6
+
+
+async def test_enhetene_beholder_id_og_navn(hass: HomeAssistant) -> None:
+    """Id-en er nøkkelen i enhetsregisteret. Endres den, mister brukeren rom og egne navn."""
+    hass.states.async_set(POWER_SENSOR, "1500", {"unit_of_measurement": "W", "device_class": "power"})
+    hass.states.async_set(SPOT_SENSOR, "1.20", {"unit_of_measurement": "NOK/kWh"})
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data(), version=3)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    enheter = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+
+    assert {(enhet.name, *enhet.identifiers) for enhet in enheter} == {
+        ("Nettleie (BKK)", (DOMAIN, f"{entry.entry_id}_stromkalkulator")),
+        ("Strømstøtte", (DOMAIN, f"{entry.entry_id}_stromstotte")),
+        ("Norgespris", (DOMAIN, f"{entry.entry_id}_norgespris")),
+        ("Månedlig forbruk", (DOMAIN, f"{entry.entry_id}_maanedlig")),
+        ("Forrige måned", (DOMAIN, f"{entry.entry_id}_forrige_maaned")),
+        ("Eksport (solceller)", (DOMAIN, f"{entry.entry_id}_eksport")),
+    }
+    assert {enhet.entry_type for enhet in enheter} == {dr.DeviceEntryType.SERVICE}

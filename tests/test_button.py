@@ -13,16 +13,6 @@ _button_mod = sys.modules.setdefault("homeassistant.components.button", MagicMoc
 _button_mod.ButtonEntity = type("ButtonEntity", (), {})
 sys.modules.setdefault("homeassistant.components.persistent_notification", MagicMock())
 
-
-class _FakeCoordinatorEntity:
-    def __init__(self, coordinator):
-        self.coordinator = coordinator
-
-
-sys.modules["homeassistant.helpers.update_coordinator"].CoordinatorEntity = _FakeCoordinatorEntity
-_dev = sys.modules.setdefault("homeassistant.helpers.device_registry", MagicMock())
-_dev.DeviceInfo = lambda **kw: kw
-
 import stromkalkulator.button as button_mod  # noqa: E402
 
 importlib.reload(button_mod)

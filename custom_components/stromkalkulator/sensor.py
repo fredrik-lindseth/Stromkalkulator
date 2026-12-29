@@ -11,8 +11,6 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import EntityCategory
-from homeassistant.helpers.entity import DeviceInfo
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import sensorgrunnlag as grunnlag
@@ -20,13 +18,7 @@ from .avregning import OSLO
 from .const import (
     AVGIFTSSONE_STANDARD,
     CONF_AVGIFTSSONE,
-    CONF_DSO,
     CONF_ENERGY_SENSOR,
-    DEFAULT_DSO,
-    DEFAULT_NAME,
-    DOMAIN,
-    DSO_LIST,
-    MANUFACTURER,
     STROMSTOTTE_LEVEL,
     STROMSTOTTE_RATE,
     get_enova_avgift_ved,
@@ -36,26 +28,24 @@ from .const import (
     nasjonale_avgifter_kjent,
 )
 from .dso import FASTLEDD_UKJENT
+from .entity import (
+    DEVICE_EKSPORT,
+    DEVICE_FORRIGE_MAANED,
+    DEVICE_MAANEDLIG,
+    DEVICE_NORGESPRIS,
+    DEVICE_STROMSTOTTE,
+    StromkalkulatorEntity,
+)
 from .norgespris_avtale import norsk_tid
 from .sensorgrunnlag import bokfort_nettleie as _bokfort_nettleie
 from .sensorgrunnlag import tall as _tall
 from .tariff import tariff_ved
 
 if TYPE_CHECKING:
-    from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-    from .coordinator import NettleieCoordinator
-    from .dso import DSOEntry
-
-# Device group constants
-DEVICE_NETTLEIE = "stromkalkulator"
-DEVICE_STROMSTOTTE = "stromstotte"
-DEVICE_NORGESPRIS = "norgespris"
-DEVICE_MAANEDLIG = "maanedlig"
-DEVICE_FORRIGE_MAANED = "forrige_maaned"
-DEVICE_EKSPORT = "eksport"
+    from .coordinator import NettleieCoordinator, StromkalkulatorConfigEntry
 
 # Coordinator-entiteter gjør ingen egen I/O ved oppdatering, så oppdateringene
 # trenger ikke serialiseres. 0 er HA-konvensjonen for coordinator-baserte
@@ -97,7 +87,7 @@ def _mva_merknad(data: dict[str, Any] | None, felt: str = "spotpris_mva_endret")
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: StromkalkulatorConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Strømkalkulator sensors."""
@@ -168,15 +158,10 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class NettleieBaseSensor(CoordinatorEntity, SensorEntity):
+class NettleieBaseSensor(StromkalkulatorEntity, SensorEntity):
     """Base class for Strømkalkulator sensors."""
 
-    _attr_has_entity_name = True
-    _device_group: str = DEVICE_NETTLEIE
-    _attr_unique_id: str
     _attr_translation_key: str
-    _entry: ConfigEntry
-    _dso: DSOEntry
     _last_state_written: tuple[Any, ...] | None = None
     # Settes av TOTAL-sensorer som nullstilles ved periodeskifte. Se last_reset.
     _reset_periode: ClassVar[tuple[str, str] | None] = None
@@ -184,18 +169,13 @@ class NettleieBaseSensor(CoordinatorEntity, SensorEntity):
     def __init__(
         self,
         coordinator: NettleieCoordinator,
-        entry: ConfigEntry,
+        entry: StromkalkulatorConfigEntry,
         sensor_type: str,
         translation_key: str,
     ) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_{sensor_type}"
+        super().__init__(coordinator, entry, sensor_type)
         self._attr_translation_key = translation_key
-        self._entry = entry
-
-        dso_id = entry.data.get(CONF_DSO, DEFAULT_DSO)
-        self._dso = DSO_LIST.get(dso_id, DSO_LIST[DEFAULT_DSO])
 
     def _handle_coordinator_update(self) -> None:
         """Skriv kun ny state når noe faktisk endret seg.
@@ -237,30 +217,6 @@ class NettleieBaseSensor(CoordinatorEntity, SensorEntity):
             return None
         noekkel, format_ = self._reset_periode
         return _periodestart(data.get(noekkel), format_)
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        device_names: dict[str, str] = {
-            DEVICE_NETTLEIE: f"Nettleie ({self._dso['name']})",
-            DEVICE_STROMSTOTTE: "Strømstøtte",
-            DEVICE_NORGESPRIS: "Norgespris",
-            DEVICE_EKSPORT: "Eksport (solceller)",
-        }
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._entry.entry_id}_{self._device_group}")},
-            name=device_names.get(self._device_group, f"Nettleie ({self._dso['name']})"),
-            manufacturer=MANUFACTURER,
-            model=DEFAULT_NAME,
-        )
-
-    def _spot_price_valid(self) -> bool:
-        """True hvis coordinator har gyldig spotpris (ikke kaldstart/bortfall).
-
-        Mangler nøkkelen (eldre data eller test-stub) antas spot gyldig, slik at
-        gatingen ikke gjør ellers fungerende sensorer utilgjengelige.
-        """
-        return bool(self.coordinator.data and self.coordinator.data.get("spot_price_valid", True))
 
     def _norgespris_fastpris_aktiv(self) -> bool:
         """True når aktiv pris er Norgespris under taket (uavhengig av spot).
@@ -378,7 +334,7 @@ class EnergileddSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "energiledd", "energiledd")
 
@@ -430,7 +386,7 @@ class KapasitetstrinnSensor(NettleieBaseSensor):
     _attr_native_unit_of_measurement: str = "kr/mnd"
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "kapasitetstrinn", "kapasitetstrinn")
 
@@ -483,7 +439,7 @@ class MarginNesteTrinnSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 1
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "margin_neste_trinn", "margin_neste_trinn")
 
@@ -512,7 +468,7 @@ class TotalPriceSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "total_price", "total_price")
 
@@ -545,7 +501,9 @@ class MaksForbrukSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _rank: int
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry, rank: int) -> None:
+    def __init__(
+        self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry, rank: int
+    ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, f"maks_forbruk_{rank}", "maks_forbruk")
         self._rank = rank
@@ -583,7 +541,7 @@ class GjennomsnittForbrukSensor(NettleieBaseSensor):
     _attr_native_unit_of_measurement: str = "kW"
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "gjennomsnitt_forbruk", "gjs_forbruk")
 
@@ -613,7 +571,7 @@ class TrinnNummerSensor(NettleieBaseSensor):
     _attr_entity_category: EntityCategory = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default: bool = False
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "trinn_nummer", "trinn_nummer")
 
@@ -631,7 +589,7 @@ class TrinnIntervallSensor(NettleieBaseSensor):
     _attr_entity_category: EntityCategory = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default: bool = False
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "trinn_intervall", "trinn_intervall")
 
@@ -652,7 +610,7 @@ class OffentligeAvgifterSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "offentlige_avgifter", "offentlige_avgifter")
 
@@ -694,7 +652,7 @@ class ElectricityCompanyTotalSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "electricity_company_total", "electricity_company_total")
 
@@ -728,7 +686,7 @@ class StromprisPerKwhSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "strompris_per_kwh", "strompris_per_kwh")
 
@@ -761,7 +719,7 @@ class StromstotteSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "stromstotte", "stromstotte")
 
@@ -793,7 +751,7 @@ class SpotprisEtterStotteSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "spotpris_etter_stotte", "spotpris_etter_stotte")
 
@@ -822,7 +780,7 @@ class TotalPrisEtterStotteSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "total_pris_etter_stotte", "total_pris_etter_stotte")
 
@@ -859,7 +817,7 @@ class TotalPrisInklAvgifterSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "total_pris_inkl_avgifter", "total_pris_inkl_avgifter")
 
@@ -900,7 +858,7 @@ class TotalPrisNorgesprisSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "total_pris_norgespris", "total_pris_norgespris")
 
@@ -936,7 +894,7 @@ class StromprisNorgesprisSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "strompris_norgespris", "strompris_norgespris")
 
@@ -972,7 +930,7 @@ class PrisforskjellNorgesprisSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "prisforskjell_norgespris", "prisforskjell_norgespris")
 
@@ -1024,7 +982,7 @@ class EnergileddDagSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "energiledd_dag", "energiledd_dag")
 
@@ -1050,7 +1008,7 @@ class EnergileddNattSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "energiledd_natt", "energiledd_natt")
 
@@ -1076,7 +1034,7 @@ class ForbruksavgiftSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "forbruksavgift", "forbruksavgift")
 
@@ -1113,7 +1071,7 @@ class EnovaavgiftSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "enovaavgift", "enovaavgift")
 
@@ -1147,7 +1105,7 @@ class StromstotteGjenstaaendeSensor(NettleieBaseSensor):
     _attr_native_unit_of_measurement: str = "kWh"
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "stromstotte_gjenstaaende", "stromstotte_gjenstaaende")
 
@@ -1168,7 +1126,7 @@ class StromprisPerKwhEtterStotteSensor(NettleieBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator, entry, "strompris_per_kwh_etter_stotte", "strompris_per_kwh_etter_stotte"
@@ -1205,7 +1163,7 @@ class TariffSensor(NettleieBaseSensor):
     _attr_device_class: SensorDeviceClass = _ENUM_DEVICE_CLASS
     _attr_options: ClassVar[list[str]] = ["dag", "natt"]
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "tariff", "tariff")
 
@@ -1262,16 +1220,6 @@ class MaanedligBaseSensor(NettleieBaseSensor):
 
     _device_group: str = DEVICE_MAANEDLIG
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info for Månedlig device."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._entry.entry_id}_{self._device_group}")},
-            name="Månedlig forbruk",
-            manufacturer=MANUFACTURER,
-            model=DEFAULT_NAME,
-        )
-
 
 class MaanedligForbrukDagSensor(MaanedligBaseSensor):
     """Sensor for monthly day tariff consumption."""
@@ -1281,7 +1229,7 @@ class MaanedligForbrukDagSensor(MaanedligBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.TOTAL_INCREASING
     _attr_suggested_display_precision: int = 1
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "maanedlig_forbruk_dag", "maanedlig_forbruk_dag")
 
@@ -1306,7 +1254,7 @@ class MaanedligForbrukNattSensor(MaanedligBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.TOTAL_INCREASING
     _attr_suggested_display_precision: int = 1
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "maanedlig_forbruk_natt", "maanedlig_forbruk_natt")
 
@@ -1331,7 +1279,7 @@ class MaanedligForbrukTotalSensor(MaanedligBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.TOTAL_INCREASING
     _attr_suggested_display_precision: int = 1
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "maanedlig_forbruk_total", "maanedlig_forbruk_total")
 
@@ -1369,7 +1317,7 @@ class MaanedligNettleieSensor(MaanedligBaseSensor):
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_MAANED
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "maanedlig_nettleie", "maanedlig_nettleie")
 
@@ -1405,7 +1353,7 @@ class MaanedligAvgifterSensor(MaanedligBaseSensor):
     _attr_suggested_display_precision: int = 0
     _avgiftssone: str
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "maanedlig_avgifter", "maanedlig_avgifter")
         self._avgiftssone = entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
@@ -1453,7 +1401,7 @@ class MaanedligStromstotteSensor(MaanedligBaseSensor):
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_MAANED
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "maanedlig_stromstotte", "maanedlig_stromstotte")
 
@@ -1487,7 +1435,7 @@ class MaanedligTotalSensor(MaanedligBaseSensor):
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_MAANED
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "maanedlig_total", "maanedlig_total")
 
@@ -1541,7 +1489,7 @@ class MaanedligNorgesprisDifferanseSensor(MaanedligBaseSensor):
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_MAANED
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         super().__init__(coordinator, entry, "maanedlig_norgespris_diff", "maanedlig_norgespris_diff")
 
     @property
@@ -1571,7 +1519,7 @@ class MaanedligNorgesprisKompensasjonSensor(MaanedligBaseSensor):
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_MAANED
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         super().__init__(
             coordinator, entry, "maanedlig_norgespris_kompensasjon", "maanedlig_norgespris_kompensasjon"
         )
@@ -1601,7 +1549,7 @@ class DagskostnadSensor(MaanedligBaseSensor):
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_DOGN
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         super().__init__(coordinator, entry, "daily_cost", "dagskostnad")
 
     @property
@@ -1630,7 +1578,7 @@ class AkkumulertKostnadSensor(MaanedligBaseSensor):
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_MAANED
     _attr_suggested_display_precision: int = 2
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "akkumulert_kostnad", "akkumulert_kostnad")
 
@@ -1665,7 +1613,7 @@ class EstimertMaanedskostnadSensor(MaanedligBaseSensor):
     _attr_native_unit_of_measurement: str = "NOK"
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         super().__init__(coordinator, entry, "estimated_monthly_cost", "estimert_maanedskostnad")
 
     @property
@@ -1709,16 +1657,6 @@ class ForrigeMaanedBaseSensor(NettleieBaseSensor):
     _device_group: str = DEVICE_FORRIGE_MAANED
     _reset_periode: ClassVar[tuple[str, str] | None] = PERIODE_MAANED
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info for Forrige måned device."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._entry.entry_id}_{self._device_group}")},
-            name="Forrige måned",
-            manufacturer=MANUFACTURER,
-            model=DEFAULT_NAME,
-        )
-
 
 class ForrigeMaanedForbrukDagSensor(ForrigeMaanedBaseSensor):
     """Sensor for previous month day tariff consumption."""
@@ -1728,7 +1666,7 @@ class ForrigeMaanedForbrukDagSensor(ForrigeMaanedBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.TOTAL
     _attr_suggested_display_precision: int = 1
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "forrige_maaned_forbruk_dag", "forrige_maaned_forbruk_dag")
 
@@ -1755,7 +1693,7 @@ class ForrigeMaanedForbrukNattSensor(ForrigeMaanedBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.TOTAL
     _attr_suggested_display_precision: int = 1
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "forrige_maaned_forbruk_natt", "forrige_maaned_forbruk_natt")
 
@@ -1782,7 +1720,7 @@ class ForrigeMaanedForbrukTotalSensor(ForrigeMaanedBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.TOTAL
     _attr_suggested_display_precision: int = 1
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "forrige_maaned_forbruk_total", "forrige_maaned_forbruk_total")
 
@@ -1814,7 +1752,7 @@ class ForrigeMaanedNettleieSensor(ForrigeMaanedBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.TOTAL
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "forrige_maaned_nettleie", "forrige_maaned_nettleie")
 
@@ -1858,7 +1796,7 @@ class ForrigeMaanedToppforbrukSensor(ForrigeMaanedBaseSensor):
     # hjemme her selv om de andre i gruppen har den.
     _reset_periode: ClassVar[tuple[str, str] | None] = None
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "forrige_maaned_toppforbruk", "forrige_maaned_toppforbruk")
 
@@ -1892,7 +1830,7 @@ class ForrigeMaanedNorgesprisKompensasjonSensor(ForrigeMaanedBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.TOTAL
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator,
@@ -1931,16 +1869,6 @@ class EksportBaseSensor(NettleieBaseSensor):
     _attr_entity_registry_enabled_default: bool = False
 
     @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info for Eksport device."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._entry.entry_id}_{self._device_group}")},
-            name="Eksport (solceller)",
-            manufacturer=MANUFACTURER,
-            model=DEFAULT_NAME,
-        )
-
-    @property
     def available(self) -> bool:
         """Only available when export sensor is configured."""
         if not self.coordinator.data:
@@ -1956,7 +1884,7 @@ class MaanedligEksportKwhSensor(EksportBaseSensor):
     _attr_state_class: SensorStateClass = SensorStateClass.TOTAL_INCREASING
     _attr_suggested_display_precision: int = 1
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "maanedlig_eksport_kwh", "maanedlig_eksport_kwh")
 
@@ -1977,7 +1905,7 @@ class MaanedligEksportInntektSensor(EksportBaseSensor):
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_MAANED
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "maanedlig_eksport_inntekt", "maanedlig_eksport_inntekt")
 
@@ -2017,7 +1945,7 @@ class MaanedligNettokostnadSensor(EksportBaseSensor):
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_MAANED
     _attr_suggested_display_precision: int = 0
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "maanedlig_nettokostnad", "maanedlig_nettokostnad")
 
@@ -2059,7 +1987,7 @@ class ForrigeMaanedEksportKwhSensor(EksportBaseSensor):
     # ForrigeMaanedBaseSensor for hvorfor last_reset er inneværende månedsstart.
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_MAANED
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entry, "forrige_maaned_eksport_kwh", "forrige_maaned_eksport_kwh")
 
@@ -2088,7 +2016,7 @@ class ForrigeMaanedEksportInntektSensor(EksportBaseSensor):
     # Samme som eksport-kWh-en over: snapshot, ikke akkumulator.
     _reset_periode: ClassVar[tuple[str, str]] = PERIODE_MAANED
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator, entry, "forrige_maaned_eksport_inntekt", "forrige_maaned_eksport_inntekt"

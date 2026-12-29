@@ -9,46 +9,24 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.const import EntityCategory
-from homeassistant.helpers.entity import DeviceInfo
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import (
-    CONF_DSO,
-    DEFAULT_DSO,
-    DEFAULT_NAME,
-    DOMAIN,
-    MANUFACTURER,
-    STROMSTOTTE_LEVEL,
-)
-from .dso import DSO_LIST
+from .const import STROMSTOTTE_LEVEL
+from .entity import DEVICE_NORGESPRIS, DEVICE_STROMSTOTTE, StromkalkulatorEntity
 
 if TYPE_CHECKING:
-    from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-    from .coordinator import NettleieCoordinator
-    from .dso import DSOEntry
+    from .coordinator import NettleieCoordinator, StromkalkulatorConfigEntry
 
 # Coordinator-basert plattform uten egen I/O ved oppdatering: 0 er HA-
 # konvensjonen for coordinator-entiteter (ubegrenset parallellitet).
 PARALLEL_UPDATES = 0
 
-# Device-grupper (matcher DEVICE_*-konstantene i sensor.py) slik at binary
-# sensors havner under samme enhet som de tilhørende sensorene.
-_DEVICE_NETTLEIE = "stromkalkulator"
-_DEVICE_STROMSTOTTE = "stromstotte"
-_DEVICE_NORGESPRIS = "norgespris"
-
-_DEVICE_NAMES = {
-    _DEVICE_STROMSTOTTE: "Strømstøtte",
-    _DEVICE_NORGESPRIS: "Norgespris",
-}
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: StromkalkulatorConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the binary sensor platform."""
@@ -63,43 +41,8 @@ async def async_setup_entry(
     )
 
 
-class StromkalkulatorBinarySensor(CoordinatorEntity, BinarySensorEntity):
+class StromkalkulatorBinarySensor(StromkalkulatorEntity, BinarySensorEntity):
     """Base class for Strømkalkulator binary sensors."""
-
-    _attr_has_entity_name = True
-    _device_group: str = _DEVICE_NETTLEIE
-
-    def __init__(
-        self,
-        coordinator: NettleieCoordinator,
-        entry: ConfigEntry,
-        unique_suffix: str,
-    ) -> None:
-        """Initialize the binary sensor."""
-        super().__init__(coordinator)
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_{unique_suffix}"
-        dso_id = entry.data.get(CONF_DSO, DEFAULT_DSO)
-        self._dso: DSOEntry = DSO_LIST.get(dso_id, DSO_LIST[DEFAULT_DSO])
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info for the sensor's device group."""
-        name = _DEVICE_NAMES.get(self._device_group, f"Nettleie ({self._dso['name']})")
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._entry.entry_id}_{self._device_group}")},
-            name=name,
-            manufacturer=MANUFACTURER,
-            model=DEFAULT_NAME,
-        )
-
-    def _spot_price_valid(self) -> bool:
-        """True hvis coordinator har gyldig spotpris (ikke kaldstart/bortfall).
-
-        Mangler nøkkelen (eldre data eller test-stub) antas spot gyldig, slik at
-        gatingen ikke gjør en ellers fungerende sensor utilgjengelig.
-        """
-        return bool(self.coordinator.data and self.coordinator.data.get("spot_price_valid", True))
 
 
 class KapasitetVarselBinarySensor(StromkalkulatorBinarySensor):
@@ -108,7 +51,7 @@ class KapasitetVarselBinarySensor(StromkalkulatorBinarySensor):
     _attr_translation_key = "kapasitet_varsel"
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the binary sensor."""
         super().__init__(coordinator, entry, "kapasitet_varsel")
 
@@ -143,7 +86,7 @@ class MaaledataProblemBinarySensor(StromkalkulatorBinarySensor):
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the binary sensor."""
         super().__init__(coordinator, entry, "maaledata_problem")
 
@@ -178,11 +121,11 @@ class NorgesprisAktivBinarySensor(StromkalkulatorBinarySensor):
     varsel, bare en indikator på hvilken prismodell som gjelder.
     """
 
-    _device_group = _DEVICE_NORGESPRIS
+    _device_group = DEVICE_NORGESPRIS
     _attr_translation_key = "norgespris_aktiv"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the binary sensor."""
         super().__init__(coordinator, entry, "norgespris_aktiv")
 
@@ -202,11 +145,11 @@ class StromstotteAktivBinarySensor(StromkalkulatorBinarySensor):
     None (unavailable) i stedet for en misvisende «av».
     """
 
-    _device_group = _DEVICE_STROMSTOTTE
+    _device_group = DEVICE_STROMSTOTTE
     _attr_translation_key = "stromstotte_aktiv"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
         """Initialize the binary sensor."""
         super().__init__(coordinator, entry, "stromstotte_aktiv")
 

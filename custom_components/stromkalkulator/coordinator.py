@@ -554,6 +554,9 @@ _ROLLE_TEKST: dict[str, str] = {
 }
 
 
+type StromkalkulatorConfigEntry = ConfigEntry[NettleieCoordinator]
+
+
 class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Coordinator for Nettleie data."""
 

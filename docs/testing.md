@@ -54,7 +54,7 @@ CI kjører suiten i deler, så tiden ikke vokser med antall fakturamåneder, og 
 
 Sammenslåingen feiler hvis en del mangler, er rød eller har hoppet over en obligatorisk test, hvis delene gjelder ulik kilde, eller hvis de ikke til sammen er nøyaktig hele suiten. Et delbevis godtas aldri som releasebevis.
 
-CI krever 96 % linjedekning for Python-koden samlet over alle miljøene, og over 95 % i hver modul. `config_flow.py` har egen grense i `scripts/dekningskrav.py`. Slik kjører du samme kontroll lokalt. Bruk en ny mappe hver gang, så eldre resultater holdes utenfor.
+CI krever 96 % linjedekning for Python-koden samlet over alle miljøene, og over 95 % i hver modul. For `config_flow.py` er kravet 100 %. Slik kjører du samme kontroll lokalt. Bruk en ny mappe hver gang, så eldre resultater holdes utenfor.
 
 ```bash
 mkdir -p dist

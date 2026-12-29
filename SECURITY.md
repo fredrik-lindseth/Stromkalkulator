@@ -2,7 +2,7 @@
 
 ## Kort fortalt
 
-- Strømkalkulator leser sensorene du velger, og regner lokalt. Den bruker ikke nettet, installerer ingen Python-pakker og styrer ingen enheter.
+- Strømkalkulator leser sensorene du velger, og regner lokalt. Når du legger til et anlegg, ser den også i sensorlisten og Energy-oppsettet for å foreslå sensorer. Den bruker ikke nettet, installerer ingen Python-pakker og styrer ingen enheter.
 - Home Assistant har ingen sandkasse. Alle egendefinerte integrasjoner får full tilgang, så du må stole på den som har laget dem.
 - Du kan [sjekke koden](#sjekk-selv) og [kontrollere ZIP-filen](#verifiser-en-utgivelse) selv.
 - Har du funnet en sårbarhet, [meld den privat](https://github.com/fredrik-lindseth/Stromkalkulator/security/advisories/new).

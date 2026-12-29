@@ -10,6 +10,27 @@ Du trenger en effektmåler og en spotpris-sensor. Legg helst til energimåleren 
 | Strømleverandør-sensor (valgfri) | Prisen leverandøren rapporterer, for eksempel **Electricity price** fra [Tibber](https://www.home-assistant.io/integrations/tibber/). Brukes bare til visning. | Samme som spotpris |
 | Eksport-effektmåler (W, valgfri) | Effekt levert til nettet (OBIS 2.7.0), for eksempel fra solceller | Samme som effekt |
 
+## Felt som er fylt ut på forhånd
+
+Når du legger til et anlegg, fyller oppsettet ut sensorene det kjenner igjen i Home Assistant. Det er bare forslag, så sjekk at de gjelder anlegget du setter opp. Du kan bytte eller fjerne dem før du går videre.
+
+| Felt | Hentes fra |
+| --- | --- |
+| Effektmåler | Effektsensoren for strømnettet i Energy, ellers **Power** fra Tibber Pulse[^energy] |
+| Spotpris-sensor | **Current price** i NOK fra den innebygde Nord Pool-integrasjonen[^nordpool] |
+| Energimåler-sensor | Måleren for strøm fra nettet i Energy, ellers **Last meter consumption** fra Tibber Pulse |
+
+Et felt står tomt når oppsettet ikke kan vite hva som er riktig:
+
+- Det finnes flere mulige sensorer, for eksempel to målere i Energy eller to hjem i Tibber. Har du flere prisområder i Nord Pool, brukes det du har valgt som pris i Energy.
+- Prisen gjelder et annet prisområde enn det nettselskapet er ført opp med. Noen nettselskap dekker flere områder, og da må du velge prisen selv.
+- Telleren i Energy nullstilles jevnlig, for eksempel en månedsteller.
+- Du har et anlegg fra før. Da foreslås bare spotprisen, siden målerne kan høre til det andre anlegget.
+
+Prisen fra Tibber foreslås ikke som spotpris, fordi den har med mva og opprinnelsesgaranti.[^tibber] En annen pris du har valgt i Energy foreslås heller ikke, for Home Assistant vet ikke hva den inneholder.
+
+## Navn på sensorene
+
 På Pow-U kan effekt og energi hete `sensor.pow_u_ams_p` og `sensor.pow_u_ams_tpi`. Med Tibber Pulse, ESPHome eller Hjemme Pulse varierer navnene.
 
 ## Energimåler
@@ -61,5 +82,12 @@ Uten spotpris regnes forbruk, nettleie og avgifter videre så lenge det finnes m
 - **Kostnaden for en time** bruker bare priser lest i den timen.[^kvarter] Mangler noen kvarter, brukes snittet av resten. Mangler alle, vises forbruket uten spotpris under **Datakvalitet**. Gjelder det høyst 0,5 % av månedens forbruk og høyst 5 kWh, vises det bare der og ved beløpene det gjelder.
 - **Ved omstart** beholdes prisene i opptil 24 timer bak den pågående timen hvis energimåleren er forsinket. Er Home Assistant avslått en hel time, finnes det ingen priser for den timen.
 
+[^energy]: Effekt for strømnettet kan ikke velges i Energy i de eldste versjonene integrasjonen støtter.
+    Har du oppgitt egne sensorer for import og eksport, brukes importsensoren.
+[^nordpool]: Integrasjonen deler prisen fra Nord Pool på 1000 og legger ikke til mva, se
+    [kildekoden](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/nordpool/sensor.py).
+    Derfor står mva-valget av når denne prisen foreslås.
+[^tibber]: Tibber oppgir [`total`](https://developer.tibber.com/api/reference.md#price) som spotpris pluss
+    opprinnelsesgaranti og mva. Home Assistant viser denne prisen som **Electricity price**.
 [^kvarter]: Den første gyldige prisen i hvert kvarter lagres, sammen med rettelser som
     kommer i samme kvarter.

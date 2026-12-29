@@ -389,7 +389,7 @@ class TestValiderSensorfelt:
         states.update(andre)
         hass.states.get = MagicMock(side_effect=states.get)
         user_input = {felt: "sensor.rolle"}
-        return _valider_sensorfelt(hass, user_input, paakrevd=set()).get(felt)
+        return _valider_sensorfelt(hass, user_input).get(felt)
 
     def test_nord_pool_style_sensor_passes(self):
         assert self._feil(CONF_SPOT_PRICE_SENSOR, _FakeState("0.85", "NOK/kWh")) is None
@@ -497,7 +497,7 @@ class TestValiderSensorfelt:
 
         hass = MagicMock()
         hass.states.get = MagicMock(return_value=None)
-        feil = _valider_sensorfelt(hass, {CONF_POWER_SENSOR: "sensor.borte"}, paakrevd={CONF_POWER_SENSOR})
+        feil = _valider_sensorfelt(hass, {CONF_POWER_SENSOR: "sensor.borte"})
         assert feil[CONF_POWER_SENSOR] == "sensor_not_found"
 
     def test_tomt_valgfritt_felt_gir_ingen_feil(self):
@@ -505,7 +505,7 @@ class TestValiderSensorfelt:
 
         hass = MagicMock()
         hass.states.get = MagicMock(return_value=None)
-        assert _valider_sensorfelt(hass, {}, paakrevd=set()) == {}
+        assert _valider_sensorfelt(hass, {}) == {}
 
 
 # ---------------------------------------------------------------------------

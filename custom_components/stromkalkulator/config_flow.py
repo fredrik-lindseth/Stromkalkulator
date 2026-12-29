@@ -83,6 +83,7 @@ from .norgespris_avtale import (
     norgespris_start_ved,
     norsk_tid,
 )
+from .sensorforslag import async_foreslaa_sensorer
 from .sensorkilder import async_er_tibber_periodeteller
 from .tariff import sikringsgrunnlag, tariff_ved
 
@@ -124,13 +125,13 @@ _ROLLE_PER_FELT: dict[str, str] = {
 }
 
 
-def _valider_sensorfelt(hass: Any, user_input: dict[str, Any], *, paakrevd: set[str]) -> dict[str, str]:
+def _valider_sensorfelt(hass: Any, user_input: dict[str, Any]) -> dict[str, str]:
     """Valider alle fem sensorrollene gjennom adapteren.
 
     Samme kode i oppsett, options og reconfigure, og samme kode som runtime
     bruker. Før sto det en halv vakt bare på spotprisen, og den avviste
     øre/kWh den kunne regnet om mens den slapp EUR gjennom til å bli lest som
-    kroner.
+    kroner. At de påkrevde sensorene er valgt, håndhever skjemaet selv.
     """
     errors: dict[str, str] = {}
     naa = dt_util.now()
@@ -138,8 +139,6 @@ def _valider_sensorfelt(hass: Any, user_input: dict[str, Any], *, paakrevd: set[
     for felt, rolle in _ROLLE_PER_FELT.items():
         entity_id = user_input.get(felt)
         if not entity_id:
-            if felt in paakrevd:
-                errors[felt] = "sensor_not_found"
             continue
         resultat = les_input(hass, entity_id, rolle, naa=naa)
         if isinstance(resultat, Utilgjengelig) and resultat.grunn == GRUNN_FINNES_IKKE:
@@ -177,6 +176,16 @@ def _sikringsgrunnlag(dso_id: str | None) -> Mapping[str, Any] | None:
     if dso is None:
         return None
     return sikringsgrunnlag(dso, norsk_tid(dt_util.now()).date())
+
+
+def _uten_forvalg(valgt: str | None = None) -> dict[str, str]:
+    """Beskrivelsen til et påkrevd nedtrekk der brukeren må velge selv.
+
+    Uten forslag og default velger HA-frontenden det første alternativet på
+    egen hånd, og da sto Alut som nettselskap for alle som ikke så etter. En
+    tom streng gir et tomt felt, og skjemaet kan ikke sendes før det er fylt ut.
+    """
+    return {"suggested_value": valgt or ""}
 
 
 def _bruker_sikringstrinn(dso_id: str | None) -> bool:
@@ -233,7 +242,7 @@ def _config_data_schema(current: Mapping[str, Any]) -> vol.Schema:
         nokkel = (
             vol.Required(CONF_SIKRINGSTRINN, default=lagret[1]["id"])
             if lagret
-            else vol.Required(CONF_SIKRINGSTRINN)
+            else vol.Required(CONF_SIKRINGSTRINN, description=_uten_forvalg())
         )
         felter[nokkel] = _sikringstrinn_selector(dso_id)
 
@@ -552,9 +561,8 @@ def _norgesprisvalg(data: dict[str, Any], user_input: dict[str, Any]) -> dict[st
         elif valg == "fra_naa":
             start = naa
         else:
-            start = norgespris_start_fra_verdi(user_input.get(CONF_NORGESPRIS_FRA))
-        if feil := _norgespris_startfeil(start, naa):
-            return {CONF_NORGESPRIS_STARTVALG: feil}
+            # Datosteget har alt avvist et ugyldig tidspunkt.
+            start = norgespris_start_fra_verdi(user_input[CONF_NORGESPRIS_FRA])
         assert start is not None
         avtaler[periode] = start.isoformat()
 
@@ -739,7 +747,7 @@ def _apply_dso_derivation(user_input: dict[str, Any], current: dict[str, Any]) -
 
 async def _async_valider_sensorvalg(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[str, str]:
     """Valider sensorverdier og kjente begrensninger ved direkte kilder."""
-    errors = _valider_sensorfelt(hass, user_input, paakrevd={CONF_POWER_SENSOR, CONF_SPOT_PRICE_SENSOR})
+    errors = _valider_sensorfelt(hass, user_input)
     if await async_er_tibber_periodeteller(hass, user_input.get(CONF_ENERGY_SENSOR)):
         errors[CONF_ENERGY_SENSOR] = "tibber_periodeteller"
     return errors
@@ -807,17 +815,24 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
                 self._data.update({k: v for k, v in user_input.items() if k not in _NORGESPRIS_SKJEMAFELT})
                 return await self.async_step_sensors()
 
+        # Nettselskapet har ikke noe forvalg. Et feil valg gir gale satser uten
+        # at noe varsler om det. Etter en feil vises det brukeren alt valgte.
+        valgt = user_input or {}
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_DSO, default=DEFAULT_DSO): selector.SelectSelector(
+                    vol.Required(
+                        CONF_DSO, description=_uten_forvalg(valgt.get(CONF_DSO))
+                    ): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=_dso_options(),
                             mode=selector.SelectSelectorMode.DROPDOWN,
                         ),
                     ),
-                    vol.Required(CONF_BOLIGTYPE, default=BOLIGTYPE_BOLIG): selector.SelectSelector(
+                    vol.Required(
+                        CONF_BOLIGTYPE, default=valgt.get(CONF_BOLIGTYPE, BOLIGTYPE_BOLIG)
+                    ): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=[
                                 selector.SelectOptionDict(value=key, label=label)
@@ -887,34 +902,54 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
 
                 return self._create_entry()
 
+        # Etter en feil vises det brukeren sendte inn. Ellers ville et forslag
+        # brukeren har fjernet eller byttet ut, kommet tilbake i skjemaet.
+        verdier = user_input if user_input is not None else await self._async_sensorforslag()
+
+        def forslag(felt: str) -> dict[str, Any]:
+            return {"suggested_value": verdier.get(felt)}
+
         return self.async_show_form(
             step_id="sensors",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_POWER_SENSOR): selector.EntitySelector(
+                    vol.Required(
+                        CONF_POWER_SENSOR, description=forslag(CONF_POWER_SENSOR)
+                    ): selector.EntitySelector(
                         selector.EntitySelectorConfig(
                             domain="sensor",
                             device_class="power",
                         ),
                     ),
-                    vol.Required(CONF_SPOT_PRICE_SENSOR): selector.EntitySelector(
+                    vol.Required(
+                        CONF_SPOT_PRICE_SENSOR, description=forslag(CONF_SPOT_PRICE_SENSOR)
+                    ): selector.EntitySelector(
                         selector.EntitySelectorConfig(
                             domain="sensor",
                         ),
                     ),
-                    vol.Optional(CONF_SPOTPRIS_INKL_MVA, default=False): selector.BooleanSelector(),
-                    vol.Optional(CONF_ENERGY_SENSOR): selector.EntitySelector(
+                    vol.Optional(
+                        CONF_SPOTPRIS_INKL_MVA, default=verdier.get(CONF_SPOTPRIS_INKL_MVA, False)
+                    ): selector.BooleanSelector(),
+                    vol.Optional(
+                        CONF_ENERGY_SENSOR, description=forslag(CONF_ENERGY_SENSOR)
+                    ): selector.EntitySelector(
                         selector.EntitySelectorConfig(
                             domain="sensor",
                             device_class="energy",
                         ),
                     ),
-                    vol.Optional(CONF_ELECTRICITY_PROVIDER_PRICE_SENSOR): selector.EntitySelector(
+                    vol.Optional(
+                        CONF_ELECTRICITY_PROVIDER_PRICE_SENSOR,
+                        description=forslag(CONF_ELECTRICITY_PROVIDER_PRICE_SENSOR),
+                    ): selector.EntitySelector(
                         selector.EntitySelectorConfig(
                             domain="sensor",
                         ),
                     ),
-                    vol.Optional(CONF_EXPORT_POWER_SENSOR): selector.EntitySelector(
+                    vol.Optional(
+                        CONF_EXPORT_POWER_SENSOR, description=forslag(CONF_EXPORT_POWER_SENSOR)
+                    ): selector.EntitySelector(
                         selector.EntitySelectorConfig(
                             domain="sensor",
                             device_class="power",
@@ -923,6 +958,16 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
                 }
             ),
             errors=errors,
+        )
+
+    async def _async_sensorforslag(self) -> dict[str, str]:
+        """Sensorene som kan fylles ut på forhånd for nettselskapet som er valgt."""
+        dso_id = self._data.get(CONF_DSO)
+        dso = DSO_LIST.get(dso_id) if dso_id and dso_id != DSO_EGENDEFINERT else None
+        return await async_foreslaa_sensorer(
+            self.hass,
+            prisomrade=dso["prisomrade"] if dso else None,
+            foerste_anlegg=not self._async_current_entries(),
         )
 
     async def async_step_sikring(
@@ -937,7 +982,13 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
 
         return self.async_show_form(
             step_id="sikring",
-            data_schema=vol.Schema({vol.Required(CONF_SIKRINGSTRINN): _sikringstrinn_selector(dso_id)}),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_SIKRINGSTRINN, description=_uten_forvalg()): _sikringstrinn_selector(
+                        dso_id
+                    )
+                }
+            ),
             description_placeholders={"dso": DSO_LIST[dso_id]["name"]},
         )
 

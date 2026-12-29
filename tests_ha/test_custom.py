@@ -38,6 +38,7 @@ from custom_components.stromkalkulator.const import (
     DOMAIN,
 )
 from tests_ha._testpakke import MockConfigEntry
+from tests_ha.test_konfig import _frontend_forhaandsutfylling
 
 POWER_SENSOR = "sensor.custom_power"
 SPOT_SENSOR = "sensor.custom_spot_price"
@@ -193,6 +194,7 @@ async def test_sikringssteget_kommer_for_sikringsbasert_nettselskap(hass: HomeAs
     _sett_states(hass)
     resultat = await _til_prissteget(hass, dso="alut")
     assert resultat["step_id"] == "sikring"
+    assert _frontend_forhaandsutfylling(resultat["data_schema"]) == {}
 
     resultat = await hass.config_entries.flow.async_configure(
         resultat["flow_id"],

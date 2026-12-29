@@ -17,7 +17,7 @@
       },
       "sensors": {
         "title": "Select sensors",
-        "description": "Select the sensors the integration should use for calculating grid tariffs and subsidies.",
+        "description": "Select the sensors the integration should use for calculating grid tariffs and subsidies.\n\nFields that are already filled in are suggestions from Nord Pool, Tibber or Energy in Home Assistant. Check that they belong to this property.",
         "data": {
           "power_sensor": "Power meter (W)",
           "spot_price_sensor": "Spot price sensor (NOK/kWh)",

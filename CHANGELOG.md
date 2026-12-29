@@ -4,11 +4,23 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 
 ## [Ikke sluppet]
 
+### Lagt til
+
+- Oppsettet foreslår spotpris fra Nord Pool og målere fra Energy eller Tibber Pulse når det er tydelig hvilke som er riktige. <!--kort-->
+- Sjekk at forslagene gjelder anlegget ditt. [Slik velges de.](docs/input-sensorer.md#felt-som-er-fylt-ut-på-forhånd)
+
+### Endret
+
+- Du må velge nettselskap når du legger til et anlegg. Før var BKK valgt på forhånd. <!--kort-->
+- Anlegg du alt har satt opp, beholder nettselskapet og sensorene sine.
+
 ### Fikset
 
 - Varslene i **Reparasjoner** om egendefinert energiledd og prissensor uten enhet viser teksten før du bekrefter. Før ble de lukket for godt med en gang du åpnet dem. <!--kort-->
 - Har du egendefinert energiledd og alt har åpnet varselet, kommer det ikke tilbake for satsene du har nå. Sjekk satsene mot prislisten fra nettselskapet ditt.
 - Oppgraderer du fra en versjon før 0.55 med Skiakernett, følger målingene med over til Vevig.
+- Har du Alut eller Netera, må du velge hovedsikring selv i oppsettet. Før sto den første i listen valgt på forhånd. <!--kort-->
+- Sjekk at hovedsikringen du har valgt, stemmer med fakturaen. Den bestemmer fastleddet.
 
 ### Verifisert
 

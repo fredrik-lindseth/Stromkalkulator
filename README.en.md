@@ -41,8 +41,8 @@ For manual installation, copy `custom_components/stromkalkulator` to `/config/cu
 
 ## Setup
 
-1. Go to **Settings > Devices & Services > Add Integration > Strømkalkulator**. Select your grid company and property type. If you have Norgespris, choose when your agreement started. Otherwise leave **Norgespris** set to **Off**. [See the Norgespris options (Norwegian).](docs/beregninger.md#norgespris-fra-2027)
-2. Select a **power meter** (W) from your electricity meter and a **spot price sensor** (NOK/kWh), such as **Current price** from [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Add an **energy meter** (kWh) for a better invoice comparison. [How to choose sensors (Norwegian).](docs/input-sensorer.md)
+1. Go to **Settings > Devices & Services > Add Integration > Strømkalkulator**. Select the grid company named on your grid invoice, and your property type. If you have Norgespris, choose when your agreement started. Otherwise leave **Norgespris** set to **Off**. [See the Norgespris options (Norwegian).](docs/beregninger.md#norgespris-fra-2027)
+2. Select a **power meter** (W) from your electricity meter and a **spot price sensor** (NOK/kWh), such as **Current price** from [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Add an **energy meter** (kWh) for a better invoice comparison. If you use Nord Pool, Tibber Pulse or Energy in Home Assistant, some fields may already contain suggestions. Check that they are right. [How to choose sensors (Norwegian).](docs/input-sensorer.md)
 3. Open **Strøm** in the sidebar. Switch between properties at the top of the page.
 
 [See all settings (Norwegian).](docs/innstillinger.md) [See what the integration can access and how to check it yourself (Norwegian).](SECURITY.md)

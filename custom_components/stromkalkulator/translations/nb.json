@@ -57,10 +57,10 @@
         },
         "data_description": {
           "spotpris_inkl_mva": "La stå av for den innebygde Nord Pool-integrasjonen. Slå på hvis prisen fra sensoren din allerede inkluderer mva.",
-          "avgiftssone": "Bestemmer mva og forbruksavgift. Mva-fritaket følger fylke, ikke prisområde: «Nord-Norge» gjelder Nordland og Troms, «Tiltakssonen» gjelder Finnmark og Nord-Troms (mval. § 6-6). Alle andre, inkludert NO3 (Trøndelag og Møre og Romsdal), velger «Sør-Norge» og betaler 25 % mva.",
+          "avgiftssone": "Bestemmer mva og forbruksavgift. Mva-fritaket følger fylke, ikke prisområde: «Nord-Norge» gjelder Nordland og Troms, «Tiltakssonen» gjelder Finnmark og Nord-Troms (mval. § 6-6). Alle andre, inkludert NO3 (Trøndelag og Møre og Romsdal), velger «Standard» og betaler 25 % mva.",
           "energiledd_dag": "Ren nettleie for dag. Finn beløpet «energiledd» eller «overføring» på prislisten din, før forbruksavgift, Enova og mva.",
           "energiledd_natt": "Ren nettleie for natt/helg. Hvis nettselskapet bruker flat sats, sett samme verdi som dag.",
-          "egendefinert_kapasitetstrinn": "Skriv ett trinn per rad i prislisten på formen «kW-grense:kr/mnd,kW-grense:kr/mnd». Begynn med laveste kW-grense, og bruk beløp inkl. mva. Øverste trinn gjelder også alt over sin egen grense. Du finner beløpene i prislisten eller på nettleiefakturaen. Lar du feltet stå tomt, vises fastleddet og månedsbeløpene som Ukjent."
+          "egendefinert_kapasitetstrinn": "Skriv trinnene fra prislisten på én linje, med komma mellom: «kW-grense:kr/mnd,kW-grense:kr/mnd». Begynn med laveste kW-grense, og bruk beløp inkl. mva. Øverste trinn gjelder også alt over sin egen grense. Du finner beløpene i prislisten eller på nettleiefakturaen. Lar du feltet stå tomt, vises fastleddet og månedsbeløpene som Ukjent."
         }
       },
       "reconfigure": {
@@ -99,7 +99,7 @@
           "energiledd_natt": "Ren nettleie eks. mva og avgifter. Samme regel som for dag: tomt felt følger prislisten, utfylt felt gjelder foran den. Sett samme verdi som dag for flat sats.",
           "kapasitet_varsel_terskel": "Varsle når margin til neste kapasitetstrinn er under denne verdien. Standard: 2.0 kW.",
           "energi_frossen_timer": "Meld fra når energimåleren ikke har økt på så mange timer. Standard: 3. Sett den høyere på en hytte eller et anlegg som står tomt i perioder, ellers varsler den hver gang hovedbryteren er av.",
-          "egendefinert_kapasitetstrinn": "Skriv ett trinn per rad i prislisten på formen «kW-grense:kr/mnd,kW-grense:kr/mnd». Begynn med laveste kW-grense, og bruk beløp inkl. mva. Øverste trinn gjelder også alt over sin egen grense. Du finner beløpene i prislisten eller på nettleiefakturaen. Lar du feltet stå tomt, vises fastleddet og månedsbeløpene som Ukjent.",
+          "egendefinert_kapasitetstrinn": "Skriv trinnene fra prislisten på én linje, med komma mellom: «kW-grense:kr/mnd,kW-grense:kr/mnd». Begynn med laveste kW-grense, og bruk beløp inkl. mva. Øverste trinn gjelder også alt over sin egen grense. Du finner beløpene i prislisten eller på nettleiefakturaen. Lar du feltet stå tomt, vises fastleddet og månedsbeløpene som Ukjent.",
           "norgespris_startvalg": "Velg når Norgespris skal gjelde i beregningen. Velg Av hvis du ikke har Norgespris."
         }
       },
@@ -172,7 +172,7 @@
           "energiledd_natt": "Ren nettleie eks. mva og avgifter. Samme regel som for dag: tomt felt følger prislisten, utfylt felt gjelder foran den. Sett samme verdi som dag for flat sats.",
           "kapasitet_varsel_terskel": "Varsle når margin til neste kapasitetstrinn er under denne verdien. Standard: 2.0 kW.",
           "energi_frossen_timer": "Meld fra når energimåleren ikke har økt på så mange timer. Standard: 3. Sett den høyere på en hytte eller et anlegg som står tomt i perioder, ellers varsler den hver gang hovedbryteren er av.",
-          "egendefinert_kapasitetstrinn": "Skriv ett trinn per rad i prislisten på formen «kW-grense:kr/mnd,kW-grense:kr/mnd». Begynn med laveste kW-grense, og bruk beløp inkl. mva. Øverste trinn gjelder også alt over sin egen grense. Du finner beløpene i prislisten eller på nettleiefakturaen. Lar du feltet stå tomt, vises fastleddet og månedsbeløpene som Ukjent.",
+          "egendefinert_kapasitetstrinn": "Skriv trinnene fra prislisten på én linje, med komma mellom: «kW-grense:kr/mnd,kW-grense:kr/mnd». Begynn med laveste kW-grense, og bruk beløp inkl. mva. Øverste trinn gjelder også alt over sin egen grense. Du finner beløpene i prislisten eller på nettleiefakturaen. Lar du feltet stå tomt, vises fastleddet og månedsbeløpene som Ukjent.",
           "norgespris_startvalg": "Velg når Norgespris skal gjelde i beregningen. Velg Av hvis du ikke har Norgespris."
         }
       },

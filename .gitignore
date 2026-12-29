@@ -32,6 +32,7 @@ Fakturaer/
 .worktrees/
 .coverage
 coverage.xml
+coverage.json
 
 docs/iec-62056-21/
 

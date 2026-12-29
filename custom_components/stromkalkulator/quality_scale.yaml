@@ -1,0 +1,128 @@
+# Status mot https://contributors.home-assistant.io/core/quality-scale/
+# Intern oversikt. Home Assistant gir ikke nivå til integrasjoner utenfor Core.
+# tests/test_quality_scale.py holder listen komplett og sjekker det koden kan svare på.
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: Integrasjonen har ingen egne handlinger.
+  appropriate-polling:
+    status: done
+    comment: Leser sensorer som alt ligger i Home Assistant, én gang i minuttet. Ingen nettkall.
+  brands:
+    status: done
+    comment: Ikon og logo ligger i brand/ i pakken, der Home Assistant henter dem for custom-integrasjoner.
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage:
+    status: todo
+    comment: config_flow.py har noen få linjer uten test. Kravet er 100 %.
+  dependency-transparency:
+    status: done
+    comment: requirements i manifest.json er tom.
+  docs-actions:
+    status: exempt
+    comment: Integrasjonen har ingen egne handlinger.
+  docs-conditions:
+    status: exempt
+    comment: Integrasjonen har ingen egne vilkår.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: Integrasjonen har ingen egne utløsere.
+  entity-event-setup:
+    status: done
+    comment: Entitetene abonnerer bare gjennom CoordinatorEntity.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure:
+    status: done
+    comment: >-
+      Det finnes ingen tilkobling å prøve. Oppsettet sjekker at de valgte sensorene
+      finnes, og at enhet, verdi og state_class kan brukes.
+  test-before-setup: done
+  unique-config-entry:
+    status: done
+    comment: >-
+      Samme effektmåler kan ikke brukes i to anlegg. Sjekken går mot dataene i de andre
+      anleggene, fordi unique_id er entry_id.
+
+  # Silver
+  action-exceptions:
+    status: done
+    comment: Eneste handling er rapportknappen. Den lager rapport også når data mangler.
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: done
+    comment: >-
+      Sensorene er beregninger. Mangler grunnlaget for et tall, er sensoren Ukjent, og
+      summene som alt er bokført, blir stående. Eksportsensorene er utilgjengelige uten
+      eksportmåler.
+  integration-owner: done
+  log-when-unavailable:
+    status: done
+    comment: Én linje når en sensor slutter å levere, og én når den er tilbake.
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: Integrasjonen har ingen innlogging.
+  test-coverage:
+    status: done
+    comment: scripts/dekningskrav.py stopper CI når en modul ikke har over 95 %.
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery:
+    status: exempt
+    comment: Integrasjonen regner på sensorer brukeren velger. Det finnes ingen enhet å oppdage.
+  discovery-update-info:
+    status: exempt
+    comment: Integrasjonen har ingen enhet med nettverksadresse.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices:
+    status: exempt
+    comment: >-
+      Integrasjonen snakker ikke med enheter. Kravene til sensorene den leser, står i
+      docs/input-sensorer.md.
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: Hvert anlegg har de samme enhetsgruppene så lenge det finnes.
+  entity-category: done
+  entity-device-class:
+    status: done
+    comment: >-
+      Satser i NOK/kWh og kr/mnd står uten device_class. MONETARY krever en ren
+      valutaenhet.
+  entity-disabled-by-default: done
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues: done
+  stale-devices:
+    status: exempt
+    comment: Enhetsgruppene er faste og fjernes sammen med anlegget.
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: Integrasjonen bruker ingen eksterne biblioteker.
+  inject-websession:
+    status: exempt
+    comment: Integrasjonen gjør ingen HTTP-kall.
+  strict-typing:
+    status: done
+    comment: >-
+      CI kjører mypy --strict på hele pakken mot ekte Home Assistant. Listen .strict-typing
+      gjelder bare integrasjoner i Core.

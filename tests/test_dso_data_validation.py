@@ -703,6 +703,7 @@ def feil_i_tariffversjoner(
 # Kilder utenfor nettselskapets domene, godkjent for én versjon om gangen.
 # Tinfos publiserer ikke prisene sine. NVE er myndigheten de rapporteres til.
 GODKJENT_EKSTERN_KILDE: dict[tuple[str, str], str] = {
+    ("tinfos", "2026-01-01"): "nettleietariffer.dataplattform.nve.no",
     ("tinfos", "2027-01-01"): "nettleietariffer.dataplattform.nve.no",
 }
 

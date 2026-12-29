@@ -3539,7 +3539,7 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "url": "https://www.tinfos.no/tinfos-nett/",
         # Tinfos publiserer ikke tariffen sin. Trinnprisene under er fri-nettleies
         # kr/år eks. mva delt på 12 med 25 % mva. De er de samme som Tinfos har
-        # rapportert til NVE for 2024 og 2025. Fra 2027 brukes NVEs data direkte.
+        # rapportert til NVE for 2024 og 2025. Fra 2026 brukes NVEs data direkte.
         # Ingen av kildene sier hvilken kW-verdi trinnene slås opp med. Vi regner
         # som NVE-modellen, og sensoren sier at metoden er uverifisert.
         "fastledd_metode": FASTLEDD_UKJENT,
@@ -3555,10 +3555,28 @@ DSO_LIST: Final[dict[str, DSOEntry]] = {
         "tariffversjoner": [
             {
                 # NVEs data, rapportert av Tinfos selv. Fastledd er fastleddEks * 1,25.
-                # energileddEks er 20 øre og regnes her som inkl. 1 øre Enova: NVEs
+                # energileddEks er 19 øre og regnes her som inkl. 1 øre Enova: NVEs
                 # energileddInk legger bare til forbruksavgift og mva, og for 17 av
                 # 19 kontrollerte nettselskap ligger feltet nøyaktig 1 øre over
                 # prislisten. Tinfos har ikke bekreftet det.
+                "gyldig_fra": "2026-01-01",
+                "kilde": "https://nettleietariffer.dataplattform.nve.no/v1/NettleiePerOmradePrTimeHusholdningFritidEffekttariffer?ValgtDato=2026-01-01&Tariffgruppe=Husholdning&FylkeNr=40&OrganisasjonsNr=916763476",
+                "kontrollert": "2026-12-29",
+                "energiledd_dag_eks_mva": 0.18,
+                "energiledd_natt_eks_mva": 0.18,
+                "fastledd_metode": FASTLEDD_UKJENT,
+                "kapasitetstrinn": [
+                    (5, 423.75),
+                    (10, 667.50),
+                    (15, 910),
+                    (20, 1152.50),
+                    (25, 1396.25),
+                    (50, 2125),
+                    (float("inf"), 6070),
+                ],
+            },
+            {
+                # Samme kilde og samme lesning. energileddEks er 20 øre.
                 "gyldig_fra": "2027-01-01",
                 "kilde": "https://nettleietariffer.dataplattform.nve.no/v1/NettleiePerOmradePrTimeHusholdningFritidEffekttariffer?ValgtDato=2027-01-01&Tariffgruppe=Husholdning&FylkeNr=40&OrganisasjonsNr=916763476",
                 "kontrollert": "2026-12-29",

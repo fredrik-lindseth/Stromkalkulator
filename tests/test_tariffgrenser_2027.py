@@ -157,20 +157,24 @@ def test_enida_bytter_prisliste_1_februar(dato, energiledd, fastledd):
     assert tariff.helg_som_natt
 
 
-def test_tinfos_bruker_nves_tall_fra_nyttaar():
-    tariff = tariff_ved(DSO_LIST["tinfos"], date(2027, 1, 1))
-    assert [pris for _, pris in tariff.kapasitetstrinn] == [
-        562.50,
-        885,
-        1207.50,
-        1530,
-        1853.75,
-        2821.25,
-        8057.50,
-    ]
+@pytest.mark.parametrize(
+    ("dato", "nve_energiledd", "forbruksavgift", "nve_fastledd"),
+    [
+        (date(2026, 1, 1), 0.19, 0.0713, [339, 534, 728, 922, 1117, 1700, 4856]),
+        (date(2026, 12, 31), 0.19, 0.0713, [339, 534, 728, 922, 1117, 1700, 4856]),
+        (date(2027, 1, 1), 0.20, 0.0732, [450, 708, 966, 1224, 1483, 2257, 6446]),
+    ],
+)
+def test_tinfos_bruker_nves_tall(dato, nve_energiledd, forbruksavgift, nve_fastledd):
+    tariff = tariff_ved(DSO_LIST["tinfos"], dato)
+    assert [pris for _, pris in tariff.kapasitetstrinn] == [pris * 1.25 for pris in nve_fastledd]
     assert tariff.fastledd_metode == FASTLEDD_UKJENT
-    # NVEs 20 øre skal gi 20 øre pluss forbruksavgift og mva, uten Enova en gang til.
-    pris = compute_energiledd_inkl_mva_ved(
-        tariff.energiledd_dag_eks_mva, AVGIFTSSONE_STANDARD, date(2027, 1, 1)
-    )
-    assert pris == pytest.approx((0.20 + 0.0732) * 1.25)
+    # NVEs energiledd er med Enova, så avgiften skal ikke legges på en gang til.
+    pris = compute_energiledd_inkl_mva_ved(tariff.energiledd_dag_eks_mva, AVGIFTSSONE_STANDARD, dato)
+    assert pris == pytest.approx((nve_energiledd + forbruksavgift) * 1.25)
+    assert tariff.energiledd_natt_eks_mva == tariff.energiledd_dag_eks_mva
+
+
+def test_tinfos_beholder_satsene_for_2025():
+    tariff = tariff_ved(DSO_LIST["tinfos"], date(2025, 12, 31))
+    assert [pris for _, pris in tariff.kapasitetstrinn] == [329, 516, 704, 891, 1079, 1641, 4688]

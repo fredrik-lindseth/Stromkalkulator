@@ -175,6 +175,12 @@ _TINFOS_METODE = (
     "det av en ekte faktura."
 )
 
+_TINFOS_2026 = (
+    "Prisene fra 1. januar 2026 er hentet fra NVE, fordi Tinfos ikke publiserer dem. "
+    "NVEs energiledd regnes med 1 øre Enova. Fri-nettleie har fortsatt satsene fra 2024. "
+    "https://github.com/kraftsystemet/fri-nettleie/issues/575"
+)
+
 _TINFOS_NYTTAAR = (
     "Prisene fra 1. januar 2027 er hentet fra NVE, fordi Tinfos ikke publiserer dem. "
     "Fri-nettleie har fortsatt satsene fra 2024. "
@@ -325,6 +331,42 @@ KJENTE_AVVIK: dict[str, tuple[Unntak, ...]] = {
             signatur="trinn 1: 562 vs 329 kr/mnd",
             gyldig_til=date(2027, 3, 1),
             grunn=_TINFOS_NYTTAAR,
+        ),
+        Unntak(
+            felt=FELT_DAG,
+            signatur="18.00 vs 19.00 øre",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_TINFOS_2026,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="18.00 vs 19.00 øre",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_TINFOS_2026,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="trinn 1: 423 vs 329 kr/mnd",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_TINFOS_2026,
+        ),
+        Unntak(
+            felt=FELT_DAG,
+            signatur="på 2026-12-01: 18.00 vs 19.00 øre",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_TINFOS_2026,
+        ),
+        Unntak(
+            felt=FELT_NATT,
+            signatur="på 2026-12-01: 18.00 vs 19.00 øre",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_TINFOS_2026,
+        ),
+        Unntak(
+            felt=FELT_FASTLEDD,
+            signatur="på 2026-12-01: trinn 1: 423 vs 329 kr/mnd",
+            gyldig_til=date(2027, 3, 1),
+            grunn=_TINFOS_2026,
         ),
     ),
 }

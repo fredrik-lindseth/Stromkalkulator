@@ -432,7 +432,7 @@ class TestUkjentMetode:
         data = _run_update(coord_module, coord)
         assert data["fastledd_metode"] == FASTLEDD_UKJENT
         assert data["fastledd_grunnlag_kw"] == pytest.approx(6.0)
-        assert data["kapasitetsledd"] == 516
+        assert data["kapasitetsledd"] == 667.50
 
 
 class TestBaklengskompatibilitet:

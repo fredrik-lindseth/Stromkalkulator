@@ -28,7 +28,7 @@ De fleste nettselskapene bruker snittet av de tre høyeste døgnmaksene i måned
 
 - Hos **Alut** og **Netera** må du velge riktig hovedsikring. Fastleddet er **Ukjent** inntil du velger.
 - Hos **Fjellnett** bygges grunnlaget opp over tolv måneder. Integrasjonen runder beløpet til hele kroner.
-- Hos **Tinfos** er metoden uverifisert. Prisene fra 2027 er [hentet fra NVE](satsendringer.md#tinfos-fra-nyttår), fordi Tinfos ikke publiserer dem. Fastleddet anslås fra snittet av tre døgnmaks og inngår i totalsummene. Sensoren viser `metode_uverifisert`.
+- Hos **Tinfos** er metoden uverifisert. Prisene fra 2026 er [hentet fra NVE](satsendringer.md#tinfos-i-2026), fordi Tinfos ikke publiserer dem. Fastleddet anslås fra snittet av tre døgnmaks og inngår i totalsummene. Sensoren viser `metode_uverifisert`.
 
 ## Ny tariff midt i måneden
 

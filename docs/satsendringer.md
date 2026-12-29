@@ -66,6 +66,12 @@ Tinfos publiserer ikke prisene sine. Tallene er derfor hentet fra [NVEs data](ht
 
 NVE oppgir energileddet til 20 øre/kWh uten mva. Beregningen regner det som 19 øre pluss 1 øre til Enova, fordi NVEs egen pris med avgifter bare legger til forbruksavgift og mva. Tinfos har ikke bekreftet dette. Metoden for å velge trinn er fortsatt ukjent.
 
+### Tinfos i 2026
+
+Fra 1. januar til 31. desember 2026 er fastleddet 423,75, 667,50, 910, 1152,50, 1396,25, 2125 og 6070 kr per måned med mva, for de samme trinnene. Tallene er hentet fra [NVEs data for 2026](https://nettleietariffer.dataplattform.nve.no/v1/NettleiePerOmradePrTimeHusholdningFritidEffekttariffer?ValgtDato=2026-01-01&Tariffgruppe=Husholdning&FylkeNr=40&OrganisasjonsNr=916763476) og kontrollert 29. desember. NVE oppgir samme priser hele året. Til og med versjon 1.21.0 brukte beregningen prisene fra 2024 og 2025, med 329 kr i laveste trinn.
+
+NVE oppgir energileddet til 19 øre/kWh uten mva. Med samme lesning som for 2027 blir det 18 øre pluss 1 øre til Enova. Tidligere ble Enova lagt på en gang til, så energileddet var 1,25 øre/kWh for høyt med mva.
+
 ### Uendrede priser fra nyttår
 
 Disse nettselskapene har publisert de samme husholdningsprisene for 2027 som ved utgangen av 2026. Bare forbruksavgiften endres.

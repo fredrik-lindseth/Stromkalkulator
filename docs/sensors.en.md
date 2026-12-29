@@ -1,8 +1,6 @@
 # Sensors
 
-Sensor names in the tables are shown in Norwegian. The integration uses translated labels where available.
-
-Sensors marked _(optional)_ are disabled by default.
+Sensor names in the tables are shown in Norwegian. The integration uses translated labels where available. Sensors marked _(optional)_ are disabled by default. You can enable them in the device’s entity list.
 
 [Energy Dashboard](#energy-dashboard) · [Invoice check (Norwegian)](fakturaer/verifiser-din-faktura.md) · [Examples](dashboard-eksempler.md) · [Norsk](sensorer.md)
 
@@ -12,29 +10,27 @@ Sensors marked _(optional)_ are disabled by default.
 2. Go to **Settings > Dashboards > Energy** and select **Add grid connection**. Select your electricity meter’s kWh sensor under **Energy imported from grid**, preferably the same cumulative meter reading you use as the energy meter in Strømkalkulator. Older versions of Home Assistant call these **Add consumption** and **Consumed energy**.
 3. Select **Use an entity tracking the total costs** and **Accumulated electricity cost**.
 
-If you use **Total price incl. fees** with **Use an entity with current price**, the fixed charge is spread per kWh and the monthly amount can be off. [See the example calculation (Norwegian).](beregninger.md#totalpris)
+If you select **Use an entity with current price** and **Total price incl. fees** instead, the monthly amount can be off, because the fixed charge is then spread per kWh. [See the example calculation (Norwegian).](beregninger.md#totalpris)
 
 ### Suggested meters
 
 From Home Assistant 2026.12, Energy suggests meters that are not set up yet. Only add your electricity meter. The consumption sensors from Strømkalkulator show the same electricity, so adding one of them as well counts it twice.
 
-If you have selected an energy meter in Strømkalkulator and use the same meter in Energy, the consumption sensors are not suggested. If you still get the suggestions, select the cumulative meter reading in both places. With Tibber Pulse it is called **Last meter consumption**, and on Pow-U its name ends in `_tpi`. In Strømkalkulator, do not select a counter that restarts every hour or every day.
+The suggestions disappear when the same meter is selected as the energy meter in Strømkalkulator and in Energy. Use the cumulative meter reading in both places. With Tibber Pulse it is called **Last meter consumption**, and on Pow-U its name ends in `_tpi`. If you change the meter in Energy, it shows the history of the new sensor, which may be shorter than what you have now.
 
-If you change the meter in Energy, it shows the history of the new sensor, which may be shorter than what you have now.
-
-If you do not want to change, or have no such sensor, select **Dismiss** on the suggestions from Strømkalkulator. Do the same for suggested export sensors. The choice is stored per user and can be undone under **Show dismissed meters**.
+If you do not want to change, select **Dismiss** on the suggestions from Strømkalkulator, including the export sensors. The choice is stored per user and can be undone under **Show dismissed meters**.
 
 ### Fixed costs
 
 Home Assistant 2027.1 is expected to add **Fixed costs** to Energy. **Accumulated electricity cost** already includes the fixed grid charge. Use either that sensor or the grid charge as a fixed cost, never both.
 
-Your electricity supplier's monthly fee is not included in Strømkalkulator. You can add it with **Use a fixed amount** and **Every month**.
+Your electricity supplier's monthly fee is not included. You can add it with **Use a fixed amount** and **Every month**.
 
-Do not pick a sensor from Strømkalkulator under **Use an entity with the current amount**. Energy reads the amount when the period starts, before the month's capacity charge is known. **Kapasitetstrinn** also has a unit that Energy does not accept.
+Do not pick a sensor from Strømkalkulator under **Use an entity with the current amount**. Energy reads the amount when the period starts, before the month's fixed charge is known.
 
 ## Grid tariff (Nettleie)
 
-Main device, named "Nettleie ({grid company})".
+The device is named "Nettleie ({grid company})".
 
 ### Energy component
 
@@ -43,37 +39,61 @@ Main device, named "Nettleie ({grid company})".
 | Energiledd | NOK/kWh | What you pay per kWh right now (switches between day/night rate) |
 | Tariff     | -       | "dag" (day) or "natt" (night), controls the utility_meter        |
 
-Tariff hours vary by grid company. The night rate can also apply all weekend. [See tariff rules (Norwegian).](beregninger.md#energiledd)
+Tariff hours vary by grid company. The night rate can also apply all weekend. [See tariff rules (Norwegian).](beregninger.md#energiledd) **Tariff** shows the rule that applies today:
 
-The Tariff sensor shows the rule in the grid company's tariff for today's date. `dag_start_time` and `dag_slutt_time` are the day hours as whole hours, `helg_som_natt` says whether weekends and public holidays are night all day, and `helligdager_ekstra` lists the grid company's own extra holidays on top of the public ones, as `MM-DD`, for example `12-24` and `12-31` at BKK. They only apply when `helg_som_natt` is true. `dag_periode` and `natt_periode` describe the same rule in Norwegian. When the grid company switches tariff from a date, the attributes follow from that date.
+| Attribute                          | Contents                                                                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `dag_start_time`, `dag_slutt_time` | The day period in whole hours                                                                                                        |
+| `helg_som_natt`                    | Whether weekends and public holidays are night all day                                                                               |
+| `helligdager_ekstra`               | The grid company's own extra holidays as `MM-DD`, for example `12-24` and `12-31` at BKK. Only applies when `helg_som_natt` is true. |
+| `dag_periode`, `natt_periode`      | The same rule in Norwegian words                                                                                                     |
 
-When the grid company has a tariff that applies from a date, the Energiledd sensor shows `tariff_gjelder_fra` with the date the current tariff took over, and `neste_tariff` with `gyldig_fra`, `energiledd_dag` and `energiledd_natt` for the next one. The rates in `neste_tariff` include taxes and VAT as they apply from that date. `dag_start_time` and `dag_slutt_time` are the day hours in the new tariff, `fastledd_metode` is its fixed-charge method, and `fastledd` is what the new tariff would charge in NOK per month for this month's power peaks so far, or empty when the amount is unknown. The energy component and the day/night hours for each hour follow the tariff on that hour's date, and the fixed charge follows the tariff for the billing month.
+**Energiledd** has extra attributes when the grid company has seasonal prices or tariffs that apply from a given date:
+
+| Attribute                                    | Contents                                                                                                                                                        |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sesongprising`, `aktiv_periode`, `perioder` | The seasonal prices and the period that applies now                                                                                                             |
+| `tariff_gjelder_fra`                         | The date the current tariff took over                                                                                                                           |
+| `neste_tariff`                               | The next tariff: `gyldig_fra`, `energiledd_dag` and `energiledd_natt` incl. taxes and VAT, `dag_start_time`, `dag_slutt_time`, `fastledd_metode` and `fastledd` |
+
+`fastledd` in `neste_tariff` is what the new tariff would charge in NOK per month for this month's power peaks so far. It is empty when the amount is unknown.
+
+To split consumption into day and night with `utility_meter`, use the ready-made package in [`packages/stromkalkulator_utility.yaml`](../packages/stromkalkulator_utility.yaml). Copy it to `/config/packages/`, replace the sensor names, and enable `packages` in `configuration.yaml`.
 
 ### Capacity
 
-| Sensor                                   | Unit     | Description                                                       |
-| ---------------------------------------- | -------- | ----------------------------------------------------------------- |
+| Sensor                                   | Unit   | Description                                                       |
+| ---------------------------------------- | ------ | ----------------------------------------------------------------- |
 | Kapasitetstrinn                          | kr/mnd | Fixed monthly cost based on the average of the top-3 power days   |
-| Snitt toppforbruk                        | kW       | Average of the top-3, determines the tier                         |
-| Toppforbruk #1, #2, #3                   | kW       | The three highest power days this month                           |
-| Margin til neste trinn                   | kW       | Distance from the billing demand to the next tier threshold   |
-| Kapasitetsvarsel (binary_sensor)         | on/off   | On when the margin is below the threshold, for alerts/automations |
-| _(optional)_ Kapasitetstrinn (nummer)    | -        | The tier you're on (1, 2, 3, ...)                                 |
-| _(optional)_ Kapasitetstrinn (intervall) | -        | The kW range for your tier (e.g. "2-5 kW")                        |
+| Snitt toppforbruk                        | kW     | Average of the top-3, determines the tier                         |
+| Toppforbruk #1, #2, #3                   | kW     | The three highest power days this month                           |
+| Margin til neste trinn                   | kW     | Distance from the billing demand to the next tier threshold       |
+| Kapasitetsvarsel (binary_sensor)         | on/off | On when the margin is below the threshold, for alerts/automations |
+| _(optional)_ Kapasitetstrinn (nummer)    | -      | The tier you're on (1, 2, 3, ...)                                 |
+| _(optional)_ Kapasitetstrinn (intervall) | -      | The kW range for your tier (e.g. "2-5 kW")                        |
 
 Toppforbruk #1-3 have the attributes `dato` (YYYY-MM-DD) and `time` (0-23).
 
-**Margin til neste trinn** measures the distance from billing demand to the next tier. It does not measure spare capacity in the current hour. Both `naavarende_trinn_pris` and `neste_trinn_pris` use today's tariff, even if the tariff changed during the month.
+**Kapasitetsvarsel** turns on when the margin is below 2.0 kW. You can change the limit under **Configure**. It has the attributes `margin_kw`, `fastledd_metode` and `trinnforskjell_kr_mnd`, which is the next tier minus the current one in NOK per month, or empty when the next tier is unknown. [See a ready-made automation (Norwegian).](dashboard-eksempler.md#kapasitetsvarsel-og-opphør)
 
-**Kapasitetsvarsel** exposes `margin_kw`, `fastledd_metode` and `trinnforskjell_kr_mnd`. The last attribute is the next tier's monthly rate minus the current rate in NOK. It is null when no next tier is known.
+**Margin til neste trinn** applies to the monthly calculation. It says nothing about how much more the current hour can take. `naavarende_trinn_pris` and `neste_trinn_pris` use today's tariff, even if the tariff changed during the month.
+
+**Kapasitetstrinn** shows the grid company's method in `fastledd_metode` and the kW value it looks up in `fastledd_grunnlag_kw`. Two attributes appear only when they apply:
+
+| Attribute                   | When                                                               |
+| --------------------------- | ------------------------------------------------------------------ |
+| `mangler_sikringsstorrelse` | Alut and Netera with no main fuse selected. The sensor is Unknown. |
+| `metode_uverifisert`        | Tinfos, which does not publish its method.                         |
+
+[See the different methods (Norwegian).](beregninger.md#nettselskap-med-en-annen-metode)
 
 ### Electricity price
 
-| Sensor                                     | Unit    | Description                                                |
-| ------------------------------------------ | ------- | ---------------------------------------------------------- |
-| Total strømpris (før støtte)               | NOK/kWh | Spot price + grid tariff, before the subsidy is deducted   |
-| Strømpris per kWh                          | NOK/kWh | Norgespris below the consumption cap when active, otherwise spot price before subsidy. Includes the energy component and excludes the capacity charge. |
-| _(optional)_ Total strømpris (strømavtale) | NOK/kWh | Using your provider's price instead of the spot price      |
+| Sensor                                     | Unit    | Description                                                                                                                                                                |
+| ------------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Total strømpris (før støtte)               | NOK/kWh | Spot price + grid tariff, before the subsidy is deducted                                                                                                                   |
+| Strømpris per kWh                          | NOK/kWh | Spot price before subsidy plus the energy component. If you have Norgespris, it is used below the cap. Excludes the fixed charge. [Card example (Norwegian)](dashboard-eksempler.md#pris-nå) |
+| _(optional)_ Total strømpris (strømavtale) | NOK/kWh | Using your provider's price instead of the spot price                                                                                                                      |
 
 ### Diagnostics (taxes)
 
@@ -85,32 +105,32 @@ Toppforbruk #1-3 have the attributes `dato` (YYYY-MM-DD) and `time` (0-23).
 | _(optional)_ Forbruksavgift       | NOK/kWh | Electricity tax incl. VAT                  |
 | _(optional)_ Enovaavgift          | NOK/kWh | Enova levy incl. VAT                       |
 
-Consumption tax, Enova levy and VAT are looked up on the date of the consumption, so December consumption uses this year's rates even after next year's have been added. If this year's rates are not in the integration yet, the last verified year is used and the attribute `avgifter_sats_kjent` is `false`. It is on the tax sensors above, on "Månedlig avgifter", "Månedlig nettleie total", "Totalpris inkl. avgifter", "Total strømpris etter støtte" and "Strømpris per kWh (etter støtte)".
+If this year's rates are missing from the integration, the last confirmed year is used and the attribute `avgifter_sats_kjent` is `false`. It is on the tax sensors above, on "Månedlig avgifter", "Månedlig nettleie total", "Totalpris inkl. avgifter", "Total strømpris etter støtte" and "Strømpris per kWh (etter støtte)".
 
 ## Electricity subsidy (Strømstøtte)
 
-| Sensor                                        | Unit    | Description                                                                                                                                                                          |
-| --------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Strømstøtte                                   | NOK/kWh | Subsidy per kWh above the threshold for your tax zone |
-| Spotpris etter støtte                         | NOK/kWh | Spot price minus the subsidy                                                                                                                                                         |
-| Total strømpris etter støtte                  | NOK/kWh | Calculated total: spot price + grid tariff - subsidy                                                                                                                             |
-| Totalpris inkl. avgifter                      | NOK/kWh | Price sensor for the Energy Dashboard. Capacity charge spread per kWh (inaccurate with deviating consumption). For a correct total: use [Akkumulert strømkostnad](#energy-dashboard) |
-| Strømstøtte aktiv nå (binary_sensor)          | on/off  | On when the spot price is above the threshold                                                                                                                                        |
-| Strømstøtte gjenstående kWh                   | kWh     | How much of the monthly subsidy cap remains (residence=5000, holiday home=0)                                                                                                         |
-| _(optional)_ Strømpris per kWh (etter støtte) | NOK/kWh | Like "Strømpris per kWh", but with the subsidy deducted                                                                                                                              |
+| Sensor                                        | Unit    | Description                                                                                                                     |
+| --------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Strømstøtte                                   | NOK/kWh | Subsidy per kWh above the [threshold for your tax zone (Norwegian)](beregninger.md#strømstøtte)                                 |
+| Spotpris etter støtte                         | NOK/kWh | Spot price minus the subsidy                                                                                                    |
+| Total strømpris etter støtte                  | NOK/kWh | Spot price + grid tariff - subsidy                                                                                              |
+| Totalpris inkl. avgifter                      | NOK/kWh | Same figure as above. The fixed charge is spread per kWh, so use [Akkumulert strømkostnad](#energy-dashboard) in Energy instead |
+| Strømstøtte aktiv nå (binary_sensor)          | on/off  | On when the spot price is above the threshold                                                                                   |
+| Strømstøtte gjenstående                       | kWh     | How much of the monthly subsidy cap remains (residence=5000, holiday home=0)                                                    |
+| _(optional)_ Strømpris per kWh (etter støtte) | NOK/kWh | Like "Strømpris per kWh", but with the subsidy deducted                                                                         |
 
-The threshold is looked up on the date of the consumption. For a year whose threshold has not been added yet, the subsidy is calculated with the last verified threshold and the attribute `stromstotte_sats_kjent` is `false`. It is on the subsidy sensors above, except "Strømstøtte aktiv nå" and "Strømstøtte gjenstående kWh", and on "Månedlig strømstøtte" and "Månedlig nettleie total". "Forrige måned nettleie" carries both flags for the month it shows. Norgespris has no such fallback: without an adopted rate the Norgespris amounts are unknown, with `norgespris_sats_kjent` set to `false`.
+If this year's threshold is missing, the last confirmed one is used and the attribute `stromstotte_sats_kjent` is `false`. It is on the subsidy sensors above, except "Strømstøtte aktiv nå" and "Strømstøtte gjenstående", and on "Månedlig strømstøtte" and "Månedlig nettleie total". "Forrige måned nettleie" has both this flag and `avgifter_sats_kjent`, for the month it shows.
 
 ## Norgespris
 
-| Sensor                           | Unit    | Description                                                                     |
-| -------------------------------- | ------- | ------------------------------------------------------------------------------- |
-| Total strømpris (norgespris)     | NOK/kWh | What you'd pay with Norgespris: electricity price under the scheme plus grid charges                      |
-| Strømpris (Norgespris-ordningen) | NOK/kWh | Norgespris below the consumption cap, spot price above it |
-| Prisforskjell (Norgespris)       | NOK/kWh | Positive means your current scheme is cheaper at this price                 |
-| Norgespris aktiv nå              | on/off  | On if you have selected Norgespris                                              |
+| Sensor                           | Unit    | Description                                                 |
+| -------------------------------- | ------- | ----------------------------------------------------------- |
+| Total strømpris (Norgespris)     | NOK/kWh | Electricity price under the scheme plus grid charges        |
+| Strømpris (Norgespris-ordningen) | NOK/kWh | Norgespris below the consumption cap, spot price above it   |
+| Prisforskjell (Norgespris)       | NOK/kWh | Positive means your current scheme is cheaper at this price |
+| Norgespris aktiv nå              | on/off  | On if you have selected Norgespris                          |
 
-[See Norgespris rates and consumption caps (Norwegian).](beregninger.md#norgespris)
+Without an adopted rate, the Norgespris amounts are unknown and `norgespris_sats_kjent` is `false`. [See rates and consumption caps (Norwegian).](beregninger.md#norgespris)
 
 ## Monthly consumption
 
@@ -130,33 +150,32 @@ The consumption sensors here and under **Forrige måned** have the attribute `so
 
 ### Costs
 
-| Sensor                               | Unit | Description                                                        |
-| ------------------------------------ | ---- | ------------------------------------------------------------------ |
-| Månedlig nettleie total              | NOK  | Booked grid charges including public fees, minus subsidy                     |
-| Dagens kostnad                       | NOK  | Accumulated cost since midnight                                    |
+| Sensor                               | Unit | Description                                                                                                  |
+| ------------------------------------ | ---- | ------------------------------------------------------------------------------------------------------------ |
+| Månedlig nettleie total              | NOK  | Booked grid charges including public fees, minus subsidy                                                     |
+| Dagens kostnad                       | NOK  | Accumulated cost since midnight                                                                              |
 | Estimert månedskostnad               | NOK  | Forecast for the whole month: booked so far divided by the elapsed share of the month, plus the fixed charge |
-| Norgespris besparelse                | NOK  | Accumulated savings/loss vs. the alternative plan                  |
-| Norgespris-kompensasjon              | NOK  | Accumulated (norgespris - spot price) x kWh this month             |
-| _(optional)_ Månedlig nettleie       | NOK  | Booked energy charge, public fees and fixed charge so far      |
-| _(optional)_ Månedlig avgifter       | NOK  | Booked consumption tax + Enova levy incl. VAT                      |
-| _(optional)_ Månedlig strømstøtte    | NOK  | Booked subsidy this month                                          |
-| _(optional)_ Akkumulert strømkostnad | NOK  | For the Energy Dashboard with correct monthly totals               |
+| Norgespris besparelse                | NOK  | Accumulated savings/loss vs. the alternative plan                                                            |
+| Norgespris-kompensasjon              | NOK  | Accumulated (norgespris - spot price) x kWh this month                                                       |
+| _(optional)_ Månedlig nettleie       | NOK  | Booked energy charge, public fees and fixed charge so far                                                    |
+| _(optional)_ Månedlig avgifter       | NOK  | Booked consumption tax + Enova levy incl. VAT                                                                |
+| _(optional)_ Månedlig strømstøtte    | NOK  | Booked subsidy this month                                                                                    |
+| _(optional)_ Akkumulert strømkostnad | NOK  | For the Energy Dashboard with correct monthly totals                                                         |
 
-**Norgespris besparelse** is positive when your chosen scheme cost less. The attributes `kwh_uten_pris` and `kwh_delvis_pris` show consumption in intervals with missing and partial spot price coverage respectively.
+**Norgespris besparelse** is positive when your scheme has been the cheaper one. `kwh_uten_pris` is consumption without a spot price, which may be missing from the comparison, and `kwh_delvis_pris` is consumption where only some of the prices are known. [Show the comparison on your dashboard (Norwegian).](dashboard-eksempler.md#strøm-i-hverdagen)
 
-Attributes on "Akkumulert strømkostnad": `strompris_kr`, `energiledd_kr`, `kapasitetsledd_kr`, `total_kwh`.
+| Sensor                  | Attributes                                                                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Akkumulert strømkostnad | `strompris_kr`, `energiledd_kr`, `kapasitetsledd_kr`, `total_kwh`                                                                             |
+| Månedlig nettleie total | `nettleie_kr`, `stromstotte_kr`, `forbruk_dag_kwh`, `forbruk_natt_kwh`, `forbruk_total_kwh`, `vektet_snittpris_kr_per_kwh`                    |
+| Månedlig nettleie       | `energiledd_dag_kr`, `energiledd_natt_kr`, `avgifter_kr`, `kapasitetsledd_kr`. The energy components exclude public fees.                     |
+| Månedlig avgifter       | `forbruksavgift_kr`, `enovaavgift_kr`, `avgiftssone`. If the consumption tax changes mid-month, the total is exact and the split an estimate. |
 
-Attributes on "Månedlig nettleie total": `nettleie_kr`, `stromstotte_kr`, `forbruk_dag_kwh`, `forbruk_natt_kwh`, `forbruk_total_kwh`, `vektet_snittpris_kr_per_kwh`.
-
-Attributes on "Månedlig nettleie": `energiledd_dag_kr`, `energiledd_natt_kr`, `avgifter_kr`, `kapasitetsledd_kr`. The split follows the invoice: the energy components exclude the public levies, which are listed separately. The four add up to the sensor value.
-
-Attributes on "Månedlig avgifter": `forbruksavgift_kr`, `enovaavgift_kr`, `avgiftssone`. The bookkeeping records the two levies together, so the split is the total distributed by the ratio between the rates. When the consumption tax changes mid-month (New Year and 1 April), the split is an estimate while the total is exact.
-
-All the monthly sensors above read kroner the cost core has booked per settled interval. They do not multiply rates by the month's kilowatt-hours, so they stay correct when a rate or the subsidy changed during the month.
+[How the monthly amounts are calculated (Norwegian).](beregninger.md#månedlige-kostnadssensorer)
 
 ## Previous month (Forrige måned)
 
-Stored at the change of month. Used for invoice verification.
+Stored at the change of month. [Compare the figures with the invoice (Norwegian).](fakturaer/verifiser-din-faktura.md)
 
 | Sensor                                | Unit | Description                                        |
 | ------------------------------------- | ---- | -------------------------------------------------- |
@@ -171,27 +190,29 @@ All have a `maaned` attribute (e.g. "januar 2026").
 
 The "Forrige måned nettleie" sensor also has `energiledd_dag_kr`, `energiledd_natt_kr`, `avgifter_kr`, `stromstotte_kr`, `kapasitetsledd_kr`, `snitt_topp_3_kw`, `norgespris_differanse_kr` and `bokforte_kroner`.
 
-Previous-month totals use the rates recorded for that month. Older archives without recorded amounts show **Unknown**. Late readings can update the previous month. [See limitations (Norwegian).](begrensninger.md#prisdekning-og-historiske-kostnader)
+The "Forrige måned toppforbruk" sensor has `topp_1_dato`, `topp_1_kw`, `topp_1_time`, `topp_2_dato`, `topp_2_kw`, `topp_2_time`, `topp_3_dato`, `topp_3_kw`, `topp_3_time`.
+
+Late readings can update the month, and months from older versions may be **Unknown**. [See limitations (Norwegian).](begrensninger.md#prisdekning-og-historiske-kostnader)
 
 ## Export (Eksport, solar)
 
-For prosumers. Requires a configured export power sensor. All disabled by default.
+For households that export electricity and have selected an export power meter.
 
-| Sensor                                     | Unit | Description                           |
-| ------------------------------------------ | ---- | ------------------------------------- |
-| _(optional)_ Månedlig eksport kWh          | kWh  | Exported energy this month            |
-| _(optional)_ Månedlig eksport inntekt      | NOK  | Revenue (spot price x kWh)            |
-| _(optional)_ Månedlig nettokostnad         | NOK  | Consumption cost minus export revenue |
-| _(optional)_ Forrige måned eksport kWh     | kWh  | Exported energy last month            |
-| _(optional)_ Forrige måned eksport inntekt | NOK  | Export revenue last month             |
+| Sensor                                    | Unit | Description                           |
+| ----------------------------------------- | ---- | ------------------------------------- |
+| _(optional)_ Månedlig eksport             | kWh  | Exported energy this month            |
+| _(optional)_ Månedlig eksportinntekt      | NOK  | Revenue (spot price x kWh)            |
+| _(optional)_ Månedlig nettokostnad        | NOK  | Consumption cost minus export revenue |
+| _(optional)_ Forrige måned eksport        | kWh  | Exported energy last month            |
+| _(optional)_ Forrige måned eksportinntekt | NOK  | Export revenue last month             |
 
-Revenue and net cost can show a subtotal when prices are missing. The revenue sensor reports unpriced energy in `kwh_uten_pris`. [See the export calculation (Norwegian).](beregninger.md#eksportinntekt-plusskunder)
+If prices are missing, revenue and net cost can be partial amounts. `kwh_uten_pris` on the revenue sensor shows how much is left out. [See the export calculation (Norwegian).](beregninger.md#eksportinntekt-plusskunder)
 
 ## Measurement data watchdog
 
-| Sensor                                   | Unit   | Description                        |
-| ---------------------------------------- | ------ | ---------------------------------- |
-| Measurement data problem (binary_sensor) | on/off | On when an input sensor has failed |
+| Sensor                           | Unit   | Description                        |
+| -------------------------------- | ------ | ---------------------------------- |
+| Måledata-problem (binary_sensor) | on/off | On when an input sensor has failed |
 
 See **Settings > Repairs** for the cause and affected sensors. [How to read the alert (Norwegian).](input-sensorer.md#når-en-input-dør)
 
@@ -204,11 +225,3 @@ See **Settings > Repairs** for the cause and affected sensors. [How to read the 
 | `spotpris_gyldig`       | Whether the spot price can be used right now                     |
 | `leverandorpris_gyldig` | Whether the provider sensor delivers, `null` if it is not set up |
 | `frossen_terskel_timer` | The threshold in effect                                          |
-
-## Examples
-
-[Home Assistant cards and automations (Norwegian).](dashboard-eksempler.md)
-
-## Invoice verification
-
-[Use the previous month's report (Norwegian).](fakturaer/verifiser-din-faktura.md)

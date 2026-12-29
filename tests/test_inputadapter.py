@@ -11,11 +11,13 @@ eller hundre ganger feil.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from unittest.mock import MagicMock
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from stromkalkulator import inputadapter
 from stromkalkulator.inputadapter import (
     ENHETSTABELL,
     MAKS_RIMELIG_PRIS_NOK_KWH,
@@ -24,6 +26,7 @@ from stromkalkulator.inputadapter import (
     Ugyldig,
     Utilgjengelig,
     kanoniser_enhet,
+    kildeidentitet,
     les_input,
     vurder_enhet,
     vurder_state,
@@ -351,3 +354,65 @@ class TestBaseline:
         """
         assert Baseline(None, "sensor.tpi", 1.0, NAA).samme_kilde("maaler-1", "sensor.tpi") is False
         assert Baseline("maaler-1", "sensor.tpi", 1.0, NAA).samme_kilde(None, "sensor.tpi") is False
+
+    @pytest.mark.parametrize(
+        "skade",
+        [
+            {"value_kwh": "mye"},
+            {"value_kwh": float("nan")},
+            {"value_kwh": 0},
+            {"entity_id": None},
+            {"observed_at": None},
+            {"observed_at": "i går"},
+            {"source_identity": 42},
+        ],
+        ids=lambda skade: "-".join(f"{k}={v}" for k, v in skade.items()),
+    )
+    def test_skadet_baseline_forkastes(self, skade):
+        """En halv baseline ville gitt hele tellerstanden som forbruk, eller målt mot feil måler."""
+        lagret = Baseline("maaler-1", "sensor.energi", 1000.0, NAA).som_lagret()
+        assert Baseline.fra_lagret(lagret) is not None
+        assert Baseline.fra_lagret({**lagret, **skade}) is None
+
+
+class TestKildeidentitet:
+    """Unique_id binder baselinen til måleren. Uten den brukes entity_id."""
+
+    def test_registrert_sensor_gir_unique_id(self):
+        with patch.object(inputadapter, "er") as register:
+            register.async_get.return_value.async_get.return_value.unique_id = "maaler-1"
+            assert kildeidentitet(MagicMock(), "sensor.energi") == "maaler-1"
+
+    @pytest.mark.parametrize("oppslag", [{"return_value": None}, {"side_effect": KeyError("sensor.energi")}])
+    def test_uregistrert_sensor_har_ingen_identitet(self, oppslag):
+        with patch.object(inputadapter, "er") as register:
+            register.async_get.return_value.async_get = MagicMock(**oppslag)
+            assert kildeidentitet(MagicMock(), "sensor.mal") is None
+
+    def test_ingen_valgt_sensor_har_ingen_identitet(self):
+        assert kildeidentitet(MagicMock(), None) is None
+
+
+@pytest.mark.parametrize(
+    ("enhet", "rolle", "ventet"),
+    [
+        # En skråstrek uten noe på den ene siden er ikke en pris.
+        ("NOK/", SPOTPRIS, "ukjent_enhet"),
+        ("/kWh", SPOTPRIS, "ukjent_enhet"),
+        ("NOK/kWh/h", SPOTPRIS, "ukjent_enhet"),
+        # Riktig valuta og energi, men en nevner tabellen ikke har noen faktor for.
+        ("NOK/Wh", SPOTPRIS, "ukjent_enhet"),
+    ],
+)
+def test_uforstaatt_prisenhet_gjettes_ikke(enhet, rolle, ventet):
+    assert vurder_enhet(enhet, rolle) == ventet
+
+
+def test_state_uten_lesbare_attributter_regnes_som_uten_enhet():
+    """Attributtene kommer fra andres integrasjoner. Prisen godtas, men uten enhet som krever bekreftelse."""
+    for attributter in (None, 42):
+        resultat = vurder_state(
+            SimpleNamespace(state="1.2", attributes=attributter), SPOTPRIS, entity_id="sensor.pris", naa=NAA
+        )
+        assert isinstance(resultat, Gyldig)
+        assert (resultat.verdi, resultat.raa_enhet, resultat.observed_at) == (1.2, None, NAA)

@@ -42,3 +42,39 @@ def test_dagskostnad_etter_stoette_og_prisrettelse():
     assert Dagsposter.fra_lagring(lagret, 3.60) is None
     assert Dagsposter.fra_lagring(None, 2.63) is None
     assert Dagsposter.fra_lagring({**lagret, "kwh": float("nan")}, 2.63) is None
+
+
+@pytest.mark.parametrize(
+    "skade",
+    [
+        {"delvis": ["2026-06-15T10:00:00+00:00"]},
+        {"delvis": {str(i): 0.1 for i in range(26)}},
+        {"maalehull": 1},
+        {"til": "i går"},
+        {"til": "2026-06-15T10:00:00"},
+        {"kwh": "2"},
+        {"kwh": None},
+    ],
+    ids=["liste", "flere_timer_enn_doegnet", "maalehull", "tekst", "uten_tidssone", "tall_som_tekst", "null"],
+)
+def test_skadet_oppdeling_forkastes_i_stedet_for_aa_gjettes(skade):
+    dag = Dagsposter()
+    dag.bokfoer(Kroner(kwh=2, strom_kr=2.0, energiledd_dag_kr=0.6))
+    lagret = dag.til_lagring()
+    assert Dagsposter.fra_lagring(lagret, 2.6) == dag
+    assert Dagsposter.fra_lagring({**lagret, **skade}, 2.6) is None
+    del lagret["kwh_estimert"]
+    assert Dagsposter.fra_lagring(lagret, 2.6) is None
+
+
+def test_avlesning_fra_foer_midnatt_roerer_ikke_dagens_maalevindu():
+    """En forsinket avlesning hører til i går. Den skal verken åpne et hull eller telle i dag."""
+    bok = Avregningsbok()
+    dag = Dagsposter()
+    midnatt = datetime(2026, 6, 14, 22, tzinfo=UTC)
+    for minutt, stand in ((-10, 100.0), (-5, 100.2)):
+        avlesning = Avlesning(
+            "effekt", stand, midnatt + timedelta(minutes=minutt), kvalitet=Energikvalitet.ESTIMERT
+        )
+        dag.maaling("2026-06-15", bok.bokfor(avlesning), avlesning)
+    assert dag == Dagsposter()

@@ -403,6 +403,13 @@ class TestAvviksterskel:
         assert energiledd_avviker({CONF_ENERGILEDD_DAG: knapt_over}, arva, "tiltakssone", DATO_2026) is True
 
 
+@pytest.mark.parametrize(("vedlikeholdt", "modus"), [(True, "legacy_unconfirmed"), (False, "catalog")])
+def test_utfaset_nettselskap_spor_ikke_om_den_gamle_satsen(init_module, monkeypatch, vedlikeholdt, modus):
+    """Brukeren skal velge nytt område. Satsen hører til selskapet de forlater."""
+    monkeypatch.setitem(init_module.DSO_LIST, "bkk", {**BKK, "supported": vedlikeholdt})
+    assert init_module._avled_tariffmodus({"tso": "bkk", CONF_ENERGILEDD_DAG: 0.40}) == modus
+
+
 class TestLesTariffmodus:
     def test_ukjent_verdi_faller_til_katalog(self):
         assert les_tariffmodus({"tso": "bkk", CONF_TARIFFMODUS: "noe_annet"}) == "catalog"
@@ -442,6 +449,22 @@ class TestTariffvarselet:
         assert plassholdere["lagret_dag"] == _ore_inkl(0.40)
         assert plassholdere["katalog_dag"] == _ore_inkl(BKK["energiledd_dag_eks_mva"])
         assert plassholdere["lagret_dag"] != plassholdere["katalog_dag"]
+
+    def test_uleselig_sats_vises_som_ukjent_i_varselet(self, init_module):
+        """Den ene satsen er ødelagt i lagringen. Varselet om den andre skal komme likevel."""
+        entry = _make_entry(
+            entry_id="abc",
+            extra_data={
+                CONF_ENERGILEDD_DAG: 0.40,
+                CONF_ENERGILEDD_NATT: "ukjent",
+                CONF_TARIFFMODUS: "legacy_unconfirmed",
+            },
+        )
+        plassholdere = _reist(self._sjekk(init_module, entry), f"{TARIFF_ISSUE_PREFIX}abc").kwargs[
+            "translation_placeholders"
+        ]
+        assert plassholdere["lagret_dag"] == _ore_inkl(0.40)
+        assert plassholdere["lagret_natt"] == "?"
 
     def test_catalog_gir_ikke_varsel(self, init_module):
         """Den som allerede følger prislisten skal ikke merke at modusen finnes."""

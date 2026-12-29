@@ -12,7 +12,7 @@
 [![Package validation](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml)
 [![Hassfest](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml)
 [![codecov](https://codecov.io/gh/fredrik-lindseth/Stromkalkulator/graph/badge.svg)](https://codecov.io/gh/fredrik-lindseth/Stromkalkulator)
-[![SLSA 1](https://slsa.dev/images/gh-badge-level1.svg)](SECURITY.md)
+[![Byggattestasjon](https://img.shields.io/badge/byggattestasjon-GitHub-41BDF5.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/attestations)
 
 [English](README.en.md)
 
@@ -45,7 +45,7 @@ Ved manuell installasjon kopierer du `custom_components/stromkalkulator` til `/c
 2. Velg en **effektmåler** (W) fra strømmåleren og en **spotpris-sensor** (NOK/kWh), for eksempel **Current price** fra [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Legg gjerne til en **energimåler** (kWh) for bedre fakturakontroll. [Slik velger du sensorer.](docs/input-sensorer.md)
 3. Åpne **Strøm** i sidemenyen. Har du flere anlegg, velger du anlegg øverst på siden.
 
-[Se alle innstillingene.](docs/innstillinger.md)
+[Se alle innstillingene.](docs/innstillinger.md) [Se hva integrasjonen har tilgang til, og hvordan du sjekker det selv.](SECURITY.md)
 
 Med **Tibber Pulse** velger du **Forbruk siste måler** (**Last meter consumption**) som energimåler. **Akkumulert forbruk** starter på nytt ved midnatt. Mangler målerstanden, kan du la feltet stå tomt og få et anslag fra effektmåleren. [Slik bytter du sensor hvis du får et varsel om målerhopp.](docs/input-sensorer.md#tibber-pulse)
 

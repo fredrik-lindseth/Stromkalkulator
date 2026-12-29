@@ -12,7 +12,7 @@
 [![Package validation](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/validate.yml)
 [![Hassfest](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml/badge.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/actions/workflows/hassfest.yml)
 [![codecov](https://codecov.io/gh/fredrik-lindseth/Stromkalkulator/graph/badge.svg)](https://codecov.io/gh/fredrik-lindseth/Stromkalkulator)
-[![SLSA 1](https://slsa.dev/images/gh-badge-level1.svg)](SECURITY.md)
+[![Build attestation](https://img.shields.io/badge/build%20attestation-GitHub-41BDF5.svg)](https://github.com/fredrik-lindseth/Stromkalkulator/attestations)
 
 [Norsk](README.md)
 
@@ -45,7 +45,7 @@ For manual installation, copy `custom_components/stromkalkulator` to `/config/cu
 2. Select a **power meter** (W) from your electricity meter and a **spot price sensor** (NOK/kWh), such as **Current price** from [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Add an **energy meter** (kWh) for a better invoice comparison. [How to choose sensors (Norwegian).](docs/input-sensorer.md)
 3. Open **Strøm** in the sidebar. If you have several properties, select one at the top of the page.
 
-[See all settings (Norwegian).](docs/innstillinger.md)
+[See all settings (Norwegian).](docs/innstillinger.md) [See what the integration can access and how to check it yourself (Norwegian).](SECURITY.md)
 
 With **Tibber Pulse**, choose **Last meter consumption** as the energy meter. **Accumulated consumption** resets at midnight. If the meter reading is unavailable, leave the field blank to estimate usage from power. If you see “The energy meter reading dropped” or the older “A jump in the energy meter was discarded”, check your selection under **Settings > Devices & Services > Strømkalkulator > Configure**. [Tibber Pulse troubleshooting (Norwegian).](docs/input-sensorer.md#tibber-pulse)
 

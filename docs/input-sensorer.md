@@ -58,5 +58,8 @@ En prissensor uten enhet tolkes som NOK/kWh. Bekreft enheten i reparasjonsvarsel
 Uten spotpris regnes forbruk, nettleie og avgifter videre så lenge det finnes måledata, mens spotbaserte beløp kan bli ufullstendige. [Se hva som kan gi avvik.](begrensninger.md)
 
 - **Prisvisningen** kan bruke siste kjente pris i inntil to timer.
-- **Kostnaden for en time** bruker bare priser lest i den timen. Mangler noen kvarter, brukes snittet av resten. Mangler alle, vises forbruket uten spotpris under **Datakvalitet**. Gjelder det høyst 0,5 % av månedens forbruk og høyst 5 kWh, vises det bare der og ved beløpene det gjelder.
+- **Kostnaden for en time** bruker bare priser lest i den timen.[^kvarter] Mangler noen kvarter, brukes snittet av resten. Mangler alle, vises forbruket uten spotpris under **Datakvalitet**. Gjelder det høyst 0,5 % av månedens forbruk og høyst 5 kWh, vises det bare der og ved beløpene det gjelder.
 - **Ved omstart** beholdes prisene i opptil 24 timer bak den pågående timen hvis energimåleren er forsinket. Er Home Assistant avslått en hel time, finnes det ingen priser for den timen.
+
+[^kvarter]: Den første gyldige prisen i hvert kvarter lagres, sammen med rettelser som
+    kommer i samme kvarter.

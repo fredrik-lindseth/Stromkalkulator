@@ -22,7 +22,7 @@ Hold dag, natt/helg og totalt i kWh mot forbruket på fakturaens energileddlinje
 
 ### Effekttopper
 
-Toppene fastleddet bygger på, med dato, time og kW. **Effektgrunnlag** er tallet trinnet er slått opp med, og **Trinn** skal være det samme som på fakturaen. Tar nettselskapet betalt etter sikringsstørrelse, står sikringen din her.
+Toppene fastleddet bygger på, med dato, time og kW.[^topper] **Effektgrunnlag** er tallet trinnet er slått opp med, og **Trinn** skal være det samme som på fakturaen. Tar nettselskapet betalt etter sikringsstørrelse, står sikringen din her.
 
 ### Satser brukt
 
@@ -85,3 +85,8 @@ Elhub har timeverdiene nettselskapet fakturerer etter. [Slik laster du dem ned.]
 ## Del resultatet
 
 [Bidra med fakturaen](bidra-med-faktura.md) eller [meld et avvik](https://github.com/fredrik-lindseth/Stromkalkulator/issues). Se [tidligere verifiseringer](referanse.md), [kjente begrensninger](../begrensninger.md) og [kontroll fra rådata](utviklerkontroll.md).
+
+[^topper]: Overskriften følger metoden til nettselskapet: tre høyeste døgnmakser,
+    månedens høyeste time eller fem vektede ukestopper. Metoden står også som
+    **Fastledd-metode** under Oppsett.
+    [Hvilke nettselskap som bruker hva.](../beregninger.md#nettselskap-med-en-annen-metode)

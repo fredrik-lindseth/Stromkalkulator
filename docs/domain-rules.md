@@ -15,7 +15,7 @@ Formlene og avgiftssatsene står i [Beregninger](beregninger.md).
 Default-listen (`HELLIGDAGER_FASTE` i `const.py`) er offisielle norske helligdager etter helligdagsfredsloven § 2:
 
 - 01-01 Nyttårsdag, 05-01 Arbeidernes dag, 05-17 Grunnlovsdag, 12-25 1. juledag, 12-26 2. juledag
-- Bevegelige (skjærtorsdag, langfredag, 1./2. påskedag, Kristi himmelfartsdag, 1./2. pinsedag) beregnes fra påskeformelen.
+- Bevegelige (skjærtorsdag, langfredag, 1./2. påskedag, Kristi himmelfartsdag, 1./2. pinsedag) beregnes fra påskeformelen.[^paaske]
 
 Julaften og nyttårsaften er ikke helligdager etter loven, men kan ha lavtariff hele døgnet. Det føres per nettselskap med `helligdager_ekstra` i `dso.py`:
 
@@ -33,7 +33,7 @@ Med `helg_som_natt: false` styrer bare klokkeslettet dag og natt, og helger og h
 
 ## Avgiftssoner
 
-Mva-fritak følger fylke, ikke prisområde (mval. § 6-6). Oppsettet foreslår sone ut fra prisområdet, med overstyringer som `avgiftssone: "nord_norge"` for Bindal Kraftnett i NO3. Tiltakssonen har fritak for mva og forbruksavgift. Se [satser per sone](beregninger.md#offentlige-avgifter) og [hendelse 003](incidents/003-no3-mva-feilklassifisering.md).
+Mva-fritak følger fylke, ikke prisområde.[^mva] Oppsettet foreslår sone ut fra prisområdet, med overstyringer som `avgiftssone: "nord_norge"` for Bindal Kraftnett i NO3. Tiltakssonen har fritak for mva og forbruksavgift. Se [satser per sone](beregninger.md#offentlige-avgifter) og [hendelse 003](incidents/003-no3-mva-feilklassifisering.md).
 
 ## Endre satser
 
@@ -45,9 +45,9 @@ Aldri fyll ut kapasitetstrinn med en mal, en gjetning eller trinnene fra et anne
 
 Rekkefølge på kilder: nettselskapets egen prisliste, så fri-nettleie. Fri-nettleie oppgir kr/år eks. mva, integrasjonen lagrer kr/mnd inkl. mva, så konverteringen er `pris / 12 * mva-faktor` med halve kroner rundet opp. Skriv kilden i en kommentar over `"kapasitetstrinn"` med tariffdato.
 
-Les tallet framfor å regne det ut når prislisten har kolonnen du trenger, enten det er pris uten mva eller pris per måned. Arva har 1019 kr/år og 85 kr/mnd i laveste trinn, og 1019/12 er 84,92. Så små avvik fanger ikke drift-vakten.
+Les tallet framfor å regne det ut når prislisten har kolonnen du trenger, enten det er pris uten mva eller pris per måned.[^avrunding]
 
-Ser en prisside tom ut uten nettleser, hentes tabellen ofte med JavaScript. Se etter `Api`, `articleApiUrl` eller lignende i kildekoden. Der ligger gjerne hele prislisten som ren HTML.
+Ser en prisside tom ut uten nettleser, hentes tabellen ofte med JavaScript. Se etter `Api`, `articleApiUrl` eller lignende i kildekoden. Der ligger gjerne hele prislisten som ren HTML.[^javascript]
 
 ### Fastledd-metoden krever kilde på lik linje med prisene
 
@@ -104,3 +104,16 @@ Bytter en sensor med `state_class` enhet, får hver bruker et reparasjonsvarsel.
 | Norgespris     | [regjeringen.no](https://www.regjeringen.no/no/tema/energi/strom/regjeringens-stromtiltak/) |
 | Nettleiepriser | Nettselskapets egen nettside                                                                |
 | Nettleiestatistikk | [NVE](https://www.nve.no/reguleringsmyndigheten/publikasjoner-og-data/statistikk/) |
+
+[^paaske]: `_bevegelige_helligdager` i `const.py` regner ut påskedagen med
+    Meeus/Anonymous-algoritmen. [Datoene for 2026 til 2028.](galskapen.md#hva-natt-betyr)
+
+[^mva]: Merverdiavgiftsloven § 6-6 gir fritaket i Nordland, Troms og Finnmark.
+
+[^avrunding]: Arva har 1019 kr/år og 85 kr/mnd i laveste trinn, og 1019/12 er 84,92.
+    Fire nettselskap hadde avvik på under én krone fordi tallet var regnet ut i
+    stedet for lest. Drift-vakten fanger ikke slikt, for den godtar 1,0 kr/mnd
+    (`TOLERANSE_FASTLEDD` i `scripts/sjekk_mot_fri_nettleie.py`).
+
+[^javascript]: Slik var det hos Arva. Prisene sto i to måneder som umulige å
+    verifisere, til API-adressen ble funnet i HTML-en.

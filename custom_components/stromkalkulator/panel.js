@@ -675,6 +675,7 @@ const css = /* css */ `
   .warning-link span { display: flex; align-items: center; gap: var(--s2) }
   .warning-link ha-icon { margin-inline-start: auto }
   .answer { font-size: var(--ha-font-size-l, 16px) }
+  .answer .note { margin-top: var(--s3) }
   .answer b { font-weight: var(--ha-font-weight-bold, 700); white-space: nowrap }
   footer { text-align: center; font-size: var(--small) }
   @container (max-width: 1150px) {
@@ -686,6 +687,7 @@ const css = /* css */ `
     .content { padding-top: var(--s4) }
     .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
     .metric ha-icon { display: none }
+    .metric .toggle ha-icon { display: block }
     .metrics ha-card:first-child { grid-column: 1 / -1; grid-row: 1 }
     .metrics ha-card:first-child ha-icon { display: block }
     .metrics ha-card:not(:first-child) strong { font-size: var(--ha-font-size-2xl, 24px) }

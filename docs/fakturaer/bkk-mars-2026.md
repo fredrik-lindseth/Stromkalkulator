@@ -53,7 +53,7 @@ Kapasitetstrinn gikk ned fra 5-10 kW (415 kr/mnd) i februar til 2-5 kW (250 kr/m
 
 | Parameter           | Faktura                | Integrasjonens kode                                 | Match? |
 | ------------------- | ---------------------- | ---------------------------------------- | ------ |
-| Norgespris fastpris | (implisitt 50 øre/kWh) | `NORGESPRIS_INKL_MVA_STANDARD = 0.50`    | Ja     |
+| Norgespris fastpris | (implisitt 50 øre/kWh) | `get_norgespris_inkl_mva_ved("standard", date(2026, 3, 1))` gir `0.50` | Ja     |
 | Strømstøtte         | 0 (Norgespris-kunde)   | `stromstotte = 0.0` når `har_norgespris` | Ja     |
 | Kompensasjon        | -99.837 øre/kWh snitt  | Beregnes time-for-time av BKK            | N/A    |
 

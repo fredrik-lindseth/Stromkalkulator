@@ -27,13 +27,21 @@ Med `--kort` ser du Marketplace-noten, uten ser du hele seksjonen. Tomme seksjon
 1. Gi `## [Ikke sluppet]` versjonsnummer og les den korte noten med `python3 scripts/release_notes.py X.Y.Z --kort`.
 2. Oppdater `manifest.json` og `pyproject.toml`. Kjør `uv lock` og ta med `uv.lock`.
 3. Kjør [testene](testing.md#testmiljøer). Ved endringer i releaseflyten, les også resultatet fra `just release-plan`.
-4. Commit og push til main. `release.yml` kjører CI og publiserer når porten er grønn.
+4. Commit på en gren, push grenen og åpne en PR mot `main`. Vent til `Releaseport` er grønn.
+5. Merge PR-en. **Mergen slipper versjonen**: den starter `release.yml`, som kjører CI på nytt for mergecommiten og publiserer når porten er grønn.
+
+### Pull requests
+
+`main` tar ikke imot direkte push, heller ikke fra eieren. En PR kan merges når `Releaseport` er grønn og grenen er oppdatert mot `main`. Godkjenning kreves ikke.
+
+- Bruk merge eller squash. GitHub signerer ikke commitene når du velger rebase, og da stemmer ikke [SECURITY.md](../SECURITY.md) lenger.
+- Ikke skriv `[skip ci]`. I siste commit på grenen gjør det at `Releaseport` aldri kjører, så PR-en blir stående til du pusher en ny commit. I mergecommiten gjør det at `release.yml` ikke starter.
 
 ### Releaseporten
 
 Full unit-suite, kvalitetssjekker, begge HA-målene, current-E2E, HACS-validering og Hassfest må lykkes for samme kandidat-SHA. [Testbeviset](testing.md#testbevis-fra-fakturaavstemmingen) fra unit-suiten valideres og legges ved som `domain-evidence.zip`. Docker-labens [oppgradering og vakthold](../tests_e2e/README.md#hva-som-sjekkes) kjøres separat.
 
-`release.yml` publiserer fra `main` eller en `v*`-tagg, og `scripts/release_publish.py` kontrollerer at commiten ligger på hovedgrenen. Scriptet bygger ZIP fra git-objektene, verifiserer attestasjonen mot repo, SHA, workflow og ZIP-hash og binder taggen til samme SHA. ZIP og testbevis lastes opp til et utkast og leses tilbake før utgivelsen publiseres.
+`release.yml` publiserer fra `main` eller en `v*`-tagg, og `scripts/release_publish.py` kontrollerer at commiten ligger på hovedgrenen. Scriptet bygger ZIP fra git-objektene, verifiserer attestasjonen mot repo, SHA, workflow og ZIP-hash og binder taggen til samme SHA. ZIP, attestasjonen som `stromkalkulator.zip.intoto.jsonl` og testbevis lastes opp til et utkast og leses tilbake før utgivelsen publiseres. En låst utgivelse kan ikke få filer i ettertid.
 
 Dispatch med `proveslipp` er for versjon `0.0.0`, som publiseres som prerelease uten `latest`.
 

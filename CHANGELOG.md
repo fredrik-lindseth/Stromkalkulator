@@ -2,13 +2,14 @@
 
 Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Ikke sluppet]
+## [1.22.0]
 
 ### Lagt til
 
 - Fra 1. januar 2027 bruker Strømkalkulator 45 øre/kWh for Norgespris og 79 øre/kWh som terskel for strømstøtte. Begge beløpene er før mva. <!--kort-->
 - Med 25 % mva. blir [Norgespris](docs/beregninger.md#norgespris) 56,25 øre/kWh og [terskelen for strømstøtte](docs/beregninger.md#strømstøtte) 98,75 øre/kWh. Desemberforbruk regnes med satsene for 2026, også når målingen kommer i januar.
 - Er avgiftene bakt inn i energileddet på fakturaen, viser fakturarapporten nå dag og natt med avgifter hver for seg. Det gjelder fra den første måneden som starter etter oppdateringen.
+- Endrer nettselskapet måten fastleddet beregnes på midt i en måned, viser fakturarapporten hvilken metode som gjelder for hver periode.
 - Loggen i Home Assistant sier fra én gang når en måler slutter å levere, og én gang når den er tilbake.
 - Utgivelsen har attestasjonen som en egen fil, så du kan [kontrollere ZIP-en](SECURITY.md#verifiser-en-utgivelse) uten å logge inn på GitHub.
 

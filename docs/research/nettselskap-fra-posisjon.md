@@ -4,7 +4,9 @@ Kan oppsettet foreslå nettselskap ut fra posisjonen brukeren har lagt inn i Hom
 
 ## Anbefaling
 
-Bygg det som et forslag i teksten på første steg, for eksempel «Ut fra posisjonen i Home Assistant ser det ut til at du hører til Elvia. Kontroller mot nettleiefakturaen.» La feltet stå tomt, så brukeren fortsatt velger selv. Et forhåndsutfylt nettselskap som er feil, gir feil pris uten at noe varsler om det.
+Oppsettet har ikke dette i dag. De som installerer Strømkalkulator, vet som regel hvilket nettselskap de har, så gevinsten er liten.
+
+Blir det aktuelt senere, bør det være et forslag i teksten på første steg, for eksempel «Ut fra posisjonen i Home Assistant ser det ut til at du hører til Elvia. Kontroller mot nettleiefakturaen.» La feltet stå tomt, så brukeren fortsatt velger selv. Et forhåndsutfylt nettselskap som er feil, gir feil pris uten at noe varsler om det.
 
 Gi ikke noe forslag når
 

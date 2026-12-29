@@ -17,21 +17,6 @@ _bs_mod.BinarySensorDeviceClass = type("BinarySensorDeviceClass", (), {"PROBLEM"
 _bs_mod.BinarySensorEntity = type("BinarySensorEntity", (), {})
 sys.modules["homeassistant.components.binary_sensor"] = _bs_mod
 
-# DeviceInfo som ekte dict, så device_info kan inspiseres (conftest mocker den).
-sys.modules["homeassistant.helpers.entity"].DeviceInfo = dict
-
-_coord_mod = sys.modules["homeassistant.helpers.update_coordinator"]
-
-
-class FakeCoordinatorEntity:
-    """Minimal CoordinatorEntity-stub."""
-
-    def __init__(self, coordinator):
-        self.coordinator = coordinator
-
-
-_coord_mod.CoordinatorEntity = FakeCoordinatorEntity
-
 from stromkalkulator.binary_sensor import (  # noqa: E402
     KapasitetVarselBinarySensor,
     MaaledataProblemBinarySensor,

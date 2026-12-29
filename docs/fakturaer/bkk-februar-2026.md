@@ -53,7 +53,7 @@ Fakturaen viser individuelle priskomponenter. Kontrollen viser at dso.py innehol
 
 | Parameter           | Faktura                | Integrasjonens kode                                 | Match? |
 | ------------------- | ---------------------- | ---------------------------------------- | ------ |
-| Norgespris fastpris | (implisitt 50 øre/kWh) | `NORGESPRIS_INKL_MVA_STANDARD = 0.50`    | Ja     |
+| Norgespris fastpris | (implisitt 50 øre/kWh) | `get_norgespris_inkl_mva_ved("standard", date(2026, 2, 1))` gir `0.50` | Ja     |
 | Strømstøtte         | 0 (Norgespris-kunde)   | `stromstotte = 0.0` når `har_norgespris` | Ja     |
 | Kompensasjon        | -1.0883 kr/kWh snitt   | Beregnes time-for-time av BKK            | N/A    |
 

@@ -160,6 +160,7 @@ from .norgespris_etterberegning import (
 from .spotpris_mva import SpotprisMva
 from .tariff import Tariffoppslag
 from .timearkiv import Timearkiv
+from .varselanlegg import varselanlegg
 from .visningspris import Visningspris, beregn_visningspris
 
 if TYPE_CHECKING:
@@ -554,6 +555,9 @@ _ROLLE_TEKST: dict[str, str] = {
 }
 
 
+type StromkalkulatorConfigEntry = ConfigEntry[NettleieCoordinator]
+
+
 class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Coordinator for Nettleie data."""
 
@@ -601,6 +605,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _previous_month_energiledd_dag_kr: float
     _previous_month_energiledd_natt_kr: float
     _previous_month_avgifter_kr: float
+    _previous_month_avgifter_natt_kr: float | None
     _previous_month_stromstotte_kr: float
     _previous_month_bokforte_kroner: bool
     _previous_month_fastledd_metode: str | None
@@ -615,6 +620,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _monthly_energiledd_dag: float
     _monthly_energiledd_natt: float
     _monthly_avgifter: float
+    _monthly_avgifter_natt: float | None
     _monthly_energiledd_apning: float
     _monthly_accumulated_cost_kapasitetsledd: float
     _store: Store[dict[str, Any]]
@@ -624,6 +630,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _input_utfall_aktiv: set[str]
     _last_energy_increase: datetime | None
     _vakthold_issues: dict[str, dict[str, str]]
+    _loggede_utfall: dict[str, str]
+    _logget_for_hoy_effekt: set[str]
     _vakthold_issues_synket: bool
 
     def __init__(
@@ -767,6 +775,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._previous_month_energiledd_dag_kr = 0.0
         self._previous_month_energiledd_natt_kr = 0.0
         self._previous_month_avgifter_kr = 0.0
+        self._previous_month_avgifter_natt_kr = None
         self._previous_month_stromstotte_kr = 0.0
         # Ingen arkivert måned ennå. Første månedsskifte setter dette til True
         # sammen med de fire kronekomponentene.
@@ -797,6 +806,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._monthly_energiledd_dag = 0.0
         self._monthly_energiledd_natt = 0.0
         self._monthly_avgifter = 0.0
+        # None: måneden startet før delingen på dag og natt fantes i lagringen.
+        self._monthly_avgifter_natt = 0.0
         # Energiledd fra før oppgraderingen til intervallbokføring. Beløpet
         # finnes bare som én sum og lar seg ikke splitte i dag, natt og
         # avgifter i ettertid, så det bæres som en åpningsbalanse og faller
@@ -843,6 +854,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # "vet ikke ennå", og da kan telleren ikke meldes frossen.
         self._last_energy_increase = None
         self._vakthold_issues = {}
+        # Inputene loggen alt har meldt, så et langt utfall gir én linje.
+        self._loggede_utfall = {}
+        self._logget_for_hoy_effekt = set()
         self._vakthold_issues_synket = False
 
         # Avregningsboken (L1). Den er eneste kilde til hvilken time en
@@ -936,13 +950,16 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
         verdi = resultat.verdi
         if verdi > MAX_POWER_CLAMP_W:
-            _LOGGER.warning(
-                "Sensor %s leser %s W, over grensen %s. Avvist.",
-                resultat.entity_id,
-                verdi,
-                MAX_POWER_CLAMP_W,
-            )
+            if rolle not in self._logget_for_hoy_effekt:
+                self._logget_for_hoy_effekt.add(rolle)
+                _LOGGER.warning(
+                    "Sensor %s leser %s W, over grensen %s. Avvises til verdien er under grensen igjen.",
+                    resultat.entity_id,
+                    verdi,
+                    MAX_POWER_CLAMP_W,
+                )
             return None
+        self._logget_for_hoy_effekt.discard(rolle)
         return max(verdi, 0.0)
 
     def _read_price_sensor(self, rolle: str) -> float | None:
@@ -1583,6 +1600,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._previous_month_energiledd_dag_kr += kroner.energiledd_dag_kr
             self._previous_month_energiledd_natt_kr += kroner.energiledd_natt_kr
             self._previous_month_avgifter_kr += kroner.avgifter_kr
+            if self._previous_month_avgifter_natt_kr is not None:
+                self._previous_month_avgifter_natt_kr += kroner.avgifter_natt_kr
             kwh_for += kwh
             endret = True
         if endret:
@@ -1974,6 +1993,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._monthly_energiledd_dag += diff.energiledd_dag_kr
         self._monthly_energiledd_natt += diff.energiledd_natt_kr
         self._monthly_avgifter += diff.avgifter_kr
+        if self._monthly_avgifter_natt is not None:
+            self._monthly_avgifter_natt += diff.avgifter_natt_kr
         self._monthly_norgespris_compensation += diff.norgespris_kompensasjon_kr
         self._monthly_norgespris_diff += diff.norgespris_differanse_kr
         if dato == self._current_date:
@@ -2102,6 +2123,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass,
             DOMAIN,
             f"energi_delta_forkastet_{self.entry.entry_id}",
+            **varselanlegg(self.hass, self.entry),
             is_fixable=True,
             severity=ir.IssueSeverity.WARNING,
             translation_key="energi_tellerfall" if fall else "energi_delta_forkastet",
@@ -2264,7 +2286,23 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ]
 
         self._oppdater_vakthold_issues(problemer)
+        self._logg_utfall(problemer)
         return problemer
+
+    def _logg_utfall(self, problemer: list[dict[str, Any]]) -> None:
+        """Én linje når en input slutter å levere, og én når den er tilbake.
+
+        Følger inputen og ikke varselet: et utfall som går over til utløpt pris,
+        er samme hendelse.
+        """
+        nede = {str(p["input"]): str(p["entity_id"]) for p in problemer}
+        for rolle, entity_id in nede.items():
+            if rolle not in self._loggede_utfall:
+                _LOGGER.warning("Mangler verdier fra %s (%s)", _ROLLE_TEKST.get(rolle, rolle), entity_id)
+        for rolle, entity_id in self._loggede_utfall.items():
+            if rolle not in nede:
+                _LOGGER.info("Får verdier igjen fra %s (%s)", _ROLLE_TEKST.get(rolle, rolle), entity_id)
+        self._loggede_utfall = nede
 
     @staticmethod
     def _vakthold_plassholdere(type_: str, rader: list[dict[str, Any]]) -> dict[str, str]:
@@ -2317,6 +2355,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.hass,
                     DOMAIN,
                     issue_id,
+                    **varselanlegg(self.hass, self.entry),
                     is_fixable=False,
                     severity=ir.IssueSeverity.WARNING,
                     translation_key=f"vakthold_{type_}",
@@ -2361,6 +2400,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._previous_month_energiledd_dag_kr = 0.0
             self._previous_month_energiledd_natt_kr = 0.0
             self._previous_month_avgifter_kr = 0.0
+            self._previous_month_avgifter_natt_kr = None
             self._previous_month_stromstotte_kr = 0.0
             self._previous_month_bokforte_kroner = True
             self._previous_month_fastledd_metode = None
@@ -2378,6 +2418,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._previous_month_energiledd_dag_kr = self._monthly_energiledd_dag
             self._previous_month_energiledd_natt_kr = self._monthly_energiledd_natt
             self._previous_month_avgifter_kr = self._monthly_avgifter
+            self._previous_month_avgifter_natt_kr = self._monthly_avgifter_natt
             self._previous_month_stromstotte_kr = self._monthly_stromstotte
             self._previous_month_bokforte_kroner = True
             # Timene i måneden er alt skrevet til døgnmaks fra boken, også den
@@ -2461,6 +2502,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._monthly_energiledd_dag = 0.0
         self._monthly_energiledd_natt = 0.0
         self._monthly_avgifter = 0.0
+        self._monthly_avgifter_natt = 0.0
         self._monthly_energiledd_apning = 0.0
         self._monthly_accumulated_cost_kapasitetsledd = 0.0
         self._monthly_uten_norgespris_sats = 0.0
@@ -2555,7 +2597,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             spot_price_valid = False
 
         # Normaliser til inkl. mva. Resten av kjeden behandler spot_price som inkl. mva,
-        # samme enhet som STROMSTOTTE_LEVEL og NORGESPRIS_INKL_MVA. Se incident 004.
+        # samme enhet som strømstøttens terskel og Norgespris. Se incident 004.
         if self.spotpris_inkl_mva:
             spot_price = spot_price_raw
         else:
@@ -2899,6 +2941,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "previous_month_energiledd_dag_kr": round(self._previous_month_energiledd_dag_kr, 4),
             "previous_month_energiledd_natt_kr": round(self._previous_month_energiledd_natt_kr, 4),
             "previous_month_avgifter_kr": round(self._previous_month_avgifter_kr, 4),
+            "previous_month_avgifter_natt_kr": self._rundet(self._previous_month_avgifter_natt_kr),
             "previous_month_stromstotte_kr": round(self._previous_month_stromstotte_kr, 4),
             "previous_month_bokforte_kroner": self._previous_month_bokforte_kroner,
             # Verifiseringsgrunnlaget for fakturaen. Kopier, så ingen som leser
@@ -3378,6 +3421,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass,
             DOMAIN,
             issue_id,
+            **varselanlegg(self.hass, self.entry),
             is_fixable=True,
             severity=ir.IssueSeverity.WARNING,
             translation_key="prisenhet_ubekreftet",
@@ -3482,7 +3526,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
                 await migrering.async_save(data)
                 if await self._store.async_load() != data:
-                    raise UpdateFailed("Could not verify migrated storage. Original data retained.")
+                    raise UpdateFailed(translation_domain=DOMAIN, translation_key="lagring_ikke_bekreftet")
                 await old_store.async_remove()
                 _LOGGER.info("Migrated data from DSO-based storage to entry-based storage")
 
@@ -3562,6 +3606,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._previous_month_avgifter_kr = self._validate_float(
                     data.get("previous_month_avgifter_kr", 0.0)
                 )
+                self._previous_month_avgifter_natt_kr = self._lagret_tall(
+                    data.get("previous_month_avgifter_natt_kr")
+                )
                 self._previous_month_stromstotte_kr = self._validate_float(
                     data.get("previous_month_stromstotte_kr", 0.0)
                 )
@@ -3619,6 +3666,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         data.get("monthly_energiledd_natt", 0.0)
                     )
                     self._monthly_avgifter = self._validate_float(data.get("monthly_avgifter", 0.0))
+                    self._monthly_avgifter_natt = self._lagret_tall(data.get("monthly_avgifter_natt"))
                     self._monthly_energiledd_apning = self._validate_float(
                         data.get("monthly_energiledd_apning", 0.0)
                     )
@@ -3815,6 +3863,13 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (ValueError, TypeError):
             return 0.0
         return val if math.isfinite(val) else 0.0
+
+    @staticmethod
+    def _lagret_tall(value: Any) -> float | None:
+        """Et lagret tall, eller None når filen ikke har det."""
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        return float(value) if math.isfinite(value) else None
 
     @staticmethod
     def _validate_daily_max_power(data: Any) -> dict[str, DailyMaxEntry]:
@@ -4064,6 +4119,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.hass,
                 DOMAIN,
                 issue_id,
+                **varselanlegg(self.hass, self.entry),
                 is_fixable=False,
                 severity=ir.IssueSeverity.ERROR,
                 translation_key=grunn,
@@ -4113,6 +4169,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "previous_month_energiledd_dag_kr": self._previous_month_energiledd_dag_kr,
             "previous_month_energiledd_natt_kr": self._previous_month_energiledd_natt_kr,
             "previous_month_avgifter_kr": self._previous_month_avgifter_kr,
+            "previous_month_avgifter_natt_kr": self._previous_month_avgifter_natt_kr,
             "previous_month_stromstotte_kr": self._previous_month_stromstotte_kr,
             "previous_month_bokforte_kroner": self._previous_month_bokforte_kroner,
             "previous_month_fastledd_metode": self._previous_month_fastledd_metode,
@@ -4146,6 +4203,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "monthly_energiledd_dag": self._monthly_energiledd_dag,
             "monthly_energiledd_natt": self._monthly_energiledd_natt,
             "monthly_avgifter": self._monthly_avgifter,
+            "monthly_avgifter_natt": self._monthly_avgifter_natt,
             "monthly_energiledd_apning": self._monthly_energiledd_apning,
             "previous_month_export_kwh": forrige_eksportsum.kwh,
             "previous_month_export_revenue": forrige_eksportsum.inntekt_kr,

@@ -374,6 +374,11 @@
       }
     }
   },
+  "exceptions": {
+    "lagring_ikke_bekreftet": {
+      "message": "Moving the stored data could not be verified. The original data has been kept. Reload the integration, and check free disk space if the error returns."
+    }
+  },
   "issues": {
     "nordpool_mva": {
       "title": "Check the VAT setting for {anlegg}",

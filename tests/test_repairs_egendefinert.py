@@ -16,9 +16,11 @@ import asyncio
 import importlib
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import AsyncMock, MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -126,6 +128,22 @@ class TestVarseletReises:
         assert call is not None
         assert call.kwargs["is_fixable"] is True
         assert call.kwargs["translation_key"] == "egendefinert_energiledd"
+
+    @pytest.mark.parametrize(("aar", "ventet"), [(2026, "8,13"), (2027, "8,32")])
+    def test_avgiftene_i_teksten_folger_aaret(self, init_module, aar, ventet):
+        """7,13 øre ble 7,32 fra 2027. Teksten viste 2026 uansett dato."""
+        entry = _make_entry(entry_id="abc", dso_id="custom")
+        mock_ir = _mock_ir()
+        naa = datetime(aar, 1, 5, 12, tzinfo=ZoneInfo("Europe/Oslo"))
+
+        with (
+            patch.object(init_module, "ir", mock_ir),
+            patch.object(init_module.dt_util, "now", return_value=naa),
+        ):
+            init_module._check_egendefinerte_satser(MagicMock(), entry)
+
+        call = _reist(mock_ir, "egendefinert_energiledd_abc")
+        assert call.kwargs["translation_placeholders"]["avgifter"] == ventet
 
     def test_kjent_dso_far_det_ikke(self, init_module):
         hass = MagicMock()

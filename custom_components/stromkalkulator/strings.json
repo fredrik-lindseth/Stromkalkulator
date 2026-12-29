@@ -374,6 +374,11 @@
       }
     }
   },
+  "exceptions": {
+    "lagring_ikke_bekreftet": {
+      "message": "Flyttingen av lagrede data kunne ikke bekreftes. De opprinnelige dataene er beholdt. Last integrasjonen på nytt, og sjekk ledig diskplass hvis feilen kommer tilbake."
+    }
+  },
   "issues": {
     "nordpool_mva": {
       "title": "Sjekk mva.-valget for {anlegg}",

@@ -154,39 +154,16 @@ DEFAULT_KAPASITET_VARSEL_TERSKEL: Final[float] = 2.0
 # 77 øre. Spotprisen normaliseres til samme enhet i coordinator (se
 # CONF_SPOTPRIS_INKL_MVA og incident 004/005). Default-antagelsen er at
 # spotpris-sensoren leverer eks. mva (HA-core nordpool-integrasjon).
-STROMSTOTTE_TERSKEL_EKS_MVA: Final[float] = 0.77  # 77 øre/kWh eks. mva (2026)
-# STROMSTOTTE_LEVEL er standard-sonens terskel (77 øre x 1,25). Beholdt som
-# navngitt konstant; sonebevisst verdi hentes via get_stromstotte_terskel.
-STROMSTOTTE_LEVEL: Final[float] = 0.9625  # 77 øre * 1.25 = 96,25 øre inkl. mva (2026, standard)
 STROMSTOTTE_RATE: Final[float] = 0.90  # 90% kompensasjon over terskel
 STROMSTOTTE_MAX_KWH: Final[int] = 5000  # Maks 5000 kWh/mnd per målepunkt
 _STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR: Final[dict[int, float]] = {
     2025: 0.75,
-    2026: STROMSTOTTE_TERSKEL_EKS_MVA,
+    2026: 0.77,
     # Fra 1. januar 2027: 79 øre/kWh eks. mva, stønadsgrad 90 prosent og tak på
     # 5000 kWh per måned. Endringsforskrift 15. desember 2026 nr. 2909, § 5:
     # https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2909
     2027: 0.79,
 }
-
-
-def get_stromstotte_terskel(avgiftssone: str) -> float:
-    """Returnerer strømstøtte-terskel i NOK/kWh basert på avgiftssone.
-
-    Forskrift § 5: 90 % av spotpris over 77 øre/kWh eks. mva. Terskelen
-    sammenlignes mot spotpris normalisert til samme enhet (inkl. mva der mva
-    betales, se incident 004). mva-kompensasjonen legges kun på i soner med mva:
-
-    - standard: 77 øre x 1,25 = 96,25 øre inkl. mva
-    - nord_norge / tiltakssone: 77 øre (mva-fritak)
-
-    Args:
-        avgiftssone: One of 'standard', 'nord_norge', 'tiltakssone'
-
-    Returns:
-        Strømstøtte-terskel i NOK/kWh, sonebevisst.
-    """
-    return STROMSTOTTE_TERSKEL_EKS_MVA * (1 + get_mva_sats(avgiftssone))
 
 
 def get_stromstotte_terskel_eks_mva_ved(lokal_dato: date) -> float:
@@ -232,14 +209,11 @@ def get_stromstotte_terskel_ved(avgiftssone: str, lokal_dato: date) -> float:
 # - Må velges aktivt hos nettselskapet
 # - Bindingstid: Ut kalenderåret, må velges på nytt hvert år
 #
-NORGESPRIS_EKS_MVA: Final[float] = 0.40  # 40 øre/kWh eks. mva
-NORGESPRIS_INKL_MVA_STANDARD: Final[float] = 0.50  # 50 øre inkl. 25% mva (Sør-Norge)
-NORGESPRIS_INKL_MVA_NORD: Final[float] = 0.40  # 40 øre (Nord-Norge/Tiltakssonen, mva-fritak)
 # Forskrift om Norgespris § 10: https://lovdata.no/dokument/SF/forskrift/2025-09-08-1790/KAPITTEL_3
 # Nye år føres opp når referanseprisen er fastsatt.
 _NORGESPRIS_EKS_MVA_PER_AAR: Final[dict[int, float]] = {
-    2025: NORGESPRIS_EKS_MVA,
-    2026: NORGESPRIS_EKS_MVA,
+    2025: 0.40,
+    2026: 0.40,
     # Fra 1. januar 2027: 45 øre/kWh eks. mva. Endringsforskrift 15. desember 2026
     # nr. 2868, § 10: https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2868
     2027: 0.45,
@@ -248,26 +222,6 @@ NORGESPRIS_MAX_KWH_BOLIG: Final[int] = 5000  # Maks 5000 kWh/mnd for bolig
 NORGESPRIS_MAX_KWH_FRITID: Final[int] = 1000  # Maks 1000 kWh/mnd for fritidsbolig
 # Config key for Norgespris
 CONF_HAR_NORGESPRIS: Final[str] = "har_norgespris"
-
-# Referanseår for udaterte katalogoppslag. Satsvakten bruker de daterte oppslagene.
-SATSER_GJELDER_AAR: Final[int] = 2026
-
-
-def get_norgespris_inkl_mva(avgiftssone: str) -> float:
-    """Returnerer satsen for 2025 og 2026 inkl. mva basert på avgiftssone.
-
-    Sør-Norge (standard): 40 øre + 25% mva = 50 øre/kWh
-    Nord-Norge/Tiltakssonen: 40 øre (mva-fritak)
-
-    Args:
-        avgiftssone: One of 'standard', 'nord_norge', 'tiltakssone'
-
-    Returns:
-        Norgespris in NOK/kWh inkl. mva
-    """
-    if avgiftssone in (AVGIFTSSONE_NORD_NORGE, AVGIFTSSONE_TILTAKSSONE):
-        return NORGESPRIS_INKL_MVA_NORD
-    return NORGESPRIS_INKL_MVA_STANDARD
 
 
 def get_norgespris_eks_mva_ved(lokal_dato: date) -> float | None:
@@ -385,16 +339,6 @@ def nasjonale_avgifter_kjent(lokal_dato: date) -> bool:
     return lokal_dato.year in _NASJONALE_AVGIFTER_PER_AAR
 
 
-def _katalogdato() -> date:
-    """Datoen de udaterte oppslagene under regner med.
-
-    Oppsett og reparasjoner viser nettselskapets katalogsats med avgifter, og
-    katalogen er verifisert for `SATSER_GJELDER_AAR`. Avregningen bruker aldri
-    disse, den slår opp på intervallets egen dato.
-    """
-    return date(SATSER_GJELDER_AAR, 1, 1)
-
-
 def get_forbruksavgift_ved(avgiftssone: str, lokal_dato: date) -> float:
     """Forbruksavgift i NOK/kWh eks. mva på datoen. Tiltakssonen har fritak."""
     if avgiftssone == AVGIFTSSONE_TILTAKSSONE:
@@ -433,28 +377,6 @@ def compute_energiledd_inkl_mva_ved(energiledd_eks_mva: float, avgiftssone: str,
     return (energiledd_eks_mva + forbruksavgift + enova) * (1 + mva_sats)
 
 
-def get_forbruksavgift(avgiftssone: str) -> float:
-    """Forbruksavgift i katalogåret, se `_katalogdato`."""
-    return get_forbruksavgift_ved(avgiftssone, _katalogdato())
-
-
-def get_mva_sats(avgiftssone: str) -> float:
-    """Mva-satsen i katalogåret, se `_katalogdato`.
-
-    Args:
-        avgiftssone: One of 'standard', 'nord_norge', 'tiltakssone'
-
-    Returns:
-        MVA rate (0.0 or 0.25)
-    """
-    return get_mva_sats_ved(avgiftssone, _katalogdato())
-
-
-def compute_energiledd_inkl_mva(energiledd_eks_mva: float, avgiftssone: str) -> float:
-    """Energiledd inkl. avgifter og mva i katalogåret, se `_katalogdato`."""
-    return compute_energiledd_inkl_mva_ved(energiledd_eks_mva, avgiftssone, _katalogdato())
-
-
 def les_tariffmodus(data: Mapping[str, Any]) -> str:
     """Tariffmodusen til en entry, med et forsvarlig svar der feltet mangler.
 
@@ -476,7 +398,9 @@ def har_lagret_energiledd(data: Mapping[str, Any]) -> bool:
     return any(data.get(nokkel) is not None for nokkel in (CONF_ENERGILEDD_DAG, CONF_ENERGILEDD_NATT))
 
 
-def energiledd_avviker(data: Mapping[str, Any], dso: Mapping[str, Any], avgiftssone: str) -> bool:
+def energiledd_avviker(
+    data: Mapping[str, Any], dso: Mapping[str, Any], avgiftssone: str, lokal_dato: date
+) -> bool:
     """Om entryets lagrede energiledd er en annen sats enn dso.py fører i dag.
 
     Sammenligningen skjer på tallet brukeren faktisk ser, altså inkl.
@@ -495,8 +419,8 @@ def energiledd_avviker(data: Mapping[str, Any], dso: Mapping[str, Any], avgiftss
         if raa is None:
             continue
         try:
-            lagret = compute_energiledd_inkl_mva(float(raa), avgiftssone)
-            katalog = compute_energiledd_inkl_mva(float(dso[katalognokkel]), avgiftssone)
+            lagret = compute_energiledd_inkl_mva_ved(float(raa), avgiftssone, lokal_dato)
+            katalog = compute_energiledd_inkl_mva_ved(float(dso[katalognokkel]), avgiftssone, lokal_dato)
         except (TypeError, ValueError, KeyError):
             continue
         if abs(lagret - katalog) >= TARIFF_AVVIK_TERSKEL:

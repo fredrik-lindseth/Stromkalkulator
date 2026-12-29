@@ -21,6 +21,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from tests.conftest import _make_entry
+from tests.satser_2026 import DATO_2026, compute_energiledd_inkl_mva
 
 if "voluptuous" not in sys.modules:
     # Samme stub som i test_repairs_egendefinert.py; repairs.py bruker bare
@@ -76,7 +77,6 @@ from stromkalkulator.const import (  # noqa: E402
     DSO_LIST,
     TARIFF_AVVIK_TERSKEL,
     TARIFF_ISSUE_PREFIX,
-    compute_energiledd_inkl_mva,
     energiledd_avviker,
     les_tariffmodus,
 )
@@ -341,17 +341,17 @@ class TestAvviksterskel:
         tilbake til eks. mva og rundet til fem desimaler. Forskjellen er 0,005
         øre/kWh, usynlig på alle sensorer, og skal ikke vekke noen.
         """
-        assert energiledd_avviker({CONF_ENERGILEDD_DAG: 0.28774}, BKK, "standard") is False
+        assert energiledd_avviker({CONF_ENERGILEDD_DAG: 0.28774}, BKK, "standard", DATO_2026) is False
 
     def test_ett_prislistesteg_er_avvik(self):
         """0,01 øre/kWh inkl. mva er minste kvantum på en norsk prisliste."""
         ett_steg = BKK["energiledd_dag_eks_mva"] + 0.0001 / 1.25
-        assert energiledd_avviker({CONF_ENERGILEDD_DAG: ett_steg}, BKK, "standard") is True
+        assert energiledd_avviker({CONF_ENERGILEDD_DAG: ett_steg}, BKK, "standard", DATO_2026) is True
 
     def test_ekte_elvia_endring_er_avvik(self):
         """Den minste ekte endringen i dso.py-historikken: 0,2915 -> 0,2899."""
         elvia = DSO_LIST["elvia"]
-        assert energiledd_avviker({CONF_ENERGILEDD_DAG: 0.2915}, elvia, "standard") is True
+        assert energiledd_avviker({CONF_ENERGILEDD_DAG: 0.2915}, elvia, "standard", DATO_2026) is True
 
     def test_identisk_sats_er_ikke_avvik(self):
         assert (
@@ -362,6 +362,7 @@ class TestAvviksterskel:
                 },
                 BKK,
                 "standard",
+                DATO_2026,
             )
             is False
         )
@@ -375,16 +376,17 @@ class TestAvviksterskel:
                 },
                 BKK,
                 "standard",
+                DATO_2026,
             )
             is True
         )
 
     def test_uten_lagret_sats_er_det_ingenting_aa_avvike_fra(self):
-        assert energiledd_avviker({}, BKK, "standard") is False
+        assert energiledd_avviker({}, BKK, "standard", DATO_2026) is False
 
     def test_uleselig_sats_teller_ikke_som_avvik(self):
         """En overstyring som ikke er et tall er ikke en sats brukeren kan velge."""
-        assert energiledd_avviker({CONF_ENERGILEDD_DAG: "høy"}, BKK, "standard") is False
+        assert energiledd_avviker({CONF_ENERGILEDD_DAG: "høy"}, BKK, "standard", DATO_2026) is False
 
     def test_terskelen_ligger_mellom_de_to_tallene(self):
         """Vakt på selve konstanten, ikke bare på bruken av den."""
@@ -398,7 +400,7 @@ class TestAvviksterskel:
         """Sammenligningen skal skje på tallet brukeren ser, med entryets sone."""
         arva = DSO_LIST["arva"]
         knapt_over = arva["energiledd_dag_eks_mva"] + TARIFF_AVVIK_TERSKEL * 1.1
-        assert energiledd_avviker({CONF_ENERGILEDD_DAG: knapt_over}, arva, "tiltakssone") is True
+        assert energiledd_avviker({CONF_ENERGILEDD_DAG: knapt_over}, arva, "tiltakssone", DATO_2026) is True
 
 
 class TestLesTariffmodus:

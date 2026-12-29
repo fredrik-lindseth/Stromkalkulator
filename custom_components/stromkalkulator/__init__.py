@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -33,15 +33,15 @@ from .const import (
     DOMAIN,
     DSO_EGENDEFINERT,
     EGENDEFINERT_ISSUE_PREFIX,
-    ENOVA_AVGIFT,
     TARIFF_ISSUE_PREFIX,
     TARIFFMODUS_CATALOG,
     TARIFFMODUS_LEGACY,
     TARIFFMODUS_MANUAL,
-    compute_energiledd_inkl_mva,
+    compute_energiledd_inkl_mva_ved,
     energiledd_avviker,
-    get_forbruksavgift,
-    get_mva_sats,
+    get_enova_avgift_ved,
+    get_forbruksavgift_ved,
+    get_mva_sats_ved,
     get_norgespris_eks_mva_ved,
     har_lagret_energiledd,
     les_tariffmodus,
@@ -69,6 +69,7 @@ from .norgespris_avtale import (
 )
 from .sensorkilder import async_er_tibber_periodeteller
 from .tariff import Tariffoppslag, tariff_ved
+from .varselanlegg import varselanlegg
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -76,11 +77,11 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import Event, HomeAssistant
 
+    from .coordinator import StromkalkulatorConfigEntry
+
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BUTTON, Platform.BINARY_SENSOR]
-
-type StromkalkulatorConfigEntry = ConfigEntry[NettleieCoordinator]
 
 _MIGRATION_INDEX: dict[str, DSOFusjon] = {m.gammel: m for m in DSO_MIGRATIONS}
 
@@ -210,15 +211,18 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         sone = entry.data.get(CONF_AVGIFTSSONE) or resolve_avgiftssone(
             DSO_LIST.get(entry.data.get(CONF_DSO, DEFAULT_DSO), {})
         )
-        forbruksavgift = get_forbruksavgift(sone)
-        mva_sats = get_mva_sats(sone)
+        # Satsene på en v1-entry ble lagret i 2026, med avgiftene det året.
+        lagret = date(2026, 1, 1)
+        forbruksavgift = get_forbruksavgift_ved(sone, lagret)
+        mva_sats = get_mva_sats_ved(sone, lagret)
+        enova = get_enova_avgift_ved(lagret)
 
         def inkl_to_eks(value: object) -> float | None:
             try:
                 v = float(value)  # type: ignore[arg-type]
             except (TypeError, ValueError):
                 return None
-            return v / (1 + mva_sats) - forbruksavgift - ENOVA_AVGIFT
+            return v / (1 + mva_sats) - forbruksavgift - enova
 
         for key in (CONF_ENERGILEDD_DAG, CONF_ENERGILEDD_NATT):
             raw = entry.data.get(key)
@@ -254,6 +258,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 hass,
                 DOMAIN,
                 f"spotpris_mva_check_{entry.entry_id}",
+                **varselanlegg(hass, entry),
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key="spotpris_mva_check",
@@ -342,7 +347,7 @@ def _avled_tariffmodus(data: dict[str, object]) -> str:
         return TARIFFMODUS_CATALOG
 
     sone = data.get(CONF_AVGIFTSSONE) or resolve_avgiftssone(dso)
-    if energiledd_avviker(data, dso, str(sone)):
+    if energiledd_avviker(data, dso, str(sone), norsk_tid(dt_util.now()).date()):
         return TARIFFMODUS_LEGACY
     return TARIFFMODUS_CATALOG
 
@@ -485,11 +490,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
     _check_egendefinert_fastledd(hass, entry)
     _check_tariffmodus(hass, entry)
     issue_id = f"tibber_periodeteller_{entry.entry_id}"
-    if periodeteller:
+    if sensor and periodeteller:
         ir.async_create_issue(
             hass,
             DOMAIN,
             issue_id,
+            **varselanlegg(hass, entry),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="tibber_periodeteller",
@@ -505,6 +511,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
             hass,
             DOMAIN,
             issue_id,
+            **varselanlegg(hass, entry),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="nordpool_mva",
@@ -532,7 +539,7 @@ def _ore(verdi: object) -> str:
     return f"{tall * 100:.2f}".replace(".", ",")
 
 
-def _check_egendefinerte_satser(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -> None:
+def _check_egendefinerte_satser(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | None = None) -> None:
     """Be brukere med egendefinert nettselskap sjekke energiledd-satsen.
 
     Til og med 1.16.0 var feltet merket «inkl. avgifter» på norsk og «incl.
@@ -544,6 +551,9 @@ def _check_egendefinerte_satser(hass: HomeAssistant, entry: StromkalkulatorConfi
     Bekreftelsen lagres på entryet (repairs.py), ellers ville varselet kommet
     tilbake ved hver omstart. Nye oppsett etter rettingen får flagget satt med en
     gang i config-flowen og ser aldri varselet.
+
+    Den daglige vakten kjører sjekken også, så avgiftene i teksten følger året
+    uten omstart. HA beholder ignoreringen når bare teksten endres.
     """
     issue_id = f"{EGENDEFINERT_ISSUE_PREFIX}{entry.entry_id}"
     bruker_egendefinert = entry.data.get(CONF_DSO) == DSO_EGENDEFINERT
@@ -552,15 +562,17 @@ def _check_egendefinerte_satser(hass: HomeAssistant, entry: StromkalkulatorConfi
         return
 
     sone = entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
+    idag = norsk_tid(naa or dt_util.now()).date()
     ir.async_create_issue(
         hass,
         DOMAIN,
         issue_id,
+        **varselanlegg(hass, entry),
         is_fixable=True,
         severity=ir.IssueSeverity.WARNING,
         translation_key="egendefinert_energiledd",
         translation_placeholders={
-            "avgifter": _ore(get_forbruksavgift(sone) + ENOVA_AVGIFT),
+            "avgifter": _ore(get_forbruksavgift_ved(sone, idag) + get_enova_avgift_ved(idag)),
             "dag": _ore(entry.data.get(CONF_ENERGILEDD_DAG)),
             "natt": _ore(entry.data.get(CONF_ENERGILEDD_NATT)),
         },
@@ -615,6 +627,7 @@ def _check_egendefinert_fastledd(hass: HomeAssistant, entry: StromkalkulatorConf
         hass,
         DOMAIN,
         issue_id,
+        **varselanlegg(hass, entry),
         is_fixable=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key="egendefinert_fastledd_ulesbar" if ulesbar else "egendefinert_fastledd",
@@ -653,7 +666,8 @@ def _check_tariffmodus(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | 
 
     # Katalogen sammenlignes slik den gjelder i dag. En tariffversjon som
     # først gjelder fra neste måned, er ikke det anlegget regner med nå.
-    tariff = tariff_ved(dso, norsk_tid(naa or dt_util.now()).date()) if dso is not None else None
+    dato = norsk_tid(naa or dt_util.now()).date()
+    tariff = tariff_ved(dso, dato) if dso is not None else None
     uavklart = (
         les_tariffmodus(entry.data) == TARIFFMODUS_LEGACY
         and tariff is not None
@@ -665,6 +679,7 @@ def _check_tariffmodus(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | 
                 "energiledd_natt_eks_mva": tariff.energiledd_natt_eks_mva,
             },
             sone,
+            dato,
         )
     )
     if not uavklart or dso is None or tariff is None:
@@ -673,7 +688,7 @@ def _check_tariffmodus(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | 
 
     def inkl(verdi: object) -> str:
         try:
-            return _ore(compute_energiledd_inkl_mva(float(verdi), sone))  # type: ignore[arg-type]
+            return _ore(compute_energiledd_inkl_mva_ved(float(verdi), sone, dato))  # type: ignore[arg-type]
         except (TypeError, ValueError):
             return "?"
 
@@ -681,6 +696,7 @@ def _check_tariffmodus(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | 
         hass,
         DOMAIN,
         issue_id,
+        **varselanlegg(hass, entry),
         is_fixable=True,
         severity=ir.IssueSeverity.WARNING,
         translation_key="tariff_ubekreftet",
@@ -713,6 +729,7 @@ def _check_delt_dso(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -> N
             hass,
             DOMAIN,
             issue_id,
+            **varselanlegg(hass, entry),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="dso_delt",
@@ -759,6 +776,7 @@ def _check_sikringstrinn(hass: HomeAssistant, entry: ConfigEntry, naa: datetime 
             hass,
             DOMAIN,
             issue_id,
+            **varselanlegg(hass, entry),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="sikringstrinn_mangler",
@@ -824,6 +842,7 @@ def _reis_med_aarsdemping(
     aar: int,
     translation_key: str,
     plassholdere: dict[str, str],
+    entry: ConfigEntry | None = None,
 ) -> None:
     """Reis et kalendervarsel, og la en demping gjelde bare året den ble gitt for.
 
@@ -863,6 +882,7 @@ def _reis_med_aarsdemping(
         hass,
         DOMAIN,
         issue_id,
+        **(varselanlegg(hass, entry) if entry else {}),
         is_fixable=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key=translation_key,
@@ -889,6 +909,7 @@ def _sjekk_norgespris(hass: HomeAssistant, entry: ConfigEntry, aar: int) -> None
             aar=aar,
             translation_key="norgespris_utlopt",
             plassholdere={"aar": forrige_aar},
+            entry=entry,
         )
     else:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
@@ -951,6 +972,7 @@ def _sjekk_satsvakt(hass: HomeAssistant, naa: datetime | None = None) -> None:
         # Energileddet sammenlignes med versjonen som gjelder i dag, og den
         # bytter ved midnatt på datoen sin uten at noe starter på nytt.
         _check_tariffmodus(hass, entry, naa)
+        _check_egendefinerte_satser(hass, entry, naa)
 
 
 def _start_satsvakt(hass: HomeAssistant) -> None:

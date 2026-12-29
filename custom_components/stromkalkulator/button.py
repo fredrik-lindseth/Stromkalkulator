@@ -12,9 +12,8 @@ from typing import TYPE_CHECKING
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.components.persistent_notification import async_create
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DEFAULT_NAME, DOMAIN, MANUFACTURER
+from .entity import DEVICE_FORRIGE_MAANED, StromkalkulatorEntity
 from .fakturarapport import RAPPORTTITTEL, lag_fakturarapport
 
 # Coordinator-basert entitet uten egen I/O ved oppdatering: 0 er HA-konvensjonen
@@ -34,17 +33,15 @@ def _read_manifest_version() -> str:
 _MANIFEST_VERSION: str = _read_manifest_version()
 
 if TYPE_CHECKING:
-    from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
-    from homeassistant.helpers.device_registry import DeviceInfo
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-    from .coordinator import NettleieCoordinator
+    from .coordinator import NettleieCoordinator, StromkalkulatorConfigEntry
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: StromkalkulatorConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up button platform."""
@@ -52,27 +49,15 @@ async def async_setup_entry(
     async_add_entities([FakturaRapportButton(coordinator, entry)])
 
 
-class FakturaRapportButton(CoordinatorEntity, ButtonEntity):
+class FakturaRapportButton(StromkalkulatorEntity, ButtonEntity):
     """Knapp som genererer fakturaverifiserings-rapport."""
 
-    _attr_has_entity_name = True
     _attr_translation_key = "lag_fakturarapport"
+    _device_group = DEVICE_FORRIGE_MAANED
 
-    def __init__(self, coordinator: NettleieCoordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_lag_fakturarapport"
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        from homeassistant.helpers.device_registry import DeviceInfo
-
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._entry.entry_id}_forrige_maaned")},
-            name="Forrige måned",
-            manufacturer=MANUFACTURER,
-            model=DEFAULT_NAME,
-        )
+    def __init__(self, coordinator: NettleieCoordinator, entry: StromkalkulatorConfigEntry) -> None:
+        """Initialize the button."""
+        super().__init__(coordinator, entry, "lag_fakturarapport")
 
     async def async_press(self) -> None:
         """Lag rapporten og legg den i et varsel."""

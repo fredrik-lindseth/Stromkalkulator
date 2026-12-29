@@ -18,7 +18,6 @@ from stromkalkulator.const import (
     AVGIFTSSONE_NORD_NORGE,
     AVGIFTSSONE_STANDARD,
     AVGIFTSSONE_TILTAKSSONE,
-    compute_energiledd_inkl_mva,
     get_enova_avgift_ved,
     get_forbruksavgift_ved,
     get_mva_sats_ved,
@@ -37,6 +36,8 @@ from stromkalkulator.dso import (
     finn_kapasitetstrinn,
     hent_fastledd_metode,
 )
+
+from tests.satser_2026 import compute_energiledd_inkl_mva
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -146,7 +147,15 @@ KOMPONENT = ROT / "custom_components" / "stromkalkulator"
 def _klassetre(fil: str) -> tuple[dict[str, ast.ClassDef], list[str]]:
     """Klassene i filen, og navnene som faktisk opprettes i `async_setup_entry`."""
     tre = ast.parse((KOMPONENT / fil).read_text(encoding="utf-8"))
-    klasser = {node.name: node for node in tre.body if isinstance(node, ast.ClassDef)}
+    klasser = {
+        node.name: node
+        for kilde in (
+            (KOMPONENT / "entity.py").read_text(encoding="utf-8"),
+            (KOMPONENT / fil).read_text(encoding="utf-8"),
+        )
+        for node in ast.parse(kilde).body
+        if isinstance(node, ast.ClassDef)
+    }
     opprettet: list[str] = []
     for node in ast.walk(tre):
         if not (isinstance(node, ast.AsyncFunctionDef) and node.name == "async_setup_entry"):
@@ -159,7 +168,7 @@ def _klassetre(fil: str) -> tuple[dict[str, ast.ClassDef], list[str]]:
 
 
 def _arvet(klasser: dict[str, ast.ClassDef], navn: str, felt: str) -> ast.expr | None:
-    """Verdien et klasseattributt har, hentet ned gjennom basene i samme fil."""
+    """Verdien et klasseattributt har, hentet ned gjennom basene i filen og i entity.py."""
     node = klasser.get(navn)
     if node is None:
         return None

@@ -22,6 +22,17 @@ const fmt = (n, p = 2) =>
     ? n.toLocaleString("nb-NO", { minimumFractionDigits: p, maximumFractionDigits: p })
     : "–";
 const kr = (n) => (Number.isFinite(n) ? fmt(n) + " kr" : "Ukjent");
+// Kallet gir bare en feilkode. Teksten velges her, der språket er kjent.
+function errorText(code, language) {
+  const norwegian = /^(nb|nn|no)/.test(language ?? "nb");
+  if (code === "unauthorized")
+    return norwegian
+      ? "Panelet krever lesetilgang til alle entiteter."
+      : "The panel requires read access to all entities.";
+  return norwegian
+    ? "Fikk ikke hentet data fra Strømkalkulator."
+    : "Could not get data from Strømkalkulator.";
+}
 const icon = (name) => `<ha-icon icon="mdi:${name}"></ha-icon>`;
 const row = (title, value) => `<div class="line"><span>${title}</span><b>${value}</b></div>`;
 const note = (message, alert = false) =>
@@ -429,7 +440,7 @@ const css = /* css */ `
     --size: var(--ha-font-size-m, 14px);
     --small: var(--ha-font-size-s, 12px);
     --compact: var(--ha-line-height-condensed, 1.2);
-    --toolbar: var(--sidebar-background-color, var(--card-background-color));
+    --toolbar: var(--ha-panel-toolbar-background, var(--sidebar-background-color, var(--card-background-color)));
     /* Eldre HA mangler variablene, så env() er reserve. Sidemenyen tar luften
        på sin side, og da er content-variablene null. */
     --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
@@ -441,7 +452,7 @@ const css = /* css */ `
     overflow: auto;
     container-type: inline-size;
     color: var(--primary-text-color);
-    background: var(--primary-background-color);
+    background: var(--ha-panel-background, var(--primary-background-color));
     font: var(--normal) var(--size) / var(--ha-line-height-normal, 1.6) var(--primary-font-family, Roboto, sans-serif);
     font-variant-numeric: tabular-nums;
   }
@@ -1045,10 +1056,7 @@ class StromPanel extends HTMLElement {
     } catch (err) {
       if (this.request !== req) return;
       this.sites = null;
-      this.error =
-        err?.code === "unauthorized"
-          ? "Panelet krever lesetilgang til alle entiteter."
-          : "Fikk ikke hentet data fra Strømkalkulator.";
+      this.error = errorText(err?.code, this.h.language);
     }
     if (this.request !== req) return;
     this.request = null;

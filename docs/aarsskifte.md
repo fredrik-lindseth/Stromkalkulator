@@ -38,9 +38,8 @@ For strøm brukt i desember 2026 gjelder fortsatt 7,13 øre/kWh i alminnelig ela
 
 1. Les satsen i kilden og se at den er fastsatt, ikke bare foreslått.
 2. Legg til én linje for året i hver tabell, med kilde-URL og virkningsdato i kommentaren ved siden av.
-3. Hev `SATSER_GJELDER_AAR` når satsene i `const.py` og nettselskapenes tariffer i `dso.py` er kontrollert for året. Konstanten brukes bare til oppslag uten dato og påvirker ikke reparasjonsvarselet.
-4. Fjern året fra `VENTER_PAA_VEDTAK` i `scripts/sjekk_aarssatser.py` hvis det står der.
-5. Kjør kontrollene under og skriv et punkt i endringsloggen etter [utgivelsesrutinene](release-notes.md).
+3. Fjern året fra `VENTER_PAA_VEDTAK` i `scripts/sjekk_aarssatser.py` hvis det står der.
+4. Kjør kontrollene under og skriv et punkt i endringsloggen etter [utgivelsesrutinene](release-notes.md).
 
 ### Kontroller før commit
 

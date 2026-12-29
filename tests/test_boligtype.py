@@ -8,12 +8,12 @@ from custom_components.stromkalkulator.const import (
     BOLIGTYPE_BOLIG,
     BOLIGTYPE_FRITIDSBOLIG,
     BOLIGTYPE_FRITIDSBOLIG_FAST,
-    STROMSTOTTE_LEVEL,
     STROMSTOTTE_MAX_KWH,
     STROMSTOTTE_RATE,
     get_norgespris_max_kwh,
     get_stromstotte_max_kwh,
 )
+from tests.satser_2026 import STROMSTOTTE_LEVEL
 
 
 @pytest.mark.parametrize(

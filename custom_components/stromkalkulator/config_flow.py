@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
@@ -52,7 +51,7 @@ from .const import (
     MIN_ENERGI_FROSSEN_TIMER,
     TARIFFMODUS_CATALOG,
     TARIFFMODUS_MANUAL,
-    compute_energiledd_inkl_mva,
+    compute_energiledd_inkl_mva_ved,
     les_tariffmodus,
     resolve_avgiftssone,
 )
@@ -92,9 +91,14 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from homeassistant.core import HomeAssistant
-    from homeassistant.data_entry_flow import FlowResult
 
     from .dso import DSOEntry
+
+    # Home Assistant bruker probatio i stedet for voluptuous fra 2026.12, og
+    # sender importen under dit i kjøretid. Typesjekken ser ikke omveien.
+    import probatio as vol  # isort: skip
+else:
+    import voluptuous as vol
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
@@ -197,7 +201,7 @@ def _sikringstrinn_selector(dso_id: str) -> selector.SelectSelector:
     )
 
 
-def _config_data_schema(current: dict[str, Any]) -> vol.Schema:
+def _config_data_schema(current: Mapping[str, Any]) -> vol.Schema:
     """Bygg konfigurasjons-skjemaet med defaults fra ``current`` (typisk entry.data).
 
     Delt mellom options-flowen og reconfigure-steget slik at de to inngangene
@@ -358,7 +362,7 @@ def _energiledd_sats_selector() -> selector.NumberSelector:
     )
 
 
-def _energiledd_felt(current: dict[str, Any], egendefinert: bool) -> dict[Any, Any]:
+def _energiledd_felt(current: Mapping[str, Any], egendefinert: bool) -> dict[Any, Any]:
     """Energiledd-feltene, som overstyring eller som påkrevd tall.
 
     `suggested_value` og ikke `default`: et default fyller feltet på nytt hver
@@ -401,7 +405,7 @@ def _energiledd_felt(current: dict[str, Any], egendefinert: bool) -> dict[Any, A
     }
 
 
-def _kapasitetstrinn_felt(current: dict[str, Any]) -> dict[Any, Any]:
+def _kapasitetstrinn_felt(current: Mapping[str, Any]) -> dict[Any, Any]:
     """Tekstfeltet der brukeren skriver sitt eget nettselskaps fastledd-trinn.
 
     Valgfritt med vilje. Tomt felt betyr «jeg vet ikke», og da står
@@ -434,7 +438,7 @@ def _ore(verdi: float) -> str:
     return f"{verdi * 100:.2f}".replace(".", ",")
 
 
-def _tariffhint(current: dict[str, Any]) -> dict[str, str]:
+def _tariffhint(current: Mapping[str, Any]) -> dict[str, str]:
     """Plassholderne som forteller hva nettselskapets prisliste fører nå.
 
     Katalogtallene vises inkl. forbruksavgift, Enova og mva, fordi det er
@@ -451,11 +455,12 @@ def _tariffhint(current: dict[str, Any]) -> dict[str, str]:
         return {"dso": "Egendefinert", "katalog_dag": "-", "katalog_natt": "-"}
     # Tariffen som gjelder i dag. En versjon som først gjelder fra en senere
     # dato, er ikke det anlegget regner med når skjemaet lagres.
-    tariff = tariff_ved(dso, norsk_tid(dt_util.now()).date())
+    idag = norsk_tid(dt_util.now()).date()
+    tariff = tariff_ved(dso, idag)
     return {
         "dso": dso["name"],
-        "katalog_dag": _ore(compute_energiledd_inkl_mva(tariff.energiledd_dag_eks_mva, sone)),
-        "katalog_natt": _ore(compute_energiledd_inkl_mva(tariff.energiledd_natt_eks_mva, sone)),
+        "katalog_dag": _ore(compute_energiledd_inkl_mva_ved(tariff.energiledd_dag_eks_mva, sone, idag)),
+        "katalog_natt": _ore(compute_energiledd_inkl_mva_ved(tariff.energiledd_natt_eks_mva, sone, idag)),
     }
 
 
@@ -496,7 +501,7 @@ def _norgespris_startalternativer(naa: datetime, har_start: bool) -> list[str]:
     return [*valg, "velg_tid"]
 
 
-def _norgespris_felter(data: dict[str, Any]) -> dict[Any, Any]:
+def _norgespris_felter(data: Mapping[str, Any]) -> dict[Any, Any]:
     naa = dt_util.now()
     start = norgespris_start_ved(data, naa)
     return {
@@ -567,18 +572,20 @@ class _NorgesprisDatosteg:
 
     def _vis_norgespris_start(
         self,
-        vis_skjema: Callable[..., FlowResult],
-        fortsett: Callable[[dict[str, Any]], Awaitable[FlowResult]],
-        data: dict[str, Any],
+        vis_skjema: Callable[..., config_entries.ConfigFlowResult],
+        fortsett: Callable[[dict[str, Any]], Awaitable[config_entries.ConfigFlowResult]],
+        data: Mapping[str, Any],
         valg: dict[str, Any],
-    ) -> FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         self._norgespris_vis_skjema = vis_skjema
         self._norgespris_fortsett = fortsett
         self._norgespris_valg = dict(valg)
         self._norgespris_startforslag = norgespris_start_ved(data, dt_util.now())
         return self._norgespris_tidsskjema(self._norgespris_startforslag)
 
-    def _norgespris_tidsskjema(self, start: datetime | None, feil: str | None = None) -> FlowResult:
+    def _norgespris_tidsskjema(
+        self, start: datetime | None, feil: str | None = None
+    ) -> config_entries.ConfigFlowResult:
         forslag = {"suggested_value": start.replace(tzinfo=None).isoformat()} if start else {}
         return self._norgespris_vis_skjema(
             step_id="norgespris_start",
@@ -588,7 +595,9 @@ class _NorgesprisDatosteg:
             errors={CONF_NORGESPRIS_FRA: feil} if feil else {},
         )
 
-    async def async_step_norgespris_start(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_norgespris_start(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
         """Vis dato og klokkeslett etter at brukeren valgte dem manuelt."""
         if user_input is None:
             return self._norgespris_tidsskjema(self._norgespris_startforslag)
@@ -740,7 +749,7 @@ async def _async_validate_options_input(
     hass: Any,
     user_input: dict[str, Any],
     entry_id: str,
-    current_data: dict[str, Any],
+    current_data: Mapping[str, Any],
 ) -> dict[str, str]:
     """Valider alle fem sensorrollene og at power-sensoren ikke er i bruk.
 
@@ -760,7 +769,7 @@ async def _async_validate_options_input(
     return errors
 
 
-class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
+class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg, unused-ignore]
     """Handle a config flow for Nettleie."""
 
     # VERSION 3: spotpris_inkl_mva-felt lagt til. Default False (eks. mva, riktig
@@ -779,7 +788,9 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
         """Initialize the config flow."""
         self._data: dict[str, Any] = {}
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
         """Handle the initial step - select DSO and avgiftssone."""
         errors: dict[str, str] = {}
 
@@ -821,7 +832,9 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
             errors=errors,
         )
 
-    async def async_step_sensors(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_sensors(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
         """Handle the sensors step."""
         errors: dict[str, str] = {}
 
@@ -912,7 +925,9 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
             errors=errors,
         )
 
-    async def async_step_sikring(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_sikring(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
         """Velg fastledd-rad for nettselskap som fakturerer etter sikringsstørrelse."""
         dso_id: str = self._data[CONF_DSO]
 
@@ -926,7 +941,9 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
             description_placeholders={"dso": DSO_LIST[dso_id]["name"]},
         )
 
-    async def async_step_pricing(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_pricing(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
         """Handle the pricing step for custom grid company."""
         errors: dict[str, str] = {}
 
@@ -999,7 +1016,7 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
             errors=errors,
         )
 
-    def _create_entry(self) -> FlowResult:
+    def _create_entry(self) -> config_entries.ConfigFlowResult:
         """Create the config entry.
 
         Setter ikke unique_id her: config-flowen kjenner ikke entry_id før
@@ -1015,7 +1032,9 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
             data=self._data,
         )
 
-    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
         """Reconfigure an existing entry via the standard HA entry menu.
 
         Reuses the same schema, validation and DSO-derivation as the options
@@ -1063,10 +1082,12 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
 class NettleieOptionsFlow(_NorgesprisDatosteg, config_entries.OptionsFlow):
     """Handle options flow for Nettleie."""
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
         """Manage the options."""
         errors: dict[str, str] = {}
-        current: dict[str, Any] = self.config_entry.data
+        current: Mapping[str, Any] = self.config_entry.data
 
         if user_input is not None:
             errors = await _async_validate_options_input(

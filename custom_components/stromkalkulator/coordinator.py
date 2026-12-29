@@ -629,6 +629,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _input_utfall_aktiv: set[str]
     _last_energy_increase: datetime | None
     _vakthold_issues: dict[str, dict[str, str]]
+    _loggede_utfall: dict[str, str]
+    _logget_for_hoy_effekt: set[str]
     _vakthold_issues_synket: bool
 
     def __init__(
@@ -851,6 +853,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # "vet ikke ennå", og da kan telleren ikke meldes frossen.
         self._last_energy_increase = None
         self._vakthold_issues = {}
+        # Inputene loggen alt har meldt, så et langt utfall gir én linje.
+        self._loggede_utfall = {}
+        self._logget_for_hoy_effekt = set()
         self._vakthold_issues_synket = False
 
         # Avregningsboken (L1). Den er eneste kilde til hvilken time en
@@ -944,13 +949,16 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
         verdi = resultat.verdi
         if verdi > MAX_POWER_CLAMP_W:
-            _LOGGER.warning(
-                "Sensor %s leser %s W, over grensen %s. Avvist.",
-                resultat.entity_id,
-                verdi,
-                MAX_POWER_CLAMP_W,
-            )
+            if rolle not in self._logget_for_hoy_effekt:
+                self._logget_for_hoy_effekt.add(rolle)
+                _LOGGER.warning(
+                    "Sensor %s leser %s W, over grensen %s. Avvises til verdien er under grensen igjen.",
+                    resultat.entity_id,
+                    verdi,
+                    MAX_POWER_CLAMP_W,
+                )
             return None
+        self._logget_for_hoy_effekt.discard(rolle)
         return max(verdi, 0.0)
 
     def _read_price_sensor(self, rolle: str) -> float | None:
@@ -2276,7 +2284,23 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ]
 
         self._oppdater_vakthold_issues(problemer)
+        self._logg_utfall(problemer)
         return problemer
+
+    def _logg_utfall(self, problemer: list[dict[str, Any]]) -> None:
+        """Én linje når en input slutter å levere, og én når den er tilbake.
+
+        Følger inputen og ikke varselet: et utfall som går over til utløpt pris,
+        er samme hendelse.
+        """
+        nede = {str(p["input"]): str(p["entity_id"]) for p in problemer}
+        for rolle, entity_id in nede.items():
+            if rolle not in self._loggede_utfall:
+                _LOGGER.warning("Mangler verdier fra %s (%s)", _ROLLE_TEKST.get(rolle, rolle), entity_id)
+        for rolle, entity_id in self._loggede_utfall.items():
+            if rolle not in nede:
+                _LOGGER.info("Får verdier igjen fra %s (%s)", _ROLLE_TEKST.get(rolle, rolle), entity_id)
+        self._loggede_utfall = nede
 
     @staticmethod
     def _vakthold_plassholdere(type_: str, rader: list[dict[str, Any]]) -> dict[str, str]:

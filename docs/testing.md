@@ -25,6 +25,12 @@ Actions pinnes til full commit-SHA med versjonen som kommentar, og Dependabot fo
 
 Kjente sårbarheter i `uv.lock` står i `osv-scanner.toml`, som OSV-Scanner og [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/fredrik-lindseth/Stromkalkulator) leser. Unntakene gjelder bare pakker en Home Assistant-versjon i testene krever i akkurat den versjonen, og de utløper. `tests/test_sarbarhetsunntak.py` feiler hvis en av dem havner i `manifest.json` eller ZIP-en. Kan en sårbar pakke oppdateres, gjør du det framfor å legge til et unntak.
 
+## Fuzzing
+
+[Hypothesis](https://hypothesis.readthedocs.io/) prøver egenskapstestene med noen hundre tilfeldige verdier. [Atheris](https://github.com/google/atheris) kjører de samme testene, men velger verdiene etter hvilken kode de når, og kan lete så lenge du vil. `just fuzz avregning_property 60` kjører ett mål i ett minutt, i en container hvis du ikke er på Linux x86-64. Målene står i `fuzz/run.py`.
+
+`fuzz.yml` kjører ett minutt per mål på pull requests som rører koden, og femten minutter hver lørdag. Den er ikke en del av releaseporten. Finner den en feil, skriver du en vanlig test med verdiene som feilet, sammen med rettingen.
+
 ## Ekte Home Assistant
 
 Testene i `tests_ha/` bruker ekte HA og kan ikke ligge sammen med stubbene i `tests/`. Feiler minimumsmålet, retter du kompatibiliteten eller hever minimumsversjonen med begrunnelse i `hacs.json` og CHANGELOG.

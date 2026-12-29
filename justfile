@@ -106,6 +106,23 @@ check:
 check-ha-typer:
     UV_PROJECT_ENVIRONMENT=.venv-ha-typer uv run --frozen --managed-python --python 3.14 --group ha-current --group kvalitet mypy --strict --python-version 3.14 custom_components/stromkalkulator/
 
+# Fuzz egenskapstestene i én testfil med Atheris i så mange sekunder du vil.
+# fuzz/run.py har listen over mål. En feil skrives til fuzz/funn/ og blir en
+# vanlig test sammen med rettingen.
+fuzz maal="avregning_property" sekunder="60":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "fuzz/funn/korpus-{{maal}}"
+    kjor=(uv run --locked --script fuzz/run.py "{{maal}}" "fuzz/funn/korpus-{{maal}}"
+          -max_total_time={{sekunder}} -max_len=1000 -timeout=20 -artifact_prefix=fuzz/funn/)
+    if [ "$(uname -sm)" = "Linux x86_64" ]; then
+        PYTHONPATH=. "${kjor[@]}"
+    else
+        docker run --rm --platform linux/amd64 -v "$PWD":/src -w /src \
+            -e PYTHONPATH=. -e PYTHONDONTWRITEBYTECODE=1 -e HOME=/tmp --user "$(id -u):$(id -g)" \
+            ghcr.io/astral-sh/uv:python3.13-bookworm-slim "${kjor[@]}"
+    fi
+
 # Sikkerhetssjekk av workflowene og Dependabot-oppsettet. Feller funn på middels
 # og høy; unntakene står med begrunnelse i .github/zizmor.yml. Offline, så en ny
 # sårbarhetsmelding hos andre ikke stopper en release uten at noe er endret her.

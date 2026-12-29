@@ -37,3 +37,6 @@ docs/iec-62056-21/
 
 # Ett venv per testmiljø, se justfile.
 .venv-*/
+
+# Funn og genererte verdier fra `just fuzz`
+fuzz/funn/

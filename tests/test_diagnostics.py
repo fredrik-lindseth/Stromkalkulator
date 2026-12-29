@@ -1275,6 +1275,8 @@ SKJEMA_FINGERAVTRYKK: dict[int, str] = {
     10: "a3d5addbf510a54d",
     # 11: forrige måneds fastleddmetode, toppgrunnlag, sikringsrad, satser og datakvalitet.
     11: "0ddf1ced58bbc79d",
+    # 12: nattdelen av forrige måneds avgifter.
+    12: "653d703a91c38dd4",
 }
 
 

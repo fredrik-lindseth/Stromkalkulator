@@ -967,6 +967,8 @@ class TestSaveDataStructure:
             "previous_month_energiledd_dag_kr",
             "previous_month_energiledd_natt_kr",
             "previous_month_avgifter_kr",
+            "previous_month_avgifter_natt_kr",
+            "monthly_avgifter_natt",
             "previous_month_stromstotte_kr",
             "previous_month_bokforte_kroner",
             # Verifiseringsgrunnlaget for fakturaen. Additive nøkler.
@@ -1718,6 +1720,9 @@ class TestLagringFoerFastleddsegmenter:
         asyncio.run(coordinator._save_stored_data())
         lagret = json.loads(json.dumps(coordinator._store.async_save.call_args.args[0], allow_nan=False))
         assert set(original) <= set(lagret)
+        # Filen er fra før avgiftene ble delt, og delingen kan ikke gjettes.
+        assert lagret.pop("previous_month_avgifter_natt_kr") is None
+        assert lagret.pop("monthly_avgifter_natt") is None
         assert {n: v for n, v in lagret.items() if n.startswith("previous_month_")} == {
             n: v for n, v in original.items() if n.startswith("previous_month_")
         }

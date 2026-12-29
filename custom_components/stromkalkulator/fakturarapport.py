@@ -563,8 +563,7 @@ class _Rapport:
             # Fakturaene deler nettleien ulikt opp: BKK har avgiftene på to
             # linjer, Elvia har dem inne i energileddet.
             "Står forbruksavgift og Enova-avgift på hver sin linje på fakturaen, legger du dem sammen. "
-            "Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene "
-            "med fakturaens energiledd for dag og natt til sammen.",
+            + self._bakt_inn(linjer),
         ]
         if self.har_norgespris:
             merknader.append(
@@ -573,6 +572,29 @@ class _Rapport:
         if self.fastleddsegmenter:
             merknader.append(self._fastleddfordeling(linjer["fastledd"]))
         return "\n".join(rader) + "\n\n" + "\n\n".join(merknader)
+
+    def _bakt_inn(self, linjer: dict[str, float | str]) -> str:
+        """Beløpene for fakturaer som har avgiftene inne i energileddet."""
+        natt = self.data.get("previous_month_avgifter_natt_kr")
+        dag_kr, natt_kr, avgifter = (linjer[n] for n in ("energiledd_dag", "energiledd_natt", "avgifter"))
+        if (
+            not isinstance(natt, int | float)
+            or isinstance(dag_kr, str)
+            or isinstance(natt_kr, str)
+            or isinstance(avgifter, str)
+        ):
+            # Måneder arkivert før avgiftene ble delt på dag og natt.
+            return (
+                "Er avgiftene bakt inn i energileddet, sammenligner du summen av de tre første linjene "
+                "med fakturaens energiledd for dag og natt til sammen."
+            )
+        natt_med = round(natt_kr + natt, 2)
+        dag_med = round(dag_kr + natt_kr + avgifter - natt_med, 2)
+        return (
+            "Er avgiftene bakt inn i energileddet, sammenligner du med disse: "
+            f"energiledd dag med avgifter {_tall(dag_med, 2)} kr og "
+            f"energiledd natt/helg med avgifter {_tall(natt_med, 2)} kr."
+        )
 
     def _fastleddfordeling(self, fastledd: float | str) -> str:
         """Hvordan fastleddet er delt når tariffen byttet midt i måneden."""

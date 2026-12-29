@@ -604,6 +604,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _previous_month_energiledd_dag_kr: float
     _previous_month_energiledd_natt_kr: float
     _previous_month_avgifter_kr: float
+    _previous_month_avgifter_natt_kr: float | None
     _previous_month_stromstotte_kr: float
     _previous_month_bokforte_kroner: bool
     _previous_month_fastledd_metode: str | None
@@ -618,6 +619,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _monthly_energiledd_dag: float
     _monthly_energiledd_natt: float
     _monthly_avgifter: float
+    _monthly_avgifter_natt: float | None
     _monthly_energiledd_apning: float
     _monthly_accumulated_cost_kapasitetsledd: float
     _store: Store[dict[str, Any]]
@@ -770,6 +772,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._previous_month_energiledd_dag_kr = 0.0
         self._previous_month_energiledd_natt_kr = 0.0
         self._previous_month_avgifter_kr = 0.0
+        self._previous_month_avgifter_natt_kr = None
         self._previous_month_stromstotte_kr = 0.0
         # Ingen arkivert måned ennå. Første månedsskifte setter dette til True
         # sammen med de fire kronekomponentene.
@@ -800,6 +803,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._monthly_energiledd_dag = 0.0
         self._monthly_energiledd_natt = 0.0
         self._monthly_avgifter = 0.0
+        # None: måneden startet før delingen på dag og natt fantes i lagringen.
+        self._monthly_avgifter_natt = 0.0
         # Energiledd fra før oppgraderingen til intervallbokføring. Beløpet
         # finnes bare som én sum og lar seg ikke splitte i dag, natt og
         # avgifter i ettertid, så det bæres som en åpningsbalanse og faller
@@ -1586,6 +1591,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._previous_month_energiledd_dag_kr += kroner.energiledd_dag_kr
             self._previous_month_energiledd_natt_kr += kroner.energiledd_natt_kr
             self._previous_month_avgifter_kr += kroner.avgifter_kr
+            if self._previous_month_avgifter_natt_kr is not None:
+                self._previous_month_avgifter_natt_kr += kroner.avgifter_natt_kr
             kwh_for += kwh
             endret = True
         if endret:
@@ -1977,6 +1984,8 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._monthly_energiledd_dag += diff.energiledd_dag_kr
         self._monthly_energiledd_natt += diff.energiledd_natt_kr
         self._monthly_avgifter += diff.avgifter_kr
+        if self._monthly_avgifter_natt is not None:
+            self._monthly_avgifter_natt += diff.avgifter_natt_kr
         self._monthly_norgespris_compensation += diff.norgespris_kompensasjon_kr
         self._monthly_norgespris_diff += diff.norgespris_differanse_kr
         if dato == self._current_date:
@@ -2364,6 +2373,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._previous_month_energiledd_dag_kr = 0.0
             self._previous_month_energiledd_natt_kr = 0.0
             self._previous_month_avgifter_kr = 0.0
+            self._previous_month_avgifter_natt_kr = None
             self._previous_month_stromstotte_kr = 0.0
             self._previous_month_bokforte_kroner = True
             self._previous_month_fastledd_metode = None
@@ -2381,6 +2391,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._previous_month_energiledd_dag_kr = self._monthly_energiledd_dag
             self._previous_month_energiledd_natt_kr = self._monthly_energiledd_natt
             self._previous_month_avgifter_kr = self._monthly_avgifter
+            self._previous_month_avgifter_natt_kr = self._monthly_avgifter_natt
             self._previous_month_stromstotte_kr = self._monthly_stromstotte
             self._previous_month_bokforte_kroner = True
             # Timene i måneden er alt skrevet til døgnmaks fra boken, også den
@@ -2464,6 +2475,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._monthly_energiledd_dag = 0.0
         self._monthly_energiledd_natt = 0.0
         self._monthly_avgifter = 0.0
+        self._monthly_avgifter_natt = 0.0
         self._monthly_energiledd_apning = 0.0
         self._monthly_accumulated_cost_kapasitetsledd = 0.0
         self._monthly_uten_norgespris_sats = 0.0
@@ -2902,6 +2914,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "previous_month_energiledd_dag_kr": round(self._previous_month_energiledd_dag_kr, 4),
             "previous_month_energiledd_natt_kr": round(self._previous_month_energiledd_natt_kr, 4),
             "previous_month_avgifter_kr": round(self._previous_month_avgifter_kr, 4),
+            "previous_month_avgifter_natt_kr": self._rundet(self._previous_month_avgifter_natt_kr),
             "previous_month_stromstotte_kr": round(self._previous_month_stromstotte_kr, 4),
             "previous_month_bokforte_kroner": self._previous_month_bokforte_kroner,
             # Verifiseringsgrunnlaget for fakturaen. Kopier, så ingen som leser
@@ -3565,6 +3578,9 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._previous_month_avgifter_kr = self._validate_float(
                     data.get("previous_month_avgifter_kr", 0.0)
                 )
+                self._previous_month_avgifter_natt_kr = self._lagret_tall(
+                    data.get("previous_month_avgifter_natt_kr")
+                )
                 self._previous_month_stromstotte_kr = self._validate_float(
                     data.get("previous_month_stromstotte_kr", 0.0)
                 )
@@ -3622,6 +3638,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         data.get("monthly_energiledd_natt", 0.0)
                     )
                     self._monthly_avgifter = self._validate_float(data.get("monthly_avgifter", 0.0))
+                    self._monthly_avgifter_natt = self._lagret_tall(data.get("monthly_avgifter_natt"))
                     self._monthly_energiledd_apning = self._validate_float(
                         data.get("monthly_energiledd_apning", 0.0)
                     )
@@ -3818,6 +3835,13 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (ValueError, TypeError):
             return 0.0
         return val if math.isfinite(val) else 0.0
+
+    @staticmethod
+    def _lagret_tall(value: Any) -> float | None:
+        """Et lagret tall, eller None når filen ikke har det."""
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        return float(value) if math.isfinite(value) else None
 
     @staticmethod
     def _validate_daily_max_power(data: Any) -> dict[str, DailyMaxEntry]:
@@ -4116,6 +4140,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "previous_month_energiledd_dag_kr": self._previous_month_energiledd_dag_kr,
             "previous_month_energiledd_natt_kr": self._previous_month_energiledd_natt_kr,
             "previous_month_avgifter_kr": self._previous_month_avgifter_kr,
+            "previous_month_avgifter_natt_kr": self._previous_month_avgifter_natt_kr,
             "previous_month_stromstotte_kr": self._previous_month_stromstotte_kr,
             "previous_month_bokforte_kroner": self._previous_month_bokforte_kroner,
             "previous_month_fastledd_metode": self._previous_month_fastledd_metode,
@@ -4149,6 +4174,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "monthly_energiledd_dag": self._monthly_energiledd_dag,
             "monthly_energiledd_natt": self._monthly_energiledd_natt,
             "monthly_avgifter": self._monthly_avgifter,
+            "monthly_avgifter_natt": self._monthly_avgifter_natt,
             "monthly_energiledd_apning": self._monthly_energiledd_apning,
             "previous_month_export_kwh": forrige_eksportsum.kwh,
             "previous_month_export_revenue": forrige_eksportsum.inntekt_kr,

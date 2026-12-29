@@ -5409,7 +5409,7 @@ wheels = [
 
 [[package]]
 name = "stromkalkulator"
-version = "1.21.0"
+version = "1.22.0"
 source = { virtual = "." }
 default-groups = []
 

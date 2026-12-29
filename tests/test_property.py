@@ -119,6 +119,11 @@ def _referansenett():
         yield
 
 
+def klargjor_fuzz() -> None:
+    """Det samme for fuzz/run.py, som ikke kjører fixturene til pytest."""
+    DSO_LIST[REFERANSE_DSO] = REFERANSE_OPPFORING
+
+
 def _make_coordinator(dso_id: str = REFERANSE_DSO) -> NettleieCoordinator:
     """Bygg en ekte NettleieCoordinator for bruk som oracle i Hypothesis-tester.
 

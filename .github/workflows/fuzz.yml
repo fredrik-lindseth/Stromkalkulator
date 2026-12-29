@@ -1,0 +1,68 @@
+name: Fuzz
+
+# Kjører egenskapstestene under Atheris (fuzz/run.py): ett minutt per mål når en
+# pull request rører koden de prøver, og lengre hver uke. Ikke en del av
+# releaseporten: en feil som dukker opp tilfeldig, skal rettes for seg og ikke
+# stoppe det som er på vei ut.
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "custom_components/stromkalkulator/avregning.py"
+      - "custom_components/stromkalkulator/coordinator.py"
+      - "custom_components/stromkalkulator/kostnad.py"
+      - "custom_components/stromkalkulator/inputadapter.py"
+      - "tests/test_avregning_property.py"
+      - "tests/test_inputadapter.py"
+      - "tests/test_property.py"
+      - "tests/conftest.py"
+      - "fuzz/**"
+      - ".github/workflows/fuzz.yml"
+  schedule:
+    - cron: "45 4 * * 6" # lørdag 04:45 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Fuzz (${{ matrix.maal }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      # En feil i ett mål skal ikke skjule en i et annet.
+      fail-fast: false
+      matrix:
+        maal:
+          - avregning_property
+          - inputadapter
+          - property
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sett opp uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Sett opp just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
+
+      # Loggen viser verdiene som feilet som Base64, så den er nok til å
+      # gjenskape feilen.
+      - name: Fuzz
+        env:
+          MAAL: ${{ matrix.maal }}
+          SEKUNDER: ${{ github.event_name == 'pull_request' && '60' || '900' }}
+        run: just fuzz "$MAAL" "$SEKUNDER"

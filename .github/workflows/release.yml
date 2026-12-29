@@ -46,7 +46,10 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
-    secrets: inherit
+    # Bare den ene hemmeligheten CI bruker, ikke `inherit`: da ville hele grafen
+    # også hatt tilgang til nøkkelen til appen som skriver sats-PR-er.
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   release:
     name: Publiser
@@ -75,8 +78,9 @@ jobs:
 
     steps:
       - name: Checkout kandidat-SHA
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.sha }}
           # ZIP-en bygges fra git-objektene, og eksisterende tagger må kunne
           # derefereres, så hele historikken og taggene må være her.
@@ -84,7 +88,7 @@ jobs:
           fetch-tags: true
 
       - name: Hent fakturabevis fra denne CI-kjøringen
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: domain-evidence-${{ github.sha }}
           path: dist/domain-evidence
@@ -117,7 +121,7 @@ jobs:
       # på en annen commit eller en annen fil.
       - name: Attester bygget
         if: steps.plan.outputs.utfall == 'klar'
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/stromkalkulator.zip
 

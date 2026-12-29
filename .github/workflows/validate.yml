@@ -4,6 +4,9 @@ name: Pakkekontroll (nattlig)
 # Denne kjører den om igjen om natten, fordi `hacs/action@main` og HACS' egne
 # regler kan bli strengere uten at noe i repoet er endret. Da vil vi vite det
 # før neste release, ikke i releasen.
+#
+# `hacs/action@main` er upinnet her med vilje, slik at endringer hos HACS fanges
+# om natten. ci.yml bruker en pinnet SHA. Jobben har bare lesetilgang.
 
 on:
   schedule:
@@ -18,7 +21,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: HACS validation
         uses: hacs/action@main

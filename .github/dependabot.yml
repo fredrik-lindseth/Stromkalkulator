@@ -1,0 +1,14 @@
+# Bare GitHub Actions, så SHA-pinnene i workflowene holdes ferske. Python-pakkene
+# er låst i uv.lock og bumpes for hånd sammen med testmiljøene.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # En uke gir tid til å oppdage en kapret utgivelse før den foreslås her.
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]

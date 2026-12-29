@@ -100,6 +100,12 @@ check:
     UV_PROJECT_ENVIRONMENT=.venv-kvalitet uv run --frozen --python 3.13 --group kvalitet mypy custom_components/stromkalkulator/ --ignore-missing-imports
     UV_PROJECT_ENVIRONMENT=.venv-kvalitet uv run --frozen --python 3.13 --group kvalitet vulture custom_components/stromkalkulator vulture_whitelist.py --min-confidence 80 --exclude "*test*"
 
+# Sikkerhetssjekk av workflowene og Dependabot-oppsettet. Feller funn på middels
+# og høy; unntakene står med begrunnelse i .github/zizmor.yml. Offline, så en ny
+# sårbarhetsmelding hos andre ikke stopper en release uten at noe er endret her.
+zizmor:
+    uvx zizmor==1.33.1 --offline --strict-collection --min-severity medium .github/
+
 # Full kontroll av kode og referansemåneder. Krever ikke Home Assistant.
 test: (test-unit "--require-domain-inventory") check
 

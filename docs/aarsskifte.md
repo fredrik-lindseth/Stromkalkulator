@@ -1,17 +1,17 @@
 # Årsskiftet for nasjonale satser
 
-Forbruksavgift, Enova-påslag, mva, strømstøtteterskel og Norgespris gjelder ett kalenderår om gangen og står i `const.py` med én linje per år. Denne siden er rutinen for å få neste års satser inn før nyttår. Nettselskapenes tariffer følger [vedlikehold av satser](satsvedlikehold.md#oppdatere-priser) og drift-vakten mot fri-nettleie, ikke denne rutinen.
+Forbruksavgift, Enova-påslag, mva, strømstøtteterskel og Norgespris står i `const.py` med én linje per år. Neste års linjer føres inn når satsene er vedtatt, og bør være ute i en versjon før nyttår. Satsene slås opp på datoen forbruket gjelder, så desember regnes ikke med januarsatser.
 
-Satsene slås opp på datoen forbruket gjelder. En versjon med neste års satser kan derfor slippes i desember uten at desemberforbruket regnes med dem.
+Nettselskapenes tariffer har [sin egen rutine](satsvedlikehold.md#oppdatere-priser).
 
 ## Gangen gjennom året
 
 | Når | Hva skjer | Hva gjøres |
 | --- | --- | --- |
-| Oktober | Statsbudsjettet legges fram. | Ingenting føres inn. Et forslag er ikke en vedtatt sats. |
+| Oktober | Statsbudsjettet legges fram. | Ingenting. Et forslag er ikke en vedtatt sats. |
 | Fra 1. november | Kalendervakten begynner å kontrollere neste år. | Følg med på kildene i tabellen under. |
-| Desember | Stortinget vedtar budsjettet og avgiftene. Forskriftsendringer kunngjøres på Lovdata. | Før inn hver sats når den er fastsatt i kilden, og slipp en versjon før nyttår hvis det går. |
-| 1. januar | Det nye året begynner. | Mangler noe, ser brukerne det, se [hva brukeren ser](#hva-brukeren-ser). Før inn og slipp så snart satsen er fastsatt. |
+| Desember | Stortinget vedtar budsjettet og avgiftene. Forskriftsendringer kunngjøres på Lovdata. | Før inn hver sats når den er fastsatt, og slipp en versjon før nyttår hvis det går. |
+| 1. januar | Det nye året begynner. | Mangler noe, [får brukerne et varsel](#hva-brukeren-ser). Før inn og slipp så snart satsen er fastsatt. |
 | Februar | Januarfakturaen kommer. | Kontroller den mot de nye satsene med [prosedyren for en ny fakturamåned](fakturaer/neste-maaned-prosedyre.md). |
 
 ## Kilde per sats
@@ -24,7 +24,7 @@ Satsene slås opp på datoen forbruket gjelder. En versjon med neste års satser
 | Strømstøtteterskel | `_STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR` | `stromstotte_terskel_kjent` | [Forskrift om strømstønad § 5](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791) |
 | Norgespris | `_NORGESPRIS_EKS_MVA_PER_AAR` | `get_norgespris_eks_mva_ved` | [Forskrift om Norgespris § 10](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1790) |
 
-Forbruksavgift, Enova-påslag og mva står i samme tabell, så et år er ført først når alle tre er kjent. Begge forskriftene gjelder til 31. desember 2029 (§ 2 i hver). Kalendervakten kontrollerer ikke strømstøtteterskel og Norgespris for senere år, og sier fra fra 1. november 2028 om at sluttåret nærmer seg.
+Forbruksavgift, Enova-påslag og mva står i samme tabell, så et år er ført først når alle tre er kjent. Strømstøtten og Norgespris gjelder til 31. desember 2029 (§ 2 i hver forskrift). Fra 1. november 2028 minner kalendervakten om det.
 
 ## Nasjonale avgifter fra 1. januar 2027
 
@@ -32,14 +32,14 @@ Stortinget vedtok 14. desember 2026 en alminnelig elavgift på **7,32 øre/kWh**
 
 Energidepartementet fastsatte 15. desember 2026 satsene for de to støtteordningene. [Endringsforskriften om strømstønad](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2909) setter terskelen i § 5 til **79 øre/kWh** eks. mva. for forbruk i 2027. Stønadsgraden er fortsatt 90 prosent og taket 5000 kWh per måned. [Endringsforskriften om Norgespris](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2868) setter referanseprisen i § 10 til **45 øre/kWh** eks. mva. for 2027. Forbrukstakene i § 13 er uendret, og bestilling til og med 20. januar gjelder fra 1. januar (§ 5).
 
-Satsene følger forbruksdatoen. For strøm brukt i desember 2026 gjelder fortsatt 7,13 øre/kWh i alminnelig elavgift, 77 øre i terskel og 40 øre i Norgespris, også når målerstanden kommer i januar.
+For strøm brukt i desember 2026 gjelder fortsatt 7,13 øre/kWh i alminnelig elavgift, 77 øre i terskel og 40 øre i Norgespris, også når målerstanden kommer i januar.
 
 ## Slik føres et nytt år inn
 
-1. Les satsen i kilden. Den føres inn når den er fastsatt der, ikke når den er foreslått.
+1. Les satsen i kilden og se at den er fastsatt, ikke bare foreslått.
 2. Legg til én linje for året i hver tabell, med kilde-URL og virkningsdato i kommentaren ved siden av.
-3. Hev `SATSER_GJELDER_AAR` når satsene i `const.py` og nettselskapenes tariffer i `dso.py` er kontrollert for året. Konstanten brukes bare til udaterte katalogoppslag. Reparasjonsvarselet følger de daterte satsene.
-4. Fjern året fra `VENTER_PAA_VEDTAK` i `scripts/sjekk_aarssatser.py` hvis det står der. Kalendervakten lister oppføringer som ikke trengs lenger.
+3. Hev `SATSER_GJELDER_AAR` når satsene i `const.py` og nettselskapenes tariffer i `dso.py` er kontrollert for året. Konstanten brukes bare til oppslag uten dato og påvirker ikke reparasjonsvarselet.
+4. Fjern året fra `VENTER_PAA_VEDTAK` i `scripts/sjekk_aarssatser.py` hvis det står der.
 5. Kjør kontrollene under og skriv et punkt i endringsloggen etter [utgivelsesrutinene](release-notes.md).
 
 ### Kontroller før commit
@@ -51,11 +51,11 @@ just oppdater-testpakke-aar
 just test
 ```
 
-Kalendervakten skal vise året som ført. `just test` kjører hele suiten med fakturareplayet, som er kravet når `const.py` endres. Tester som bruker det nye året som eksempel på et år uten sats, feiler når året føres inn, og skal flyttes til et senere år. Endres også `dso.py`, kjør i tillegg drift-vakten mot fri-nettleie, se [domeneregler](domain-rules.md#endre-satser).
+Kalendervakten skal vise året som ført. Tester som bruker det nye året som eksempel på et år uten sats, feiler nå og flyttes til et senere år. Er også `dso.py` endret, kjører du [drift-vakten](satsvedlikehold.md#drift-vakten-mot-fri-nettleie) i tillegg.
 
 ### Når satsen ikke er vedtatt ennå
 
-Har kilden ikke satsen ennå, kan året stå i `VENTER_PAA_VEDTAK` med hvor vedtaket skal leses og en utløpsdato:
+Har du lest kilden og satsen ikke står der, kan året føres i `VENTER_PAA_VEDTAK` med en lenke og en utløpsdato. `sats` er navnet satsen har i `SATSER` i scriptet.
 
 ```python
 VENTER_PAA_VEDTAK: tuple[Venter, ...] = (
@@ -68,33 +68,29 @@ VENTER_PAA_VEDTAK: tuple[Venter, ...] = (
 )
 ```
 
-Oppføringen er et vitnemål om at kilden er lest og satsen ikke står der. Den demper kalendervakten i november og desember. Fra 1. januar i året demper den ingenting, for da regner brukerne uten satsen, og etter `gyldig_til` heller ikke før. `sats` er navnet satsen har i `SATSER` i scriptet.
+Oppføringen demper kalendervakten i november og desember, men ikke etter `gyldig_til` og aldri fra 1. januar i året, for da regner brukerne uten satsen.
 
 ## Kalendervakten
 
-`scripts/sjekk_aarssatser.py` spør oppslagene i `const.py` om året finnes. Det kontrollerer alltid året som går, og fra 1. november også neste år. Hver sats får én av tre tilstander:
+`scripts/sjekk_aarssatser.py` kontrollerer året som går, og fra 1. november også neste år. Hver sats får én av tre tilstander, og ved feil er exit-koden 1:
 
 - **ført**: året står i tabellen.
-- **venter**: året mangler, men har en gyldig oppføring i `VENTER_PAA_VEDTAK`.
-- **mangler**: året mangler uten oppføring, eller oppføringen har løpt ut.
-
-«Mangler» er en feil. «Venter» er en feil fra 1. januar i året. Exit-koden er 1 ved feil og 0 ellers. Rapporten viser kilden for hver sats som mangler eller venter.
+- **venter**: året mangler, men har en gyldig oppføring i `VENTER_PAA_VEDTAK`. Feil fra 1. januar i året.
+- **mangler**: året mangler uten gyldig oppføring. Alltid feil.
 
 ```bash
 python3 scripts/sjekk_aarssatser.py --dato 2026-12-05
 ```
 
-Rapporten lister også unntak i `KJENTE_AVVIK` i drift-vakten mot fri-nettleie som løper ut innen 30 dager, se [kjente avvik har utløpsdato](satsvedlikehold.md#kjente-avvik-har-utløpsdato). Det og merknaden om sluttåret endrer ikke exit-koden.
+Rapporten minner også om unntak i [`KJENTE_AVVIK`](satsvedlikehold.md#kjente-avvik-har-utløpsdato) som løper ut innen 30 dager, uten at det endrer exit-koden.
 
-Workflowen `.github/workflows/aarssatser-sjekk.yml` kjører vakten hver mandag. Ved feil åpner eller oppdaterer den én sak med etiketten `aarssatser`, med det som mangler og lenker til kildene, og jobben feiler. Første kjøring der alt er ført, lukker saken. En manuell kjøring med egen dato rører ikke saken.
+Workflowen `.github/workflows/aarssatser-sjekk.yml` kjører vakten hver mandag. Ved feil åpner eller oppdaterer den en sak med etiketten `aarssatser`, som lukkes når alt er ført. En manuell kjøring med egen dato rører ikke saken.
 
 ## Hva brukeren ser
 
-Med neste års satser installert før nyttår endres ingenting. Desember regnes med årets satser.
+Er satsene på plass før nyttår, merker brukeren ingenting. Strømkalkulator sjekker årets satser ved oppstart og daglig klokken 00.05, og **Reparasjoner** i Home Assistant viser hvilke som mangler og hva det betyr.
 
-Ved oppstart og daglig klokken 00.05 sjekker Strømkalkulator årets satser. Hvis noe mangler, viser **Reparasjoner** i Home Assistant hvilke satser som mangler og hva det betyr for beregningene.
-
-- Mangler avgiftssatsene eller terskelen for strømstøtte, brukes siste kjente verdi for det som mangler. Det tilhørende attributtet `avgifter_sats_kjent` eller `stromstotte_sats_kjent` er `false`.
+- Mangler avgiftssatsene eller terskelen for strømstøtte, brukes siste kjente verdi, og `avgifter_sats_kjent` eller `stromstotte_sats_kjent` er `false`.
 - Mangler satsen for Norgespris, vises berørte beløp som ukjente og `norgespris_sats_kjent` er `false`. Varselet nevner bare Norgespris hvis et påslått anlegg har registrert en avtale for året.
 
-Når du installerer en oppdatering med nye satser, endres varselet til å vise det som fortsatt mangler. Det forsvinner automatisk når alle relevante satser er på plass. Se [strømstøtte](sensorer.md#strømstøtte) og [Norgespris](sensorer.md#norgespris) i sensoroversikten.
+Varselet forsvinner når en oppdatering med de manglende satsene er installert.

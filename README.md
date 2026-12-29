@@ -18,7 +18,7 @@
 
 **Hva koster én kWh akkurat nå, med nettleie og avgifter?**
 
-Spotprisen får du fra for eksempel Nord Pool. Strømkalkulator bruker tariffen til nettselskapet ditt og viser hva én kWh koster akkurat nå med nettleie, avgifter og eventuell strømstøtte eller Norgespris. Fastleddet vises separat. Personlige strømavtaler, påslag og abonnement kommer i tillegg. [Dette inngår i beregningene.](docs/contributing.md#hvilke-bidrag-passer-her)
+Strømkalkulator legger nettleien fra nettselskapet ditt, avgifter og eventuell strømstøtte eller Norgespris til spotprisen, som du henter fra for eksempel Nord Pool. Fastleddet vises for seg. Påslag og abonnement hos strømleverandøren er ikke med. [Dette inngår i beregningene.](docs/contributing.md#hvilke-bidrag-passer-her)
 
 Etter oppsett finner du **Strøm** i sidemenyen i Home Assistant. Se hva nettleien ligger an til å bli, hvilke timer som bestemmer fastleddet, og om nettleiefakturaen stemmer.
 
@@ -41,28 +41,26 @@ Ved manuell installasjon kopierer du `custom_components/stromkalkulator` til `/c
 
 ## Sett opp
 
-1. Gå til **Settings > Devices & Services > Add Integration > Strømkalkulator**. Velg nettselskap og boligtype. Har du strømstøtte, velger du **Av** under **Norgespris**. Har du Norgespris, velger du når avtalen startet. [Se valgene for Norgespris.](docs/beregninger.md#norgespris-fra-2027)
+1. Gå til **Settings > Devices & Services > Add Integration > Strømkalkulator**. Velg nettselskap og boligtype. Har du Norgespris, velger du når avtalen startet. Ellers lar du **Norgespris** stå på **Av**. [Se valgene for Norgespris.](docs/beregninger.md#norgespris-fra-2027)
 2. Velg en **effektmåler** (W) fra strømmåleren og en **spotpris-sensor** (NOK/kWh), for eksempel **Current price** fra [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Legg gjerne til en **energimåler** (kWh) for bedre fakturakontroll. [Slik velger du sensorer.](docs/input-sensorer.md)
-3. Åpne **Strøm** i sidemenyen. Har du flere anlegg, velger du anlegg øverst på siden.
+3. Åpne **Strøm** i sidemenyen. Flere anlegg bytter du mellom øverst på siden.
 
 [Se alle innstillingene.](docs/innstillinger.md) [Se hva integrasjonen har tilgang til, og hvordan du sjekker det selv.](SECURITY.md)
 
-Med **Tibber Pulse** velger du **Forbruk siste måler** (**Last meter consumption**) som energimåler. **Akkumulert forbruk** starter på nytt ved midnatt. Mangler målerstanden, kan du la feltet stå tomt og få et anslag fra effektmåleren. [Slik bytter du sensor hvis du får et varsel om målerhopp.](docs/input-sensorer.md#tibber-pulse)
+Med **Tibber Pulse** velger du **Forbruk siste måler** (**Last meter consumption**) som energimåler, ikke **Akkumulert forbruk**, som starter på nytt ved midnatt. [Mer om Tibber Pulse og varsel om målerhopp.](docs/input-sensorer.md#tibber-pulse)
 
 Med den innebygde Nord Pool-integrasjonen skal **Spotpris-sensor leverer priser inkl. mva** stå av. [Sjekk mva. for andre priskilder.](docs/input-sensorer.md#spotpris-og-mva)
 
 ## Bruk
 
-Trykk på **Vis prisledd** under **Pris nå med nettleie** for å se hvor mye du betaler for strøm, energiledd, forbruksavgift og Enova-avgift per kWh.
+**Vis prisledd** under **Pris nå med nettleie** deler prisen per kWh i strøm, energiledd, forbruksavgift og Enova-avgift. **Vis poster** under **I dag** og **Hittil i måneden** gjør det samme med kronene. Der er strømstøtten trukket fra strømprisen, mens fakturaen trekker den fra nettleien.
 
-Velg **Vis poster** under **I dag** eller **Hittil i måneden** for å se strøm, energiledd med avgifter og fastledd. Eventuell strømstøtte er trukket fra strømprisen i denne oversikten. På fakturaen får du fradraget på nettleien.
-
-Velg et spørsmål for å se den tilhørende fanen.
+Hver fane i panelet svarer på et spørsmål:
 
 <details>
 <summary>Nettleie · Hva koster neste kapasitetstrinn?</summary>
 
-Se hvilke timer som bestemmer fastleddet, og hvor mye mer neste trinn vil koste. Avstanden til neste trinn gjelder beregningen for måneden. Den sier ikke hvor mye du kan slå på akkurat nå.
+Se hvilke timer som bestemmer fastleddet, og hvor mye mer neste trinn vil koste. Avstanden til neste trinn gjelder månedens beregning, ikke hvor mye du kan slå på akkurat nå.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/nettleie-dark.png">
@@ -74,7 +72,7 @@ Se hvilke timer som bestemmer fastleddet, og hvor mye mer neste trinn vil koste.
 <details>
 <summary>Fakturakontroll · Stemmer nettleiefakturaen?</summary>
 
-Etter første månedsskifte kan du [sjekke fakturaen post for post](docs/fakturaer/verifiser-din-faktura.md). Start med å sammenligne antall kWh. Beløpene er foreløpige til måleren har dekket hele måneden.
+Etter første månedsskifte kan du [sjekke fakturaen post for post](docs/fakturaer/verifiser-din-faktura.md). Start med antall kWh. Beløpene er foreløpige til måleren har dekket hele måneden.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/faktura-dark.png">
@@ -98,7 +96,7 @@ På oversikten ser du beregnet strømstøtte eller hvor mye du har spart eller b
 <details>
 <summary>Datakvalitet · Dekker målingene og prisene hele måneden?</summary>
 
-Se hvilke sensorer som gir forbruk og spotpris. En delvis målt time teller som en time med data. Etter hver avsluttet time ser du hvor mye forbruk som mangler hele eller deler av spotprisen. Gjelder det høyst 0,5 % av månedens forbruk og høyst 5 kWh, vises det bare under Datakvalitet og ved berørte beløp. Mangler spotprisen nå, får du fortsatt et varsel.
+Se hvilke sensorer som gir forbruk og spotpris, hvor mange timer som har data, og hvor mye forbruk som mangler pris. [Slik håndteres hull i dataene.](docs/input-sensorer.md#når-en-input-dør)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/strom/datakvalitet-dark.png">
@@ -110,14 +108,14 @@ Se hvilke sensorer som gir forbruk og spotpris. En delvis målt time teller som 
 <details>
 <summary>Når er beløpene foreløpige eller ukjente?</summary>
 
-- Starter du midt i måneden eller mangler det data, kan månedsanslaget være skjult.
-- Ved manglende spotpris viser panelet et foreløpig delbeløp for Norgespris eller «Ukjent» hvis grunnlaget mangler helt.
-- Bytter du til Norgespris midt i en måned, skjules kompensasjonen for den måneden. [Etterregistrerer du avtalen](docs/beregninger.md), regnes kostnadene om for denne og forrige måned når timegrunnlaget finnes.
-- Mangler timearkivet etter gjenoppretting, vises berørte beløp som «Ukjent». Se **Innstillinger > Reparasjoner** og [veiledningen for gjenoppretting](docs/development.md#sikkerhetskopi-og-gjenoppretting-av-ett-anlegg).
+- Månedsanslaget kan være skjult når du starter midt i måneden eller mangler data.
+- Uten spotpris viser panelet et foreløpig delbeløp for Norgespris, eller «Ukjent» hvis grunnlaget mangler helt.
+- Bytter du til Norgespris midt i en måned, skjules kompensasjonen for den måneden. [Etterregistrerer du avtalen](docs/beregninger.md#norgespris-fra-2027), regnes denne og forrige måned om når timegrunnlaget finnes.
+- Mangler timearkivet etter gjenoppretting, blir berørte beløp «Ukjent». Se **Innstillinger > Reparasjoner** og [veiledningen for gjenoppretting](docs/development.md#sikkerhetskopi-og-gjenoppretting-av-ett-anlegg).
 
 </details>
 
-Strømkalkulator er laget for husholdninger med egen strømmåler. Panelet viser også tall fra deaktiverte sensorer. Derfor kreves lesetilgang til alle entiteter i Home Assistant. Ved begrenset tilgang ser du en melding om tilgangskravet og ingen anleggsdata. Panelet bruker norsk bokmål, norske kroner og norsk tid.
+Strømkalkulator er laget for husholdninger med egen strømmåler. Panelet er på norsk og krever lesetilgang til alle entiteter i Home Assistant, fordi det også viser tall fra deaktiverte sensorer.
 
 ## Vil du bruke ditt eget dashbord?
 

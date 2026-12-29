@@ -3,6 +3,10 @@ name: Hassfest (nattlig)
 # Samme begrunnelse som validate.yml: hassfest kjøres i ci.yml for hver PR og
 # hver releasekandidat, og om natten her, fordi Home Assistant kan skjerpe
 # kravene til manifest.json uten at vi har rørt filen.
+#
+# `hassfest@master` er upinnet her med vilje, slik at endringer hos Home
+# Assistant fanges om natten. ci.yml bruker en pinnet SHA. Jobben har bare
+# lesetilgang.
 
 on:
   schedule:
@@ -17,7 +21,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Hassfest validation
         uses: home-assistant/actions/hassfest@master

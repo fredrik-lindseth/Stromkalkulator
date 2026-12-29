@@ -4,9 +4,9 @@ name: Hassfest (nattlig)
 # hver releasekandidat, og om natten her, fordi Home Assistant kan skjerpe
 # kravene til manifest.json uten at vi har rørt filen.
 #
-# `hassfest@master` er upinnet her med vilje, slik at endringer hos Home
-# Assistant fanges om natten. ci.yml bruker en pinnet SHA. Jobben har bare
-# lesetilgang.
+# Pinnen låser bare selve actionen. Reglene ligger i containerbildet
+# `ghcr.io/home-assistant/hassfest`, som actionen henter uten versjon, så nye
+# regler fanges også med en pinnet SHA. Jobben har bare lesetilgang.
 
 on:
   schedule:
@@ -26,4 +26,4 @@ jobs:
           persist-credentials: false
 
       - name: Hassfest validation
-        uses: home-assistant/actions/hassfest@master
+        uses: home-assistant/actions/hassfest@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0

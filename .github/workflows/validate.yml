@@ -1,12 +1,13 @@
 name: Pakkekontroll (nattlig)
 
 # Den samme valideringen kjøres i ci.yml for hver PR og hver releasekandidat.
-# Denne kjører den om igjen om natten, fordi `hacs/action@main` og HACS' egne
-# regler kan bli strengere uten at noe i repoet er endret. Da vil vi vite det
-# før neste release, ikke i releasen.
+# Denne kjører den om igjen om natten, fordi HACS kan
+# skjerpe reglene uten at noe i repoet er endret. Da vil vi vite det før neste
+# release, ikke i releasen.
 #
-# `hacs/action@main` er upinnet her med vilje, slik at endringer hos HACS fanges
-# om natten. ci.yml bruker en pinnet SHA. Jobben har bare lesetilgang.
+# Pinnen låser bare selve actionen. Reglene ligger i containerbildet
+# `ghcr.io/hacs/action:main`, som actionen henter på nytt hver gang, så nye
+# regler fanges også med en pinnet SHA. Jobben har bare lesetilgang.
 
 on:
   schedule:
@@ -26,6 +27,6 @@ jobs:
           persist-credentials: false
 
       - name: HACS validation
-        uses: hacs/action@main
+        uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
         with:
           category: integration

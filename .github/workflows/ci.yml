@@ -46,6 +46,9 @@ jobs:
       contents: read
 
   release-gate:
+    # Navnet står i regelsettet for main på GitHub: uten en grønn sjekk med
+    # akkurat dette navnet kan ingen PR merges. Endres det, må regelsettet
+    # endres samtidig.
     name: Releaseport
     if: always()
     needs: [unit-plan, unit-del, test-unit, check, test-ha, test-e2e, hacs, hassfest]
@@ -355,8 +358,8 @@ jobs:
   # Pinnen låser bare selve actionen. Begge starter et containerbilde med
   # flyttbar tagg (`ghcr.io/hacs/action:main` og hassfest uten tagg), så reglene
   # kan fortsatt endre seg uten at noe her er endret. Jobbene har derfor bare
-  # lesetilgang og leverer ingen filer til releasen. De nattlige kjøringene
-  # følger main og master, se validate.yml og hassfest.yml.
+  # lesetilgang og leverer ingen filer til releasen. De nattlige kjøringene i
+  # validate.yml og hassfest.yml fanger regelendringer før en release.
   #
   # Er validatorene trege eller ustabile, blokkerer de releasen framfor å
   # slippe noe gjennom, og det er riktig vei å feile. Timeouten er der for at en

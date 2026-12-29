@@ -1,12 +1,6 @@
 # Unntak fra `just zizmor`. Hvert unntak skal ha en grunn. Linjenumre følger
 # filen. Flyttes linjen, må unntaket oppdateres, ellers kan sjekken feile.
 rules:
-  unpinned-uses:
-    ignore:
-      # De nattlige kjøringene skal følge HACS og Home Assistant, så skjerpede
-      # regler oppdages før neste release. ci.yml bruker pinnede SHA-er.
-      - validate.yml:29
-      - hassfest.yml:29
   unpinned-tools:
     ignore:
       # just-version kommer fra JUST_VERSION øverst i ci.yml, som er en eksakt

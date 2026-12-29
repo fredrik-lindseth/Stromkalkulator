@@ -31,7 +31,9 @@ jobs:
         run: node --test tests_e2e/panel.test.cjs
       - name: Chromium for the local HA panel
         run: |
-          npm install --prefix "$RUNNER_TEMP/panel" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          mkdir -p "$RUNNER_TEMP/panel"
+          cp tests_e2e/playwright/package.json tests_e2e/playwright/package-lock.json "$RUNNER_TEMP/panel/"
+          (cd "$RUNNER_TEMP/panel" && npm ci --no-audit --no-fund --ignore-scripts)
           "$RUNNER_TEMP/panel/node_modules/.bin/playwright" install --with-deps chromium
       - name: Full HA server and June fixture
         env:

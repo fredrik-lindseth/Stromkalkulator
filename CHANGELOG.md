@@ -38,7 +38,7 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - På telefoner med hakk eller hjemindikator får **Strøm**-siden riktig luft øverst og nederst. I Home Assistant 2026.8 og nyere ble luften lagt til to ganger, og i de eldste støttede versjonene kunne toppen havne under hakket.
 - Oppsettet og **Reparasjoner** viser energileddet med avgiftene for inneværende år. Før var de låst til satsene for 2026. Beregningene brukte riktige satser hele tiden.
 - Viser effektmåleren en umulig høy verdi, logges det én gang og ikke hvert minutt.
-- Får ikke **Strøm**-siden hentet data, eller feiler flyttingen av lagrede data, står feilen på språket ditt.
+- Får ikke **Strøm**-siden hentet data, står feilen på språket ditt. Det gjør også feilen når lagrede data ikke lar seg flytte, men i eldre versjoner som Home Assistant 2025.1 er den fortsatt på engelsk.
 - På mobil viser **Vis poster** igjen pilen som sier at du kan åpne den.
 - Etter en oppgradering henter nettleseren den nye utgaven av **Strøm**-siden. Før kunne den vise den gamle en stund.
 

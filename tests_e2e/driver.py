@@ -287,6 +287,42 @@ class Driver:
                 }
         return {"har_norgespris": aktiv}
 
+    async def test_sensorforslag(self) -> None:
+        """Skjemaene slik nettleseren får dem: ingen forvalgt nettselskap, og målerne fra Energy."""
+        effekt, energi = self.data["inputs"]["power"], self.data["inputs"]["energy"]
+        await self.ws(
+            "energy/save_prefs",
+            energy_sources=[{"type": "grid", "stat_energy_from": energi, "stat_rate": effekt}],
+        )
+
+        def forslag(flow: dict) -> dict[str, str]:
+            felter = {felt["name"]: felt.get("description") or {} for felt in flow["data_schema"]}
+            return {navn: verdi for navn, felt in felter.items() if (verdi := felt.get("suggested_value"))}
+
+        flow = await self.api("/api/config/config_entries/flow", {"handler": "stromkalkulator"})
+        sti = f"/api/config/config_entries/flow/{flow['flow_id']}"
+        # Uten den tomme strengen velger frontenden det første alternativet i listen.
+        tso = next(felt for felt in flow["data_schema"] if felt["name"] == "tso")
+        assert tso["description"] == {"suggested_value": ""}, "Et nettselskap er valgt på forhånd"
+        steg1 = {"boligtype": "bolig", **self._norgespris_for_oppsett(flow, aktiv=False)}
+        try:
+            await self.api(sti, steg1)
+        except RuntimeError as feil:
+            assert "HTTP 400" in str(feil), feil
+        else:
+            raise AssertionError("Oppsettet gikk videre uten nettselskap")
+
+        flow = await self.api(sti, {"tso": "bkk", **steg1})
+        assert flow["step_id"] == "sensors", "Sensorsteg mangler"
+        assert forslag(flow) == {"power_sensor": effekt, "energy_sensor": energi}, forslag(flow)
+
+        # Energimåleren er fjernet, og effektsensoren står feil som spotpris.
+        valgt = {"power_sensor": effekt, "spot_price_sensor": effekt}
+        flow = await self.api(sti, valgt)
+        assert flow["errors"] == {"spot_price_sensor": "enhet_feil_dimensjon"}, flow["errors"]
+        assert forslag(flow) == valgt, "Et fjernet forslag kom tilbake etter en feil"
+        await self.api(sti, method="DELETE")
+
     async def test_onboarding(self) -> None:
         flow = await self.api("/api/config/config_entries/flow", {"handler": "stromkalkulator"})
         assert flow["type"] == "form" and flow["step_id"] == "user", "DSO-steg mangler"
@@ -1080,6 +1116,7 @@ class Driver:
 
 SCENARIOS = (
     "bootstrap",
+    "test_sensorforslag",
     "test_onboarding",
     "test_energy_increase",
     "checkpoint_restart",

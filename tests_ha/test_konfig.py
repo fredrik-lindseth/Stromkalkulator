@@ -18,9 +18,11 @@ import pytest
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import InvalidData
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.selector import SelectSelector
 from homeassistant.util import dt as dt_util
 
 from custom_components.stromkalkulator import NORGESPRIS_ISSUE_PREFIX
@@ -37,6 +39,7 @@ from custom_components.stromkalkulator.const import (
     CONF_HAR_NORGESPRIS,
     CONF_KAPASITET_VARSEL_TERSKEL,
     CONF_POWER_SENSOR,
+    CONF_SIKRINGSTRINN,
     CONF_SPOT_PRICE_SENSOR,
     CONF_SPOTPRIS_INKL_MVA,
     CONF_TARIFFMODUS,
@@ -484,22 +487,28 @@ def _frontend_forhaandsutfylling(data_schema) -> dict:
 
     Frontenden viser `suggested_value` der den finnes, ellers feltets `default`,
     og sender verdien tilbake ved lagring selv om brukeren ikke rørte feltet. Et
-    felt uten begge deler står tomt og utelates fra `user_input`. Å regne det ut
+    felt uten begge deler står tomt og utelates fra `user_input`, bortsett fra
+    påkrevde nedtrekk: der velger frontenden det første alternativet. En tom
+    streng som forslag gir et tomt felt også der. Å regne det ut
     fra det ekte skjemaet, framfor å skrive opp en ordbok for hånd, er hele
     poenget: en test som fyller inn feltene selv kan aldri se hva skjemaet
     foreslo.
     """
     utfylt: dict = {}
-    for nokkel in data_schema.schema:
+    for nokkel, felt in data_schema.schema.items():
         foreslatt = (getattr(nokkel, "description", None) or {}).get("suggested_value")
         if foreslatt is not None:
-            utfylt[str(nokkel)] = foreslatt
+            if foreslatt != "":
+                utfylt[str(nokkel)] = foreslatt
             continue
         standard = getattr(nokkel, "default", None)
         if standard is not None and standard is not vol.UNDEFINED:
             verdi = standard()
             if verdi is not vol.UNDEFINED:
                 utfylt[str(nokkel)] = verdi
+        elif isinstance(nokkel, vol.Required) and isinstance(felt, SelectSelector):
+            foerste = felt.config["options"][0]
+            utfylt[str(nokkel)] = foerste if isinstance(foerste, str) else foerste["value"]
     return utfylt
 
 
@@ -891,3 +900,113 @@ async def test_nytt_anlegg_med_manuell_norgespris_ferdigstiller_forst_etter_dato
     assert CONF_NORGESPRIS_FRA not in entry.data
     assert not har_norgespris_ved(entry.data, datetime(2027, 9, 12, 11, 59, tzinfo=UTC))
     assert har_norgespris_ved(entry.data, datetime(2027, 9, 12, 12, tzinfo=UTC))
+
+
+async def _aapne_innstillinger(hass: HomeAssistant, entry, inngang: str) -> tuple:
+    if inngang == "reconfigure":
+        return hass.config_entries.flow, await entry.start_reconfigure_flow(hass)
+    return hass.config_entries.options, await hass.config_entries.options.async_init(entry.entry_id)
+
+
+@pytest.mark.parametrize("inngang", ["options", "reconfigure"])
+async def test_datosteget_avviser_feil_periode_og_taaler_ny_innlasting(hass, freezer, inngang):
+    """Et avvist tidspunkt blir stående, og ingenting lagres før det er gyldig."""
+    freezer.move_to("2027-09-12T10:00:00+00:00")
+    _sett_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, version=5, data=_basisdata(har_norgespris=True))
+    await _last(hass, entry)
+    data_foer = dict(entry.data)
+    manager, flow = await _aapne_innstillinger(hass, entry, inngang)
+    valg = _frontend_forhaandsutfylling(flow["data_schema"])
+    valg[CONF_NORGESPRIS_STARTVALG] = "velg_tid"
+    svar = await manager.async_configure(flow["flow_id"], user_input=valg)
+    assert svar["step_id"] == "norgespris_start"
+
+    # Avtaleperioden for 2026 er over, og et klokkeslett midt i sommertidsspranget finnes ikke.
+    for tidspunkt, vist in (
+        ("2026-12-01T10:00:00", "2026-12-01T10:00:00"),
+        ("2028-01-01T00:00:00", "2028-01-01T00:00:00"),
+        ("2027-03-28T02:30:00", None),
+    ):
+        svar = await manager.async_configure(flow["flow_id"], user_input={CONF_NORGESPRIS_FRA: tidspunkt})
+        assert svar["step_id"] == "norgespris_start"
+        assert svar["errors"] == {CONF_NORGESPRIS_FRA: "norgespris_fra_ugyldig"}
+        assert _frontend_forhaandsutfylling(svar["data_schema"]).get(CONF_NORGESPRIS_FRA) == vist
+    assert dict(entry.data) == data_foer
+
+    # Nettleseren henter steget på nytt uten data når dialogen åpnes igjen.
+    svar = await manager.async_configure(flow["flow_id"])
+    assert (svar["step_id"], svar["errors"]) == ("norgespris_start", {})
+
+    svar = await manager.async_configure(
+        flow["flow_id"], user_input={CONF_NORGESPRIS_FRA: "2027-09-01T08:00:00"}
+    )
+    assert svar["type"] == ("abort" if inngang == "reconfigure" else "create_entry")
+    await hass.async_block_till_done()
+    assert entry.data[CONF_NORGESPRIS_AVTALER] == {
+        "2026": "2025-10-01T00:00:00+02:00",
+        "2027": "2027-09-01T08:00:00+02:00",
+    }
+
+
+@pytest.mark.parametrize("inngang", ["options", "reconfigure"])
+@pytest.mark.parametrize("felt", [CONF_POWER_SENSOR, CONF_SPOT_PRICE_SENSOR])
+async def test_paakrevd_sensor_kan_ikke_toemmes(hass, inngang, felt):
+    """Skjemaet avviser et tomt eller utelatt felt før integrasjonen får det."""
+    _sett_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, version=5, data=_basisdata())
+    await _last(hass, entry)
+    data_foer = dict(entry.data)
+    manager, flow = await _aapne_innstillinger(hass, entry, inngang)
+    valg = _frontend_forhaandsutfylling(flow["data_schema"])
+    for tomt in ("", None):
+        with pytest.raises((InvalidData, vol.Invalid)):
+            await manager.async_configure(flow["flow_id"], user_input={**valg, felt: tomt})
+    assert dict(entry.data) == data_foer
+
+
+@pytest.mark.parametrize("felt", [CONF_POWER_SENSOR, CONF_SPOT_PRICE_SENSOR])
+async def test_oppsett_uten_paakrevd_sensor_avvises(hass, felt):
+    _sett_states(hass)
+    manager = hass.config_entries.flow
+    flow = await manager.async_init(DOMAIN, context={"source": "user"})
+    flow = await manager.async_configure(
+        flow["flow_id"], user_input={CONF_DSO: "bkk", CONF_BOLIGTYPE: "bolig"}
+    )
+    valg = {CONF_POWER_SENSOR: POWER_SENSOR, CONF_SPOT_PRICE_SENSOR: SPOT_SENSOR}
+    del valg[felt]
+    for ugyldig in (valg, {**valg, felt: ""}, {**valg, felt: None}):
+        with pytest.raises((InvalidData, vol.Invalid)):
+            await manager.async_configure(flow["flow_id"], user_input=ugyldig)
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+
+async def test_innstillinger_med_ukjent_nettselskap_kan_rettes(hass):
+    """Et nettselskap som ikke finnes i katalogen, skal kunne byttes i skjemaet."""
+    _sett_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, version=6, data=_basisdata(**{CONF_DSO: "finnes_ikke"}))
+    entry.add_to_hass(hass)
+    manager, flow = await _aapne_innstillinger(hass, entry, "reconfigure")
+    assert CONF_SIKRINGSTRINN not in flow["data_schema"].schema
+    valg = {**_frontend_forhaandsutfylling(flow["data_schema"]), CONF_DSO: "bkk"}
+    svar = await manager.async_configure(flow["flow_id"], user_input=valg)
+    assert svar["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.data[CONF_DSO] == "bkk"
+    assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.parametrize("inngang", ["options", "reconfigure"])
+async def test_sikringsraden_velges_aldri_for_brukeren(hass, inngang):
+    """Uten lagret rad står feltet tomt, så en lagring ikke gjetter fastleddet."""
+    _sett_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, version=6, data=_basisdata(**{CONF_DSO: "alut"}))
+    await _last(hass, entry)
+    manager, flow = await _aapne_innstillinger(hass, entry, inngang)
+    valg = _frontend_forhaandsutfylling(flow["data_schema"])
+    assert CONF_SIKRINGSTRINN not in valg
+    with pytest.raises((InvalidData, vol.Invalid)):
+        await manager.async_configure(flow["flow_id"], user_input=valg)
+    await manager.async_configure(flow["flow_id"], user_input={**valg, CONF_SIKRINGSTRINN: "over_3x125a"})
+    await hass.async_block_till_done()
+    assert entry.data[CONF_SIKRINGSTRINN] == "over_3x125a"

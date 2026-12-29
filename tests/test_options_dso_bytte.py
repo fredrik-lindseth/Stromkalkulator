@@ -325,9 +325,9 @@ class TestSpotSensorEnhetValidering:
         cf_mod = _reload_config_flow()
         hass = MagicMock()
         hass.states.get = MagicMock(return_value=state)
-        return cf_mod._valider_sensorfelt(
-            hass, {CONF_SPOT_PRICE_SENSOR: "sensor.spot_price"}, paakrevd=set()
-        ).get(CONF_SPOT_PRICE_SENSOR)
+        return cf_mod._valider_sensorfelt(hass, {CONF_SPOT_PRICE_SENSOR: "sensor.spot_price"}).get(
+            CONF_SPOT_PRICE_SENSOR
+        )
 
     def test_ore_per_kwh_godtas(self):
         assert self._feil(_state("50", "øre/kWh")) is None

@@ -96,6 +96,7 @@ syntetisk effekt, ikke som eksakt momentan effekt mellom målinger.
 
 | Scenario | Påstand |
 | --- | --- |
+| `test_sensorforslag` | Oppsettet avvises uten nettselskap. Målerne i Energy står i skjemaet, og et fjernet forslag blir borte etter en feil |
 | `test_onboarding` | Ekte DSO-/sensor-flow oppretter entry og null baseline |
 | `test_energy_increase` | +1,25 kWh input gir +1,25 kWh i integrasjonen |
 | `test_restart_bevarer_total` | Etter ordnet stopp skal siste poll, målerstand og forbruk være på disk. Sensoren beholder totalen ved oppstart. |

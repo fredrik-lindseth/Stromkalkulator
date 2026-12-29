@@ -17,10 +17,8 @@ from typing import Any
 
 PAKKEN = Path("custom_components/stromkalkulator")
 KRAV = 95.0
-# config_flow.py mangler noen linjer på kravet om 100. Fram til de er testet,
-# skal tallet i hvert fall ikke falle. Settes til 100 sammen med regelen
-# config-flow-test-coverage i quality_scale.yaml.
-EGNE_KRAV = {"config_flow.py": 97.0}
+# Regelen config-flow-test-coverage i quality_scale.yaml.
+EGNE_KRAV = {"config_flow.py": 100.0}
 
 
 def mangler(rapport: dict[str, Any], moduler: set[str]) -> list[str]:

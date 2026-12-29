@@ -125,13 +125,13 @@ _ROLLE_PER_FELT: dict[str, str] = {
 }
 
 
-def _valider_sensorfelt(hass: Any, user_input: dict[str, Any], *, paakrevd: set[str]) -> dict[str, str]:
+def _valider_sensorfelt(hass: Any, user_input: dict[str, Any]) -> dict[str, str]:
     """Valider alle fem sensorrollene gjennom adapteren.
 
     Samme kode i oppsett, options og reconfigure, og samme kode som runtime
     bruker. Før sto det en halv vakt bare på spotprisen, og den avviste
     øre/kWh den kunne regnet om mens den slapp EUR gjennom til å bli lest som
-    kroner.
+    kroner. At de påkrevde sensorene er valgt, håndhever skjemaet selv.
     """
     errors: dict[str, str] = {}
     naa = dt_util.now()
@@ -139,8 +139,6 @@ def _valider_sensorfelt(hass: Any, user_input: dict[str, Any], *, paakrevd: set[
     for felt, rolle in _ROLLE_PER_FELT.items():
         entity_id = user_input.get(felt)
         if not entity_id:
-            if felt in paakrevd:
-                errors[felt] = "sensor_not_found"
             continue
         resultat = les_input(hass, entity_id, rolle, naa=naa)
         if isinstance(resultat, Utilgjengelig) and resultat.grunn == GRUNN_FINNES_IKKE:
@@ -178,6 +176,16 @@ def _sikringsgrunnlag(dso_id: str | None) -> Mapping[str, Any] | None:
     if dso is None:
         return None
     return sikringsgrunnlag(dso, norsk_tid(dt_util.now()).date())
+
+
+def _uten_forvalg(valgt: str | None = None) -> dict[str, str]:
+    """Beskrivelsen til et påkrevd nedtrekk der brukeren må velge selv.
+
+    Uten forslag og default velger HA-frontenden det første alternativet på
+    egen hånd, og da sto Alut som nettselskap for alle som ikke så etter. En
+    tom streng gir et tomt felt, og skjemaet kan ikke sendes før det er fylt ut.
+    """
+    return {"suggested_value": valgt or ""}
 
 
 def _bruker_sikringstrinn(dso_id: str | None) -> bool:
@@ -234,7 +242,7 @@ def _config_data_schema(current: Mapping[str, Any]) -> vol.Schema:
         nokkel = (
             vol.Required(CONF_SIKRINGSTRINN, default=lagret[1]["id"])
             if lagret
-            else vol.Required(CONF_SIKRINGSTRINN)
+            else vol.Required(CONF_SIKRINGSTRINN, description=_uten_forvalg())
         )
         felter[nokkel] = _sikringstrinn_selector(dso_id)
 
@@ -553,9 +561,8 @@ def _norgesprisvalg(data: dict[str, Any], user_input: dict[str, Any]) -> dict[st
         elif valg == "fra_naa":
             start = naa
         else:
-            start = norgespris_start_fra_verdi(user_input.get(CONF_NORGESPRIS_FRA))
-        if feil := _norgespris_startfeil(start, naa):
-            return {CONF_NORGESPRIS_STARTVALG: feil}
+            # Datosteget har alt avvist et ugyldig tidspunkt.
+            start = norgespris_start_fra_verdi(user_input[CONF_NORGESPRIS_FRA])
         assert start is not None
         avtaler[periode] = start.isoformat()
 
@@ -740,7 +747,7 @@ def _apply_dso_derivation(user_input: dict[str, Any], current: dict[str, Any]) -
 
 async def _async_valider_sensorvalg(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[str, str]:
     """Valider sensorverdier og kjente begrensninger ved direkte kilder."""
-    errors = _valider_sensorfelt(hass, user_input, paakrevd={CONF_POWER_SENSOR, CONF_SPOT_PRICE_SENSOR})
+    errors = _valider_sensorfelt(hass, user_input)
     if await async_er_tibber_periodeteller(hass, user_input.get(CONF_ENERGY_SENSOR)):
         errors[CONF_ENERGY_SENSOR] = "tibber_periodeteller"
     return errors
@@ -816,7 +823,7 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        CONF_DSO, description={"suggested_value": valgt.get(CONF_DSO)}
+                        CONF_DSO, description=_uten_forvalg(valgt.get(CONF_DSO))
                     ): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=_dso_options(),
@@ -975,7 +982,13 @@ class NettleieConfigFlow(_NorgesprisDatosteg, config_entries.ConfigFlow, domain=
 
         return self.async_show_form(
             step_id="sikring",
-            data_schema=vol.Schema({vol.Required(CONF_SIKRINGSTRINN): _sikringstrinn_selector(dso_id)}),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_SIKRINGSTRINN, description=_uten_forvalg()): _sikringstrinn_selector(
+                        dso_id
+                    )
+                }
+            ),
             description_placeholders={"dso": DSO_LIST[dso_id]["name"]},
         )
 

@@ -14,9 +14,7 @@ rules:
     comment: Ikon og logo ligger i brand/ i pakken, der Home Assistant henter dem for custom-integrasjoner.
   common-modules: done
   config-flow: done
-  config-flow-test-coverage:
-    status: todo
-    comment: config_flow.py har noen få linjer uten test. Kravet er 100 %.
+  config-flow-test-coverage: done
   dependency-transparency:
     status: done
     comment: requirements i manifest.json er tom.

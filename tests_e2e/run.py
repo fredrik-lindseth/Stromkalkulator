@@ -342,6 +342,7 @@ def kontroller_stopp(lab: Lab) -> None:
 
 
 def lifecycle(lab: Lab, args: argparse.Namespace) -> None:
+    lab.driver("test_sensorforslag")
     lab.driver("test_onboarding")
     lab.driver("test_energy_increase")
     lab.driver("checkpoint_restart")

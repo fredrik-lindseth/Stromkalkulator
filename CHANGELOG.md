@@ -19,6 +19,8 @@ Format basert på [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) og [S
 - Varslene i **Reparasjoner** om egendefinert energiledd og prissensor uten enhet viser teksten før du bekrefter. Før ble de lukket for godt med en gang du åpnet dem. <!--kort-->
 - Har du egendefinert energiledd og alt har åpnet varselet, kommer det ikke tilbake for satsene du har nå. Sjekk satsene mot prislisten fra nettselskapet ditt.
 - Oppgraderer du fra en versjon før 0.55 med Skiakernett, følger målingene med over til Vevig.
+- Har du Alut eller Netera, må du velge hovedsikring selv i oppsettet. Før sto den første i listen valgt på forhånd. <!--kort-->
+- Sjekk at hovedsikringen du har valgt, stemmer med fakturaen. Den bestemmer fastleddet.
 
 ### Verifisert
 

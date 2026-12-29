@@ -6,14 +6,14 @@ Kjør `just test-fast` ved vanlige endringer. Rører du beregninger eller satser
 
 | Kommando | Bruk | Python | Home Assistant |
 | --- | --- | --- | --- |
-| `just test-fast` | Vanlige endringer og pre-push | 3.13 | Stubbet |
+| `just test-fast` | Vanlige endringer | 3.13 | Stubbet |
 | `just test` | Endringer i beregninger, tariffer, fakturafixturer eller replay-grunnlag | 3.13 | Stubbet |
 | `just test-ha target=minimum` | Ekte HA, minimum fra `hacs.json` | 3.13 | 2025.1.0 |
 | `just test-ha target=current` | Ekte HA, nyeste prøvde versjon | 3.14 | 2026.12.4 |
 
 HA-målene gjelder endringer i setup, config-flow, entiteter, migrering og repairs. Docker-E2E kjører samme HA-versjon som current.
 
-`just test-fast` er `just test-unit-fast` og `just check`. `just test` er hele `just test-unit` og de samme kvalitetssjekkene. Hurtigtesten utelater bare hele månedsavspillinger merket `full_replay`. Ved feilsøking kan du avgrense, for eksempel med `just test-unit -k energiledd`.
+`just test-fast` er `just test-unit-fast` og `just check`. `just test` er hele `just test-unit` og de samme kvalitetssjekkene. Hurtigtesten utelater bare hele månedsavspillinger merket `full_replay`. Ved feilsøking kan du avgrense, for eksempel med `just test-unit -k energiledd`. Pre-push kjører hurtigtesten med `just test-push`, i en ren utsjekk av det du pusher, så filer du ikke har committet, blir ikke med.
 
 Current er låst via `pytest-homeassistant` 2026.12.4 og minimum via forgjengeren `pytest-homeassistant-custom-component` 0.13.201. De kan ikke ligge i samme miljø, så testene i `tests_ha/` henter hjelpere som `MockConfigEntry` fra `tests_ha/_testpakke.py`.
 

@@ -63,10 +63,10 @@ repos:
   - repo: local
     hooks:
       - id: pytest
-        name: raske tester og kvalitet (just test-fast)
+        name: raske tester og kvalitet på det som pushes (just test-push)
         # Lokal kontroll uten hele månedsløp. CI kjører komplett test-evidence
         # for releasekandidaten; test_testkommandoer.py vokter begge oppskrifter.
-        entry: just test-fast
+        entry: just test-push
         language: system
         pass_filenames: false
         always_run: true

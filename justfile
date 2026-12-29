@@ -112,6 +112,25 @@ test: (test-unit "--require-domain-inventory") check
 # Vanlig lokal kontroll før commit og push.
 test-fast: test-unit-fast check
 
+# Uten den rene utsjekken samler testene opp uversjonerte filer i arbeidstreet,
+# og en halvferdig testfil stopper push av commits den ikke har noe med å gjøre.
+# Uten pre-commit prøves HEAD.
+# Hurtigkontrollen på committen som pushes, i en ren utsjekk.
+test-push:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sha="$(git rev-parse --verify "${PRE_COMMIT_TO_REF:-HEAD}^{commit}")"
+    rot="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+    # Git setter disse for hooker i et worktree, og da ville testene som lager
+    # egne repoer, skrevet til dette.
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+    mkdir -p "$rot/.worktrees"
+    utsjekk="$(mktemp -d "$rot/.worktrees/push.XXXXXXXX")"
+    trap 'git -C "$rot" worktree remove --force "$utsjekk"' EXIT
+    git -C "$rot" worktree add --quiet --detach "$utsjekk" "$sha"
+    cd "$utsjekk"
+    just test-fast
+
 # Ekte Home Assistant. target=minimum er versjonen hacs.json lover,
 # target=current er nyeste vi har sett på. Begge skal være grønne.
 test-ha target="current" *args:

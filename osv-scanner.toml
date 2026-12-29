@@ -1,0 +1,124 @@
+# Kjente sårbarheter i låste testpakker, for OSV-Scanner og OpenSSF Scorecard.
+#
+# Alle pakkene her er i uv.lock fordi en Home Assistant-versjon vi tester mot,
+# krever akkurat den versjonen. Oppdateres pakken, tester vi ikke lenger den
+# Home Assistant-versjonen. Ingen av dem følger med integrasjonen.
+#
+# Unntaket gjelder repoet, ikke Home Assistant. Kjører du en gammel Home
+# Assistant, har du pakkene derfra, og da hjelper det bare å oppdatere den.
+#
+# tests/test_sarbarhetsunntak.py feiler hvis en pakke her havner i manifestet
+# eller i ZIP-en, eller hvis uv.lock har fått en annen versjon. Etter datoen i
+# effectiveUntil gjelder ikke unntaket lenger og må vurderes på nytt.
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "aiohttp"
+version = "3.11.11"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Home Assistant 2025.1.0 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "cryptography"
+version = "44.0.0"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Home Assistant 2025.1.0 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "homeassistant"
+version = "2025.1.0"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Den eldste versjonen hacs.json lover, installert bare for testene."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "jinja2"
+version = "3.1.5"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Home Assistant 2025.1.0 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "orjson"
+version = "3.10.12"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Home Assistant 2025.1.0 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "orjson"
+version = "3.13.0"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-31
+reason = "Home Assistant 2026.12.4 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "pillow"
+version = "11.0.0"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Home Assistant 2025.1.0 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "pillow"
+version = "13.0.0"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-31
+reason = "Home Assistant 2026.12.4 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "pyjwt"
+version = "2.10.1"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Home Assistant 2025.1.0 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "pyopenssl"
+version = "24.3.0"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Home Assistant 2025.1.0 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "pytest"
+version = "8.3.4"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Testpakken for Home Assistant 2025.1.0 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "requests"
+version = "2.32.3"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Home Assistant 2025.1.0 krever akkurat denne versjonen. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "urllib3"
+version = "1.26.20"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Home Assistant 2025.1.0 krever urllib3 under 2, og dette er siste utgave av 1.26. Bare i testmiljøet."
+
+[[PackageOverrides]]
+ecosystem = "PyPI"
+name = "uv"
+version = "0.5.8"
+vulnerability.ignore = true
+effectiveUntil = 2027-06-30
+reason = "Home Assistant 2025.1.0 krever akkurat denne versjonen. Bare i testmiljøet."

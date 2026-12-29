@@ -6,14 +6,15 @@ import logging
 import re
 from datetime import date, timedelta
 from importlib import import_module
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import event as ha_event
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -49,7 +50,7 @@ from .const import (
     resolve_avgiftssone,
     stromstotte_terskel_kjent,
 )
-from .coordinator import NettleieCoordinator
+from .coordinator import NettleieCoordinator, flytt_dso_lagring
 from .dso import (
     DSO_LIST,
     DSO_MIGRATIONS,
@@ -134,42 +135,6 @@ def _rydd_foreldede_sensor_entiteter(hass: HomeAssistant, entry: ConfigEntry) ->
         if entity.domain == Platform.SENSOR and entity.unique_id in foreldede_unique_ids:
             registry.async_remove(entity.entity_id)
             _LOGGER.info("Fjernet foreldet entitet %s etter binary_sensor-migrering", entity.entity_id)
-
-
-def _migrate_storage_file_sync(storage_dir: str, old_dso: str, new_dso: str) -> None:
-    """Rename storage file from old DSO key to new DSO key (sync, runs in executor).
-
-    NOTE: Since v0.55.0, storage files are keyed by entry_id, not DSO.
-    This function only handles transitional migration for users upgrading
-    from <=v0.54 who also have a DSO merger. The coordinator's
-    _load_stored_data handles the DSO→entry_id migration separately.
-    """
-    old_path = Path(storage_dir) / f"{DOMAIN}_{old_dso}"
-    new_path = Path(storage_dir) / f"{DOMAIN}_{new_dso}"
-
-    if not old_path.exists():
-        _LOGGER.debug("No storage file to migrate: %s", old_path)
-        return
-
-    if new_path.exists():
-        _LOGGER.warning(
-            "Storage file already exists for %s, skipping migration from %s",
-            new_dso,
-            old_dso,
-        )
-        return
-
-    try:
-        old_path.rename(new_path)
-    except OSError as err:
-        _LOGGER.warning("Failed to migrate storage file %s: %s", old_path.name, err)
-        return
-    _LOGGER.info("Migrated storage file: %s -> %s", old_path.name, new_path.name)
-
-
-async def _migrate_storage_file(hass: HomeAssistant, storage_dir: str, old_dso: str, new_dso: str) -> None:
-    """Migrate storage file in executor to avoid blocking the event loop."""
-    await hass.async_add_executor_job(_migrate_storage_file_sync, storage_dir, old_dso, new_dso)
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -424,9 +389,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromkalkulatorConfigEnt
             new_name,
         )
 
-        # Migrate storage file FIRST (before updating config entry)
-        storage_dir = hass.config.path(".storage")
-        await _migrate_storage_file(hass, storage_dir, migration.gammel, migration.ny)
+        # Lagringen flyttes før entryet bytter nettselskap. Etterpå vet ingen
+        # hvilket gammelt navn filen lå på.
+        try:
+            await flytt_dso_lagring(hass, migration.gammel, entry.entry_id)
+        except UpdateFailed as feil:
+            raise ConfigEntryNotReady(
+                translation_domain=DOMAIN, translation_key="lagring_ikke_bekreftet"
+            ) from feil
 
         # Update config entry with new DSO key
         new_data = {**entry.data, CONF_DSO: migration.ny}

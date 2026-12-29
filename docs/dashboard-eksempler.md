@@ -133,7 +133,7 @@ content: |
 
 Automasjonen varsler når marginen til neste trinn er under terskelen i **Configure**
 (standard 2,0 kW), og bytter ut varselet når det er over. Bruk ulik `notification_id`
-for hvert anlegg.
+for hvert anlegg.[^utloser]
 
 ```yaml
 alias: Kapasitetsvarsel
@@ -209,11 +209,12 @@ severity:
   green: 2
 ```
 
-På høyeste trinn kan marginen være 0 selv om det ikke finnes et dyrere trinn.
+Tilpass fargegrensene til ditt eget forbruk.[^maalerkort] På høyeste trinn kan
+marginen være 0 selv om det ikke finnes et dyrere trinn.
 
 ## Måleproblemer på dashboardet
 
-Kortet vises bare mens **Måledata-problem** er på. Trykk på entiteten for å se
+Kortet vises bare mens **Måledata-problem** er på.[^synlighet] Trykk på entiteten for å se
 hva som er galt i attributtet `problemer`.
 
 ```yaml
@@ -228,3 +229,13 @@ card:
     - entity: binary_sensor.nettleie_bkk_measurement_data_problem
     - entity: binary_sensor.nettleie_bkk_capacity_warning
 ```
+
+[^utloser]: I nyere utgaver av Home Assistant kan du også velge utløseren under
+    **Triggered by** i editoren. Se utgivelsesnotatene for
+    [juli 2026](https://www.home-assistant.io/blog/2026/07/01/release-20267/) og
+    [oktober 2026](https://www.home-assistant.io/blog/2026/10/07/release-202610/).
+
+[^maalerkort]: [Om målerkortet i utgivelsesnotatene for april 2026.](https://www.home-assistant.io/blog/2026/04/01/release-20264/#gauge-card-redesign)
+
+[^synlighet]: Vilkåret kan også settes i korteditoren.
+    [Om synlighetsvilkår i utgivelsesnotatene for oktober 2026.](https://www.home-assistant.io/blog/2026/10/07/release-202610/#show-a-card-only-when-it-matters)

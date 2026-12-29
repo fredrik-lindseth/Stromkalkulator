@@ -42,13 +42,33 @@ Uten trinntabell er fastleddet og sensorene som bygger på det, **Ukjent**. Pris
 
 ## Tariffvarianter og innmating
 
-- **Area Nett** har tre områder i 2026. Velg område 1 for Nordkapp og Måsøy, 2 for Karasjok og Porsanger, eller 3 for Gamvik og Lebesby. Fritidsboliger har egen tabell for fastledd, men energileddet i område 3 regnes med boligprisene. [Areas tariffblad for 2026.](https://www.area.no/getfile.php/132156-1766066155/Filer/20251218_Tariffer%202026.pdf) Fra 1. januar 2027 har alle områdene og hyttene [samme tariff](https://www.area.no/om-oss/nyheter/ny-nettleie-fra-1-januar-2027).
-- **Midtnett** har egne kapasitetstrinn for fritidsboliger. De gjelder også **Fritidsbolig (fast bosted)**. [Midtnetts prisliste.](https://midtnett.no/wp-content/uploads/2026/09/Pris-fra-1.okt-2026.pdf)
-- **Netera** bruker standardavtalen med flat sats. Den valgfrie sommer-/vinteravtalen ligger utenfor katalogen. [Neteras avtaler.](https://netera.no/nettleie/avtaler/privat/)
-- **Nettselskapet** viser ukjent fastledd fra og med 75 kW, **Etna Nett** og **Haringnett** over 25 kW, og **Area Nett** over 100 kW fra 2027. Prislistene for privatkunder stopper der. [Nettselskapets prisliste.](https://nettselskapet.as/strompris) [Etna Netts prisliste.](https://etna.no/uploads/Etna-Nett-NETTLEIEPRISER-GJELDENE-FRA-1-OKTOBER-2026.pdf)
+- **Area Nett** har tre områder i 2026. Velg område 1 for Nordkapp og Måsøy, 2 for Karasjok og Porsanger, eller 3 for Gamvik og Lebesby. Fritidsboliger har egen tabell for fastledd, men energileddet i område 3 regnes med boligprisene.[^area] Fra 1. januar 2027 har alle områdene og hyttene samme tariff.[^area2027]
+- **Midtnett** har egne kapasitetstrinn for fritidsboliger. De gjelder også **Fritidsbolig (fast bosted)**.[^midtnett]
+- **Netera** bruker standardavtalen med flat sats. Den valgfrie sommer-/vinteravtalen ligger utenfor katalogen.[^netera]
+- **Nettselskapet** viser ukjent fastledd fra og med 75 kW, **Etna Nett** og **Haringnett** over 25 kW, og **Area Nett** over 100 kW fra 2027. Prislistene for privatkunder stopper der.[^toppgrense]
 
-For plusskunder er eksportinntekten bare spotverdien, uten leverandørens salgsvilkår og nettselskapets innmatingstariff. [Eksempel fra Glitre Nett.](https://www.glitrenett.no/kunde/nettleie-og-priser/priser-produksjon-av-strom)
+For plusskunder er eksportinntekten bare spotverdien, uten leverandørens salgsvilkår og nettselskapets innmatingstariff.[^innmating]
 
 ## Strømavtale og laststyring
 
 Påslag, abonnement og andre vilkår hos strømleverandøren er ikke med i kostnadene. Strømkalkulator styrer heller ikke forbruket. Til det finnes [Effektvakt](https://github.com/fredrik-lindseth/hacs-effektvakt), som styrer laster mot kapasitetstrinnene.
+
+[^area]: [Areas tariffblad for 2026.](https://www.area.no/getfile.php/132156-1766066155/Filer/20251218_Tariffer%202026.pdf)
+    Fastleddet for hytter er felles for område 1–3. Sesonggrensene og det egne
+    energileddet for hytter i område 3 er ikke avklart i beregningsgrunnlaget.
+
+[^area2027]: [Areas nyhet om nettleien fra 1. januar 2027.](https://www.area.no/om-oss/nyheter/ny-nettleie-fra-1-januar-2027)
+
+[^midtnett]: [Midtnetts prisliste fra 1. oktober 2026](https://midtnett.no/wp-content/uploads/2026/09/Pris-fra-1.okt-2026.pdf),
+    med tariffkoden HN22 for bolig og FB22 for fritidsbolig. Endrer du boligtype,
+    beholder en måned som alt er lukket, tabellen den ble regnet med.
+
+[^netera]: [Neteras avtaler for privatkunder.](https://netera.no/nettleie/avtaler/privat/)
+
+[^toppgrense]: [Nettselskapets prisliste fra 1. juli 2026](https://nettselskapet.as/strompris)
+    ender på trinnet 50–75 kW uten å si om 75 kW er med.
+    [Etna Netts prisliste fra 1. oktober 2026.](https://etna.no/uploads/Etna-Nett-NETTLEIEPRISER-GJELDENE-FRA-1-OKTOBER-2026.pdf)
+    [Haringnetts prisliste fra 1. august 2026.](https://www.haringnett.no/s/Nett_Tariffhefte_01_08_2026_Haringnett.pdf)
+    [Areas prisliste for 2027.](https://www.area.no/getfile.php/133651-1797406645/Dokumenter/2027%20Prisliste%20inkl%20enovaavgift-V3.pdf)
+
+[^innmating]: [Eksempel på innmatingstariff fra Glitre Nett.](https://www.glitrenett.no/kunde/nettleie-og-priser/priser-produksjon-av-strom)

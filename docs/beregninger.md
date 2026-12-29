@@ -14,11 +14,11 @@ Satsene for hvert nettselskap ligger i [`dso.py`](../custom_components/stromkalk
 
 ### Kapasitetsledd
 
-Kapasitetsleddet, også kalt fastleddet, følger vanligvis snittet av månedens tre høyeste døgnmakser. Døgnmaksen er den timen i døgnet du bruker mest strøm, og de tre må komme fra hver sin dag. Snittet avgjør hvilket trinn du havner på.
+Kapasitetsleddet, også kalt fastleddet, følger vanligvis snittet av månedens tre høyeste døgnmakser. Døgnmaksen er den timen i døgnet du bruker mest strøm, og de tre må komme fra hver sin dag. Snittet avgjør hvilket trinn du havner på.[^dognmaks]
 
 #### Nettselskap med en annen metode
 
-Nettselskapene kan i noen grad velge metoden selv. [RME om nettleie for forbruk.](https://www.nve.no/reguleringsmyndigheten/regulering/nettvirksomhet/nettleie/nettleie-for-forbruk/)
+Nettselskapene kan i noen grad velge metoden selv.[^rme]
 
 | Metode            | Grunnlag                                            | Nettselskap       |
 | ----------------- | --------------------------------------------------- | ----------------- |
@@ -28,9 +28,9 @@ Nettselskapene kan i noen grad velge metoden selv. [RME om nettleie for forbruk.
 | `FEM_VEKTET_ÅR`   | Fem sesongvektede ukestopper, løpende tolv måneder  | Fjellnett         |
 | `UKJENT`          | Ikke publisert, regnes som NVE-modellen             | Tinfos            |
 
-Treffer månedens høyeste time nøyaktig på en trinngrense hos Sør Aurdal Energi, gjelder det laveste av de to trinnene. Hos Alut og Netera velger du hovedsikring i oppsettet. Tinfos merkes med `metode_uverifisert`.
+Treffer månedens høyeste time nøyaktig på en trinngrense hos Sør Aurdal Energi, gjelder det laveste av de to trinnene.[^metodekilder] Hos Alut og Netera velger du hovedsikring i oppsettet. Tinfos merkes med `metode_uverifisert`.
 
-Fjellnett har ingen trinn, men et grunnbeløp pluss en sats per kW. Vekten på en ukestopp følger måneden uken startet i, og integrasjonen bruker de ukene den har fra de siste tolv månedene. Fjellnett oppgir ikke nøyaktig hvilken dag en ukestopp faller ut. [Fjellnetts fellesbestemmelser.](https://www.fjellnett.no/nettleie/avtaler-og-vilkar/fellesbestemmelser/nettleieforklaring-og-fellesbestemmelser-2026)
+Fjellnett har ingen trinn, men et grunnbeløp pluss en sats per kW. Vekten på en ukestopp følger måneden uken startet i, og integrasjonen bruker de ukene den har fra de siste tolv månedene.[^fjellnett]
 
 ### Energiledd
 
@@ -40,7 +40,7 @@ Dagsatsen gjelder vanligvis 06–22 på hverdager. Mange nettselskap har nattsat
 
 Avgifter, strømstøtte og Norgespris regnes med satsen for datoen du brukte strømmen, så strøm fra desember får ikke januarsatser. Mangler årets avgifter i integrasjonen, brukes de siste som er bekreftet, og `avgifter_sats_kjent` er `false`. [Se attributtene.](sensorer.md#diagnostikk-avgifter)
 
-Satsene gjelder per kWh. Kilde: [Skatteetaten](https://www.skatteetaten.no/satser/elektrisk-kraft/).
+Satsene gjelder per kWh.[^avgifter]
 
 ### Offentlige avgifter 2027
 
@@ -50,7 +50,7 @@ Satsene gjelder per kWh. Kilde: [Skatteetaten](https://www.skatteetaten.no/satse
 | Nord-Norge   | 7,32 øre       | 1,00 øre | 8,32 øre     | 0%  |
 | Tiltakssonen | 0 øre          | 1,00 øre | 1,00 øre     | 0%  |
 
-[Stortinget vedtok avgiftene 14. desember 2026](https://data.stortinget.no/eksport/voteringer?sakid=200450). [Se satsene og kildene for 2027.](aarsskifte.md#nasjonale-avgifter-fra-1-januar-2027)
+Avgiftene ble vedtatt 14. desember 2026. [Se satsene og kildene for 2027.](aarsskifte.md#nasjonale-avgifter-fra-1-januar-2027)
 
 ### Offentlige avgifter 2026
 
@@ -64,7 +64,7 @@ Satsene gjelder per kWh. Kilde: [Skatteetaten](https://www.skatteetaten.no/satse
 
 ## Strømstøtte
 
-Staten dekker 90 % av den delen av spotprisen (inkl. mva) som er over terskelen, time for time.
+Staten dekker 90 % av den delen av spotprisen (inkl. mva) som er over terskelen, time for time.[^stromstotte]
 
 | År   | Terskel inkl. mva | Eks. mva |
 | ---- | ----------------- | -------- |
@@ -76,8 +76,6 @@ I Nord-Norge og tiltakssonen er det ikke mva, så der gjelder terskelen eks. mva
 
 Bolig og fritidsbolig som er fast bosted får støtte for opptil 5000 kWh i måneden. Andre fritidsboliger har ikke rett til støtte. **Strømstøtte gjenstående** viser hvor mye som er igjen av taket.
 
-Kilde: [Forskrift om strømstønad § 5](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791). [Terskelen for 2027](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2909) ble fastsatt 15. desember 2026.
-
 ## Norgespris
 
 Norgespris gir en fast kraftpris opp til månedens forbrukstak og erstatter strømstøtten. Oppgjøret kommer på nettleiefakturaen. Du bestiller hos [Elhub](https://elhub.no/norgespris/).
@@ -88,9 +86,7 @@ Norgespris gir en fast kraftpris opp til månedens forbrukstak og erstatter str�
 | 2026 | 40 øre/kWh | 50 øre/kWh          | 40 øre/kWh                       |
 | 2025 | 40 øre/kWh | 50 øre/kWh          | 40 øre/kWh                       |
 
-Ordningen startet 1. oktober 2025. Forbrukstaket er 5000 kWh i måneden for bolig og fritidsbolig som er fast bosted, og 1000 kWh for øvrige fritidsboliger. Over taket betaler du spotpris.
-
-Kilde: [Forskrift om Norgespris § 10](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1790) og [Regjeringens strømtiltak](https://www.regjeringen.no/no/tema/energi/strom/regjeringens-stromtiltak/id2900232/). [Referanseprisen for 2027](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2868) ble fastsatt 15. desember 2026.
+Ordningen startet 1. oktober 2025. Forbrukstaket er 5000 kWh i måneden for bolig og fritidsbolig som er fast bosted, og 1000 kWh for øvrige fritidsboliger. Over taket betaler du spotpris.[^norgespris]
 
 ### Norgespris fra 2027
 
@@ -101,7 +97,7 @@ Kilde: [Forskrift om Norgespris § 10](https://lovdata.no/dokument/SF/forskrift/
 - **Velg starttidspunkt** åpner et eget felt for dato og klokkeslett. Bruk norsk tid.
 - **Behold registrert starttidspunkt** er standard når avtalen allerede er registrert. Velg **Av** for å deaktivere Norgespris.
 
-Bestiller du Norgespris 5.–20. januar 2027, gjelder avtalen fra 1. januar. [Energidepartementet utvidet fristen til 20. januar](https://www.regjeringen.no/no/aktuelt/regjeringen-utvider-pameldingsfristen-for-norgespris/id3197219/) etter at [Elhub beskrev den opprinnelige fristen](https://elhub.no/artikler/status-norgespris-2027).
+Bestiller du Norgespris 5.–20. januar 2027, gjelder avtalen fra 1. januar.[^frist]
 
 Hadde du Norgespris i 2026, må du bestille på nytt for 2027. Fram til den nye avtalen gjelder, får du vanlig strømstøtte hvis du oppfyller vilkårene.
 
@@ -138,3 +134,32 @@ Forbruk, effekttopper og kroner flyttes til **Forrige måned**, og den nye måne
 ## Nøyaktighet
 
 Hull i målingene, estimerte Elhub-verdier og foreløpige priser kan gi avvik fra fakturaen. [Kontroller din faktura](fakturaer/verifiser-din-faktura.md) eller se [verifiserte fakturaer](fakturaer/referanse.md).
+
+[^dognmaks]: Integrasjonen registrerer den høyeste fullførte timen hver dag, samme
+    metode som Elhub bruker.
+
+[^rme]: [Nettleie for forbruk](https://www.nve.no/reguleringsmyndigheten/regulering/nettvirksomhet/nettleie/nettleie-for-forbruk/),
+    Reguleringsmyndigheten for energi (RME).
+
+[^metodekilder]: Prislistene til Sør Aurdal Energi, Alut og Netera er sitert i
+    [Galskapen](galskapen.md#fastleddet-følger-flere-forskjellige-modeller).
+
+[^fjellnett]: [Fjellnetts fellesbestemmelser for 2026.](https://www.fjellnett.no/nettleie/avtaler-og-vilkar/fellesbestemmelser/nettleieforklaring-og-fellesbestemmelser-2026)
+    De sier ikke nøyaktig hvilken dag en ukestopp faller ut.
+
+[^avgifter]: [Skatteetatens satser for elektrisk kraft](https://www.skatteetaten.no/satser/elektrisk-kraft/).
+    Fra 2026 er forbruksavgiften den samme hele året og lik for Standard og
+    Nord-Norge, så det er bare mva som skiller de to sonene. Satsene for 2027 er
+    [vedtatt av Stortinget](https://data.stortinget.no/eksport/voteringer?sakid=200450).
+
+[^stromstotte]: [Forskrift om strømstønad § 5](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791).
+    [Terskelen for 2027](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2909)
+    ble fastsatt 15. desember 2026.
+
+[^norgespris]: [Forskrift om Norgespris § 10](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1790)
+    og [Regjeringens strømtiltak](https://www.regjeringen.no/no/tema/energi/strom/regjeringens-stromtiltak/id2900232/).
+    [Referanseprisen for 2027](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2868)
+    ble fastsatt 15. desember 2026.
+
+[^frist]: [Elhub beskrev den opprinnelige fristen](https://elhub.no/artikler/status-norgespris-2027),
+    og [Energidepartementet utvidet den til 20. januar](https://www.regjeringen.no/no/aktuelt/regjeringen-utvider-pameldingsfristen-for-norgespris/id3197219/).

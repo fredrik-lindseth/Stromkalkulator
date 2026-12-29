@@ -24,13 +24,13 @@ Nettselskapenes tariffer har [sin egen rutine](satsvedlikehold.md#oppdatere-pris
 | Strømstøtteterskel | `_STROMSTOTTE_TERSKEL_EKS_MVA_PER_AAR` | `stromstotte_terskel_kjent` | [Forskrift om strømstønad § 5](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791) |
 | Norgespris | `_NORGESPRIS_EKS_MVA_PER_AAR` | `get_norgespris_eks_mva_ved` | [Forskrift om Norgespris § 10](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1790) |
 
-Forbruksavgift, Enova-påslag og mva står i samme tabell, så et år er ført først når alle tre er kjent. Strømstøtten og Norgespris gjelder til 31. desember 2029 (§ 2 i hver forskrift). Fra 1. november 2028 minner kalendervakten om det.
+Forbruksavgift, Enova-påslag og mva står i samme tabell, så et år er ført først når alle tre er kjent. Strømstøtten og Norgespris gjelder til 31. desember 2029.[^sluttaar] Fra 1. november 2028 minner kalendervakten om det.
 
 ## Nasjonale avgifter fra 1. januar 2027
 
-Stortinget vedtok 14. desember 2026 en alminnelig elavgift på **7,32 øre/kWh** og en alminnelig mva.-sats på **25 %**. [Voteringsresultatet i sak 200450](https://data.stortinget.no/eksport/voteringer?sakid=200450) viser at votering 28972 ble vedtatt. [Teksten det ble stemt over](https://data.stortinget.no/eksport/voteringsforslag?voteringid=28972) angir elavgiften i A XXI § 2 og mva. i A VI § 2. [Forskrift om Energifondet § 3](https://lovdata.no/dokument/SF/forskrift/2001-12-10-1377) angir et påslag på **1 øre/kWh** for husholdninger.
+Stortinget vedtok 14. desember 2026 en alminnelig elavgift på **7,32 øre/kWh** og en alminnelig mva-sats på **25 %**.[^vedtak] Enova-påslaget for husholdninger er **1 øre/kWh**.[^enova]
 
-Energidepartementet fastsatte 15. desember 2026 satsene for de to støtteordningene. [Endringsforskriften om strømstønad](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2909) setter terskelen i § 5 til **79 øre/kWh** eks. mva. for forbruk i 2027. Stønadsgraden er fortsatt 90 prosent og taket 5000 kWh per måned. [Endringsforskriften om Norgespris](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2868) setter referanseprisen i § 10 til **45 øre/kWh** eks. mva. for 2027. Forbrukstakene i § 13 er uendret, og bestilling til og med 20. januar gjelder fra 1. januar (§ 5).
+Energidepartementet fastsatte 15. desember 2026 satsene for de to støtteordningene. Terskelen for strømstøtte er **79 øre/kWh** eks. mva i 2027. Stønadsgraden er fortsatt 90 prosent og taket 5000 kWh per måned.[^stonad] Norgespris er **45 øre/kWh** eks. mva. Forbrukstakene er uendret, og bestilling til og med 20. januar gjelder fra 1. januar.[^norgespris]
 
 For strøm brukt i desember 2026 gjelder fortsatt 7,13 øre/kWh i alminnelig elavgift, 77 øre i terskel og 40 øre i Norgespris, også når målerstanden kommer i januar.
 
@@ -94,3 +94,19 @@ Er satsene på plass før nyttår, merker brukeren ingenting. Strømkalkulator s
 - Mangler satsen for Norgespris, vises berørte beløp som ukjente og `norgespris_sats_kjent` er `false`. Varselet nevner bare Norgespris hvis et påslått anlegg har registrert en avtale for året.
 
 Varselet forsvinner når en oppdatering med de manglende satsene er installert.
+
+[^sluttaar]: § 2 i [forskrift om strømstønad](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1791)
+    og § 2 i [forskrift om Norgespris](https://lovdata.no/dokument/SF/forskrift/2025-09-08-1790).
+
+[^vedtak]: [Voteringsresultatet i sak 200450](https://data.stortinget.no/eksport/voteringer?sakid=200450)
+    viser at votering 28972 ble vedtatt. [Teksten det ble stemt over](https://data.stortinget.no/eksport/voteringsforslag?voteringid=28972)
+    har elavgiften i A XXI § 2 og mva i A VI § 2.
+
+[^enova]: [Forskrift om Energifondet § 3.](https://lovdata.no/dokument/SF/forskrift/2001-12-10-1377)
+
+[^stonad]: [Endringsforskriften om strømstønad](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2909)
+    setter terskelen i § 5.
+
+[^norgespris]: [Endringsforskriften om Norgespris](https://lovdata.no/dokument/LTI/forskrift/2026-12-15-2868)
+    setter referanseprisen i § 10. Forbrukstakene står i § 13 og bestillingsfristen i
+    § 5.

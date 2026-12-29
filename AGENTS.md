@@ -12,7 +12,7 @@ Strømleverandørens avtalevilkår, påslag, abonnement og avtalehistorikk ligge
 
 Eventuelle beregninger av kommende priser følger samme ansvarsområde: kostnadsgrunnlag og synliggjøring av forutsetninger. Ikke bygg en laststyrings- eller planleggingsmotor her.
 
-Offentlig dokumentasjon skal beskrive gjeldende oppførsel uten personlige arbeidsnotater eller intern oppgavesporing. Bevar kilder, kreditering, ekte URL-er og bokstavelig UI-tekst, og oppdater lenker ved flytting. Publisert CHANGELOG-historikk bevares. Dokumentasjonsvakten kjøres i hurtigtesten og CI. Private arbeidsnotater og intern oppgavesporing skal ikke inn i offentlige filer, tester eller commit-meldinger.
+Offentlig dokumentasjon skal beskrive gjeldende oppførsel uten personlige arbeidsnotater eller intern oppgavesporing. Bevar kilder, kreditering, ekte URL-er og bokstavelig UI-tekst, og oppdater lenker ved flytting. Belegg og referanser skal stå i fotnoter, ikke i prosaen, og de slettes ikke når tekst kortes. Publisert CHANGELOG-historikk bevares. Dokumentasjonsvakten kjøres i hurtigtesten og CI. Private arbeidsnotater og intern oppgavesporing skal ikke inn i offentlige filer, tester eller commit-meldinger.
 
 ## Ved kodegjennomgang og reproduksjon
 

@@ -1609,6 +1609,15 @@ def test_bytte_midt_i_maaneden_viser_hvert_segment_og_antakelsen(coord_module, m
     assert "None" not in rapport
 
 
+def test_bytte_mellom_to_effektregler_navngir_grunnlaget_paa_hver_rad(coord_module, monkeypatch):
+    _versjon_fra_20_juni(monkeypatch, fastledd_metode="MND_MAX")
+    beregnet = _seksjon(_rapport(*_maaned(coord_module)), "Beregnet og faktura")
+    assert "med de samme effekttoppene" not in beregnet
+    assert "Tariffene har ulikt grunnlag, som står på hver rad." in beregnet
+    assert "| 19/30 | 5,400 kW, snitt av de tre høyeste døgnmaksene i måneden |" in beregnet
+    assert " kW, månedens høyeste time |" in beregnet
+
+
 def test_ukjent_segment_gir_ukjent_fordeling(coord_module, monkeypatch):
     _versjon_fra_20_juni(
         monkeypatch,

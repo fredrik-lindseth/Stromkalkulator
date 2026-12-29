@@ -40,7 +40,7 @@ Last ned `stromkalkulator.zip` fra [utgivelsen på GitHub](https://github.com/fr
 gh attestation verify stromkalkulator.zip --repo fredrik-lindseth/Stromkalkulator
 ```
 
-Fra klonen kan du bygge ZIP-filen på nytt. Bruk taggen du lastet ned, og oppgi stien til den nedlastede filen. De to summene skal være like. Dette gjelder utgivelser etter v1.16.0.
+Fra klonen kan du bygge ZIP-filen på nytt. Bruk taggen du lastet ned, og oppgi stien til den nedlastede filen. De to summene skal være like. Dette gjelder utgivelser etter v1.16.0. Scriptet krever Python 3.12 eller nyere. Mangler `shasum` på Linux, bruk `sha256sum`.
 
 ```bash
 python3 scripts/release_publish.py build --sha v1.21.0 --output /tmp/stromkalkulator.zip

@@ -70,9 +70,13 @@ class EgendefinertSatserRepairFlow(RepairsFlow):
         self._issue_id = issue_id
         self._entry_id = entry_id
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
-        """Send rett videre til bekreftelsessteget."""
-        return await self.async_step_confirm(user_input)
+    async def async_step_init(self, _user_input: dict[str, Any] | None = None) -> Any:
+        """Vis bekreftelsessteget.
+
+        HA åpner dialogen med issue_id som user_input. Sendes den videre, regnes
+        varselet som bekreftet før brukeren har sett teksten.
+        """
+        return await self.async_step_confirm()
 
     async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> Any:
         """Vis teksten, og merk satsen som sjekket når brukeren bekrefter."""
@@ -123,9 +127,13 @@ class PrisenhetRepairFlow(RepairsFlow):
         self._entry_id = entry_id
         self._roller = roller
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
-        """Send rett videre til bekreftelsessteget."""
-        return await self.async_step_confirm(user_input)
+    async def async_step_init(self, _user_input: dict[str, Any] | None = None) -> Any:
+        """Vis bekreftelsessteget.
+
+        HA åpner dialogen med issue_id som user_input. Sendes den videre, regnes
+        varselet som bekreftet før brukeren har sett teksten.
+        """
+        return await self.async_step_confirm()
 
     async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> Any:
         """Vis teksten, og skriv bekreftelsen når brukeren har svart."""

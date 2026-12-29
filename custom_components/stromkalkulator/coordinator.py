@@ -558,6 +558,34 @@ _ROLLE_TEKST: dict[str, str] = {
 type StromkalkulatorConfigEntry = ConfigEntry[NettleieCoordinator]
 
 
+async def flytt_dso_lagring(hass: HomeAssistant, dso_id: str, entry_id: str) -> dict[str, Any] | None:
+    """Flytt en lagringsfil navngitt etter nettselskapet, fra før 0.55, til anlegget.
+
+    Flyttingen går gjennom Store og ikke som filoperasjon. HA husker hvilke
+    filer som fantes ved oppstart, og en fil som får nytt navn utenom Store,
+    regnes som borte til neste omstart.
+    """
+    noekkel = f"{DOMAIN}_{entry_id}"
+    leser: Store[dict[str, Any]] = Store(hass, 1, noekkel)
+    data: dict[str, Any] | None = await leser.async_load()
+    if data:
+        return data
+    gammel: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}_{dso_id}")
+    data = await gammel.async_load()
+    if not isinstance(data, dict) or not data:
+        return data
+    # Store kan logge en skrivefeil uten å kaste den videre. En egen skriver
+    # med fsync gjør at leseren aldri får en ventende skriving fra skriverens
+    # minne ved HA-stopp.
+    skriver: Store[dict[str, Any]] = Store(hass, 1, noekkel, atomic_writes=True)
+    await skriver.async_save(data)
+    if await leser.async_load() != data:
+        raise UpdateFailed(translation_domain=DOMAIN, translation_key="lagring_ikke_bekreftet")
+    await gammel.async_remove()
+    _LOGGER.info("Migrated data from DSO-based storage to entry-based storage")
+    return data
+
+
 class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Coordinator for Nettleie data."""
 
@@ -3515,20 +3543,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Migration: try to load from old DSO-based storage if new storage is empty
         if not data:
-            old_store: Store[dict[str, Any]] = Store(self.hass, 1, f"{DOMAIN}_{self._dso_id}")
-            data = await old_store.async_load()
-            if isinstance(data, dict) and data:
-                # Store kan logge en skrivefeil uten å kaste den videre.
-                # En egen skriver med fsync gjør at leseren aldri får en
-                # ventende skriving fra skriverens minne ved HA-stopp.
-                migrering: Store[dict[str, Any]] = Store(
-                    self.hass, 1, f"{DOMAIN}_{self.entry.entry_id}", atomic_writes=True
-                )
-                await migrering.async_save(data)
-                if await self._store.async_load() != data:
-                    raise UpdateFailed(translation_domain=DOMAIN, translation_key="lagring_ikke_bekreftet")
-                await old_store.async_remove()
-                _LOGGER.info("Migrated data from DSO-based storage to entry-based storage")
+            data = await flytt_dso_lagring(self.hass, self._dso_id, self.entry.entry_id)
 
         if data is not None and not isinstance(data, dict):
             _LOGGER.warning("Corrupt storage data, using defaults: expected a dictionary")

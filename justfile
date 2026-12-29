@@ -87,11 +87,13 @@ test-evidence-shard shard *args:
 test-evidence-merge parts="dist/domain-evidence-parts":
     python3 scripts/merge_domain_evidence.py --parts {{quote(parts)}} --output dist/domain-evidence
 
-# Samlet dekning fra delene: coverage.xml og oversikt i terminalen.
+# Samlet dekning fra delene, og krav til hver modul.
 test-coverage-merge parts="dist/coverage-parts":
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage combine --keep {{quote(parts)}}/coverage.*
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage xml
+    UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage json
     UV_PROJECT_ENVIRONMENT=.venv-unit uv run --frozen --python 3.13 --group unit coverage report --show-missing --precision=2 --fail-under=96
+    python3 scripts/dekningskrav.py coverage.json
 
 # Lint, formatsjekk, typer og død kode. Samme verktøyversjoner som hookene.
 check:

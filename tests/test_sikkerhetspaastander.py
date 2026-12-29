@@ -97,7 +97,7 @@ FORBUDTE_NAVN = frozenset(
         "rmtree",
     }
 )
-FILTYPER = frozenset({".py", ".json", ".js", ".png"})
+FILTYPER = frozenset({".py", ".json", ".js", ".png", ".yaml"})
 PANELFORBUD = {
     "ekstern adresse": r"(?i)\b(?:https?|wss?):|[\"'`(=]\s*//\w",
     "nettverkskall": r"\bfetch\b|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b|\bsendBeacon\b",

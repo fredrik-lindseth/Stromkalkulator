@@ -611,7 +611,7 @@ def test_ci_kjorer_sikkerhetssjekken_av_workflowene() -> None:
     assert "\nzizmor:\n" in _les(JUSTFILE)
 
 
-def test_codecov_faar_samlet_dekning_fra_unit_og_begge_ha_maal() -> None:
+def test_codecov_faar_samlet_dekning_fra_unit_og_begge_ha_maal(recipes: dict[str, list[str]]) -> None:
     jobber = yaml.safe_load(_les(CI))["jobs"]
     ha = jobber["test-ha"]
     steg = _just_steg(ha, "test-ha")
@@ -635,7 +635,11 @@ def test_codecov_faar_samlet_dekning_fra_unit_og_begge_ha_maal() -> None:
     assert send["with"]["files"] == "./coverage.xml"
     assert all(not s.get("continue-on-error") for s in (hent, flett))
     assert send["continue-on-error"]
-    assert "coverage report --show-missing --precision=2 --fail-under=96" in _les(REPO / "justfile")
+    flettet = " ".join(recipes["test-coverage-merge"])
+    assert "coverage report --show-missing --precision=2 --fail-under=96" in flettet
+    # Summen skjuler en svak modul, så kravet per modul må kjøre på samme data.
+    assert "coverage json" in flettet
+    assert "python3 scripts/dekningskrav.py coverage.json" in flettet
     assert "96 % linjedekning" in _les(REPO / "docs/testing.md")
 
 

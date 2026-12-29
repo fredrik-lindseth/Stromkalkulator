@@ -1,6 +1,6 @@
 # Prøv en endring i Home Assistant
 
-Du kan teste panelet med et ferdig anlegg og anonymiserte målinger fra repoet. Du trenger Python 3.12 eller nyere og Docker med Compose. Start Docker og kjør kommandoene fra roten av repoet i samme terminal.
+Test panelet med et ferdig anlegg og anonymiserte målinger. Du trenger Python 3.12 eller nyere og Docker med Compose. Kjør kommandoene fra roten av repoet i samme terminal.
 
 ## Start og åpne Strøm
 
@@ -11,7 +11,7 @@ python3 tests_e2e/run.py up --worktree --fixture juni_2026 &&
 
 Åpne den lokale adressen som skrives ut. Logg inn som `testlab` med passordet fra påloggingsfilen som kommandoen viser til. Velg **Strøm** i sidemenyen. BKK, Norgespris og målerne er allerede satt opp.
 
-`--worktree` tar en kopi av lokale endringer ved oppstart. For å teste en bestemt commit, bytt ut `--worktree` med `--sha <commit>`. Start en ny lab hvis du endrer koden. Kjører du flere laber, sjekk at `$LAB` peker på mappen som ble skrevet ut for riktig instans.
+`--worktree` kopierer lokale endringer ved oppstart, så start en ny lab når du har endret koden. Med `--sha <commit>` tester du en bestemt commit i stedet. Kjører du flere laber, må `$LAB` peke på riktig mappe.
 
 ## Legg inn forbruk
 
@@ -19,13 +19,13 @@ python3 tests_e2e/run.py up --worktree --fixture juni_2026 &&
 python3 tests_e2e/run.py scenario --run-dir "$LAB" --name test_energy_increase
 ```
 
-Månedsforbruket skal øke med 1,25 kWh. Panelet oppdateres hvert 30. sekund. Vil du fylle på med alle 720 timeverdiene fra juni, kjør
+Månedsforbruket skal øke med 1,25 kWh. Panelet oppdateres hvert 30. sekund. Slik fyller du på med alle 720 timeverdiene fra juni:
 
 ```bash
 python3 tests_e2e/run.py replay --run-dir "$LAB"
 ```
 
-Hver avspilling legger til 1 033,626 kWh. Docker bruker dagens klokke. Alle målingene kommer derfor inn i måneden du tester i. **Fakturakontroll** er tom fram til første månedsskifte.
+Hver avspilling legger til 1 033,626 kWh. Docker bruker dagens klokke, så målingene havner i måneden du tester i. **Fakturakontroll** er tom fram til første månedsskifte.
 
 ## Prøv et prisutfall eller et anlegg til
 
@@ -33,14 +33,14 @@ Hver avspilling legger til 1 033,626 kWh. Docker bruker dagens klokke. Alle mål
 python3 tests_e2e/run.py scenario --run-dir "$LAB" --name outage_spot
 ```
 
-Sjekk **Pris nå** og **Datakvalitet**. Hvis en tidligere pris er tilgjengelig, viser panelet alderen. En åpen time kan fortsatt få priser. For å prøve et målerutfall bruker du `outage_han`. Gjenopprett målingene etter hvert forsøk.
+Sjekk **Pris nå** og **Datakvalitet**. Finnes det en tidligere pris, viser panelet hvor gammel den er. `outage_han` gir et målerutfall. Gjenopprett målingene etter hvert forsøk, og legg gjerne til et anlegg:
 
 ```bash
 python3 tests_e2e/run.py scenario --run-dir "$LAB" --name recover_inputs
 python3 tests_e2e/run.py scenario --run-dir "$LAB" --name test_onboarding_egendefinert
 ```
 
-Velg det nye anlegget øverst i panelet. Det har ingen trinntabell, så fastleddet skal være ukjent.
+Det nye anlegget velger du øverst i panelet. Det har ingen trinntabell, så fastleddet skal være ukjent.
 
 ## Stopp laben
 
@@ -48,7 +48,7 @@ Velg det nye anlegget øverst i panelet. Det har ingen trinntabell, så fastledd
 python3 tests_e2e/run.py down --run-dir "$LAB"
 ```
 
-Containeren og nettverket fjernes. Den midlertidige mappen inneholder påloggingsdata. Hold den utenfor Git, logger og feilrapporter.
+Containeren og nettverket fjernes. Den midlertidige mappen blir liggende og inneholder påloggingsdata, så hold den utenfor Git, logger og feilrapporter.
 
 ## Test med styrt klokke
 
@@ -64,6 +64,6 @@ Med `just` og `uv` kan du gjenta disse testene uten å vente på et månedsskift
 | Fakturakontroll med 720 timer, også ved sen start og tellerfall | `just test-ha target=current -k panel_faktura` |
 | Historiske kroner mot fakturaer | `just test` |
 
-For å prøve selve oppgraderingen i Docker, kjør `python3 tests_e2e/run.py upgrade --fra v1.20.0 --sha HEAD`. Laben bygger begge versjonene fra Git og bruker siste commit som mål. Den venter på at Home Assistant skal lagre statistikk før og etter byttet.
+Selve oppgraderingen prøver du i Docker med `python3 tests_e2e/run.py upgrade --fra v1.20.0 --sha HEAD`.
 
 Se [alle Docker-scenarioene](../tests_e2e/README.md#hva-som-sjekkes), [testmiljøene](testing.md) og [fakturakontrollen](fakturaer/utviklerkontroll.md).

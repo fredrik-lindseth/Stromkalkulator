@@ -539,7 +539,7 @@ def _ore(verdi: object) -> str:
     return f"{tall * 100:.2f}".replace(".", ",")
 
 
-def _check_egendefinerte_satser(hass: HomeAssistant, entry: StromkalkulatorConfigEntry) -> None:
+def _check_egendefinerte_satser(hass: HomeAssistant, entry: ConfigEntry, naa: datetime | None = None) -> None:
     """Be brukere med egendefinert nettselskap sjekke energiledd-satsen.
 
     Til og med 1.16.0 var feltet merket «inkl. avgifter» på norsk og «incl.
@@ -551,6 +551,9 @@ def _check_egendefinerte_satser(hass: HomeAssistant, entry: StromkalkulatorConfi
     Bekreftelsen lagres på entryet (repairs.py), ellers ville varselet kommet
     tilbake ved hver omstart. Nye oppsett etter rettingen får flagget satt med en
     gang i config-flowen og ser aldri varselet.
+
+    Den daglige vakten kjører sjekken også, så avgiftene i teksten følger året
+    uten omstart. HA beholder ignoreringen når bare teksten endres.
     """
     issue_id = f"{EGENDEFINERT_ISSUE_PREFIX}{entry.entry_id}"
     bruker_egendefinert = entry.data.get(CONF_DSO) == DSO_EGENDEFINERT
@@ -559,7 +562,7 @@ def _check_egendefinerte_satser(hass: HomeAssistant, entry: StromkalkulatorConfi
         return
 
     sone = entry.data.get(CONF_AVGIFTSSONE, AVGIFTSSONE_STANDARD)
-    idag = norsk_tid(dt_util.now()).date()
+    idag = norsk_tid(naa or dt_util.now()).date()
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -969,6 +972,7 @@ def _sjekk_satsvakt(hass: HomeAssistant, naa: datetime | None = None) -> None:
         # Energileddet sammenlignes med versjonen som gjelder i dag, og den
         # bytter ved midnatt på datoen sin uten at noe starter på nytt.
         _check_tariffmodus(hass, entry, naa)
+        _check_egendefinerte_satser(hass, entry, naa)
 
 
 def _start_satsvakt(hass: HomeAssistant) -> None:

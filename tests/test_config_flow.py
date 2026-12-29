@@ -182,7 +182,7 @@ class TestTranslationCompleteness:
     def test_translation_keys_i_koden_finnes_i_strings(self):
         """Hver translation_key= i integrasjonen må ha en tekst å vise."""
         strings = self._load_json(COMPONENTS_DIR / "strings.json")
-        kjent = set(strings["issues"])
+        kjent = set(strings["issues"]) | set(strings["exceptions"])
         brukt: set[str] = set()
         for fil in ("__init__.py", "coordinator.py", "config_flow.py"):
             kilde = (COMPONENTS_DIR / fil).read_text()

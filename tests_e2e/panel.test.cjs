@@ -9,6 +9,13 @@ vm.runInNewContext(
   panel,
 );
 
+test("Feilteksten følger brukerens språk", () => {
+  assert.match(panel.errorText("unauthorized", "nb"), /krever lesetilgang/);
+  assert.match(panel.errorText("unauthorized", "en"), /requires read access/);
+  assert.match(panel.errorText("unknown_error", "nn"), /Fikk ikke hentet/);
+  assert.match(panel.errorText("unknown_error", "de"), /Could not get/);
+});
+
 test("Bare bekreftet null gir ingen justering", () => {
   assert.match(panel.compensation(0, "komplett"), /ingen justering/);
   assert.match(panel.compensation(-20, "komplett"), /20,00 kr i fradrag/);

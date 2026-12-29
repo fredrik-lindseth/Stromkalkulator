@@ -22,6 +22,17 @@ const fmt = (n, p = 2) =>
     ? n.toLocaleString("nb-NO", { minimumFractionDigits: p, maximumFractionDigits: p })
     : "–";
 const kr = (n) => (Number.isFinite(n) ? fmt(n) + " kr" : "Ukjent");
+// Kallet gir bare en feilkode. Teksten velges her, der språket er kjent.
+function errorText(code, language) {
+  const norwegian = /^(nb|nn|no)/.test(language ?? "nb");
+  if (code === "unauthorized")
+    return norwegian
+      ? "Panelet krever lesetilgang til alle entiteter."
+      : "The panel requires read access to all entities.";
+  return norwegian
+    ? "Fikk ikke hentet data fra Strømkalkulator."
+    : "Could not get data from Strømkalkulator.";
+}
 const icon = (name) => `<ha-icon icon="mdi:${name}"></ha-icon>`;
 const row = (title, value) => `<div class="line"><span>${title}</span><b>${value}</b></div>`;
 const note = (message, alert = false) =>
@@ -1045,10 +1056,7 @@ class StromPanel extends HTMLElement {
     } catch (err) {
       if (this.request !== req) return;
       this.sites = null;
-      this.error =
-        err?.code === "unauthorized"
-          ? "Panelet krever lesetilgang til alle entiteter."
-          : "Fikk ikke hentet data fra Strømkalkulator.";
+      this.error = errorText(err?.code, this.h.language);
     }
     if (this.request !== req) return;
     this.request = null;

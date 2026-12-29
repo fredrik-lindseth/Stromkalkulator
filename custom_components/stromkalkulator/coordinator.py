@@ -3522,7 +3522,7 @@ class NettleieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
                 await migrering.async_save(data)
                 if await self._store.async_load() != data:
-                    raise UpdateFailed("Could not verify migrated storage. Original data retained.")
+                    raise UpdateFailed(translation_domain=DOMAIN, translation_key="lagring_ikke_bekreftet")
                 await old_store.async_remove()
                 _LOGGER.info("Migrated data from DSO-based storage to entry-based storage")
 

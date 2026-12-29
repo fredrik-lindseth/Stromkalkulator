@@ -41,8 +41,8 @@ Ved manuell installasjon kopierer du `custom_components/stromkalkulator` til `/c
 
 ## Sett opp
 
-1. Gå til **Settings > Devices & Services > Add Integration > Strømkalkulator**. Velg nettselskap og boligtype. Har du Norgespris, velger du når avtalen startet. Ellers lar du **Norgespris** stå på **Av**. [Se valgene for Norgespris.](docs/beregninger.md#norgespris-fra-2027)
-2. Velg en **effektmåler** (W) fra strømmåleren og en **spotpris-sensor** (NOK/kWh), for eksempel **Current price** fra [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Legg gjerne til en **energimåler** (kWh) for bedre fakturakontroll. [Slik velger du sensorer.](docs/input-sensorer.md)
+1. Gå til **Settings > Devices & Services > Add Integration > Strømkalkulator**. Velg nettselskapet som står på nettleiefakturaen, og boligtype. Har du Norgespris, velger du når avtalen startet. Ellers lar du **Norgespris** stå på **Av**. [Se valgene for Norgespris.](docs/beregninger.md#norgespris-fra-2027)
+2. Velg en **effektmåler** (W) fra strømmåleren og en **spotpris-sensor** (NOK/kWh), for eksempel **Current price** fra [Nord Pool](https://www.home-assistant.io/integrations/nordpool/). Legg gjerne til en **energimåler** (kWh) for bedre fakturakontroll. Bruker du Nord Pool, Tibber Pulse eller Energy i Home Assistant, kan noen av feltene være fylt ut med forslag. Sjekk at de stemmer. [Slik velger du sensorer.](docs/input-sensorer.md)
 3. Åpne **Strøm** i sidemenyen. Flere anlegg bytter du mellom øverst på siden.
 
 [Se alle innstillingene.](docs/innstillinger.md) [Se hva integrasjonen har tilgang til, og hvordan du sjekker det selv.](SECURITY.md)

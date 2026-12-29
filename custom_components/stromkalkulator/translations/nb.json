@@ -17,7 +17,7 @@
       },
       "sensors": {
         "title": "Velg sensorer",
-        "description": "Velg sensorene integrasjonen skal bruke for å beregne nettleie og strømstøtte.",
+        "description": "Velg sensorene integrasjonen skal bruke for å beregne nettleie og strømstøtte.\n\nFelt som alt er fylt ut, er forslag hentet fra Nord Pool, Tibber eller Energy i Home Assistant. Sjekk at de gjelder dette anlegget.",
         "data": {
           "power_sensor": "Effektmåler (W)",
           "spot_price_sensor": "Spotpris-sensor (NOK/kWh)",
